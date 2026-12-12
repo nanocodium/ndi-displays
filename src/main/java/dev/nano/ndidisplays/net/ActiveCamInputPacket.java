@@ -29,7 +29,8 @@ public record ActiveCamInputPacket(BlockPos controller, float moveX, float moveZ
     public static void handle(ActiveCamInputPacket msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
             ServerPlayer player = ctx.get().getSender();
-            if (player == null) {
+            // getBlockEntity would load (or generate) the chunk for whatever position was sent.
+            if (player == null || !player.level().isLoaded(msg.controller)) {
                 return;
             }
             if (!(player.level().getBlockEntity(msg.controller)

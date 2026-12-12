@@ -123,6 +123,27 @@ public final class NdiManager {
         } catch (InterruptedException ignored) {
             // the JVM is going down either way
         }
+        leaveBeforeNativeTeardown();
+    }
+
+    /**
+     * libndi keeps worker threads of its own after every stream, receiver and finder is closed, and
+     * its teardown frees what they are still using: the game, already saved and shut down, then ends
+     * in a segfault that launchers report as a crash. C runs exit handlers last-registered first, so
+     * this one, registered now, ends the process with its own exit code before libndi's turn comes.
+     * glibc only; anywhere else the lookup fails and the process exits as it always did.
+     */
+    private static void leaveBeforeNativeTeardown() {
+        if (net.minecraft.Util.getPlatform() != net.minecraft.Util.OS.LINUX) {
+            return;
+        }
+        try {
+            com.sun.jna.NativeLibrary libc = com.sun.jna.NativeLibrary.getInstance("c");
+            libc.getFunction("on_exit").invokeInt(new Object[]{
+                    libc.getFunction("_exit"), com.sun.jna.Pointer.NULL});
+        } catch (Throwable t) {
+            LOGGER.debug("[ndidisplays] no exit handler: {}", t.toString());
+        }
     }
 
     private static void runFinderLoop() {

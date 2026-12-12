@@ -20,7 +20,7 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 - Camera feeds are no longer white with Fabulous graphics.
 - Camera feeds show blocks that stand alone in the air, such as a flown screen.
 - Filming no longer switches the player's hand and block outline back on when another mod had hidden them.
-- The game no longer crashes inside the NDI runtime while closing (Linux, macOS).
+- The game no longer crashes inside the NDI runtime while closing on Linux.
 - An emoji in an NDI name no longer closes the game on Linux. NDI names are published without characters the runtime cannot carry.
 - Computers and web terminals show their live picture on the monitor. It was drawn inside the case, where nobody could see it.
 - The Pro Monitor's picture leans back with the panel instead of standing in front of it, and the monitor is exactly one block wide, so neighbours no longer overlap. It is about 20% smaller as a result. New monitors face the player who places them; monitors already placed do not turn.

@@ -1,0 +1,49 @@
+# Test engine
+
+The mod has an in-game test engine. It starts a real Minecraft with a real modpack, builds scenes, presses every button it can find, sends broken data, films things, and checks the pixels. It runs without showing a window, so you can keep working.
+
+It is a separate test mod (`src/testkit`). It is never part of the shipped jar, and does nothing unless the runner asks for it.
+
+## Running it
+
+Linux, with a GPU, `kwin_wayland`, `dbus-run-session`, and a Minecraft 1.20.1 Forge profile installed by the Modrinth app.
+
+```bash
+./gradlew jarJar testkitJar
+tools/testkit.py --env plain
+tools/testkit.py --pack "My Stage Pack" --env stage --env full
+```
+
+`--pack` is a Modrinth profile name, or any folder with a `mods/` folder in it. Its jars are only linked to. The game runs in a scratch folder: no world, option or config of yours is opened.
+
+| Option | Use |
+|--------|-----|
+| `--env` | Which mods run beside this one; repeat for several. `--list` shows them all |
+| `--only frame,capture` | Only scenarios whose names start like this |
+| `--without <jar prefix>` | Leave one mod out, to find the one that conflicts |
+| `--jar <file>` | Test another build, such as the last release |
+| `--seed`, `--rounds` | Different random input, or more of it |
+| `--ndi <folder>` | Where the NDI runtime is, when it is not installed where the mod finds it |
+| `--show` | Show the window |
+
+Each environment gets a folder with `testkit/report.json`, screenshots of anything that looked wrong, and the game's log. The runner exits with 1 when a scenario fails or the game crashes, also when it crashes while closing. NDI traffic stays in a private group on this machine.
+
+## What is checked
+
+| Scenarios | What they do |
+|-----------|--------------|
+| `frame.*` | Another mod leaves its framebuffer bound, or runs its own cameras. The player's screen must not show any of it |
+| `capture.*` | Camera feeds see the world, and leave the player's picture, chunks, graphics mode and view settings alone |
+| `compat.*` | Blocks of the other installed mods, seen through a camera |
+| `blocks.*` | Every state of every block, the edges of the world, pistons and explosions, and that each screen shows its picture on the side it was placed from |
+| `items.*`, `entities.*`, `gui.*` | Every item used on everything, every entity's life, random input in every screen |
+| `net.*`, `save.*` | Damaged packets and save data, and positions in chunks that are not loaded |
+| `world.*` | Changing dimension, reloading resources |
+
+## Adding a scenario
+
+Write a method in `Scenarios.java` that takes the `Engine`, and add it to `register`. `e.server(...)` and `e.client(...)` run code on those threads; `e.atFrameStart(...)` and `e.atFrameEnd(...)` run inside a frame. Call `e.problem("...")` to report a fault and carry on.
+
+## Screens and meshes
+
+A live picture is a quad drawn over the block's mesh, with its corners typed into the renderer. `tools/check_screen_planes.py` checks that each one still lies on its glass, and needs no game. Run it after changing a mesh.

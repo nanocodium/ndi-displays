@@ -112,7 +112,8 @@ export default defineConfig({
         items: [
           { text: 'Overview', link: '/devs/' },
           { text: 'Contributing', link: '/devs/contributing' },
-          { text: 'Interop & API', link: '/devs/interop' }
+          { text: 'Interop & API', link: '/devs/interop' },
+          { text: 'Test engine', link: '/devs/testing' }
         ]
       }
     ],

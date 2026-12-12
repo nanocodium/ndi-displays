@@ -114,6 +114,25 @@ def ndiLibPathVar = isWindows ? 'PATH' : (isMac ? 'DYLD_LIBRARY_PATH' : 'LD_LIBR
 logger.lifecycle("[ndidisplays] NDI runtime dir: ${ndiRuntimeDir}" +
         (ndiLibsIn(ndiRuntimeDir).isEmpty() ? ' (no NDI library there — walls will show test patterns)' : ''))
 
+// --- Test engine ---------------------------------------------------------
+// A second, test-only mod that drives a real client through every feature. It has its own
+// source set and its own jar, so nothing of it can end up in the release artifact.
+//   ./gradlew testkitJar          build/libs/*-testkit.jar, remapped, for a real modpack
+//   ./gradlew runTestkit          run it in the dev client
+// tools/testkit.py runs it against whole modpacks; see docs/devs/testing.md.
+sourceSets {
+    testkit {
+        compileClasspath += main.output
+        runtimeClasspath += main.output
+    }
+}
+
+configurations {
+    testkitImplementation.extendsFrom implementation
+    testkitCompileOnly.extendsFrom compileOnly
+    testkitRuntimeOnly.extendsFrom runtimeOnly
+}
+
 minecraft {
     mappings channel: 'official', version: '1.20.1'
     copyIdeResources = true
@@ -178,6 +197,21 @@ minecraft {
         }
         server {
             args '--nogui'
+        }
+        testkit {
+            parent runs.client
+            workingDirectory project.file('run-testkit')
+            property 'ndidisplays.testkit', 'true'
+            ['only', 'seed', 'rounds'].each { key ->
+                if (project.hasProperty("testkit.${key}")) {
+                    property "ndidisplays.testkit.${key}", project.property("testkit.${key}").toString()
+                }
+            }
+            mods {
+                ndidisplays_testkit {
+                    source sourceSets.testkit
+                }
+            }
         }
     }
 }
@@ -263,6 +297,17 @@ jar {
 }
 
 jar.finalizedBy('reobfJar')
+
+tasks.register('testkitJar', Jar) {
+    archiveClassifier = 'testkit'
+    from sourceSets.testkit.output
+    finalizedBy 'reobfTestkitJar'
+}
+reobf {
+    testkitJar {
+        classpath.from(sourceSets.testkit.compileClasspath)
+    }
+}
 tasks.named('jarJar') { finalizedBy 'reobfJarJar' }
 
 tasks.withType(JavaCompile).configureEach {

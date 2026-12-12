@@ -1,0 +1,1281 @@
+package dev.nano.ndidisplays.testkit;
+
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.block.NdiCameraBlockEntity;
+import dev.nano.ndidisplays.client.CameraFeedManager;
+import dev.nano.ndidisplays.net.NetworkHandler;
+import net.minecraft.client.Camera;
+import net.minecraft.client.GraphicsStatus;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.registries.ForgeRegistries;
+import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL11C;
+import org.lwjgl.opengl.GL30C;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+import java.util.function.Predicate;
+
+/** Everything the engine checks, in the order it runs. */
+final class Scenarios {
+
+    static final class Skip extends RuntimeException {
+        Skip(String why) {
+            super(why);
+        }
+    }
+
+    /** Where the player stands; the superflat surface is one below. */
+    private static final BlockPos HOME = new BlockPos(0, -60, 0);
+    /** Centre of the area scenarios build in, in front of the player (south). */
+    private static final BlockPos STAGE = HOME.offset(0, 0, 8);
+
+    private Scenarios() {
+    }
+
+    static void register(List<Engine.Scenario> all) {
+        all.add(new Engine.Scenario("world", Scenarios::world));
+        all.add(new Engine.Scenario("frame.starts-clean", Scenarios::frameStartsClean));
+        all.add(new Engine.Scenario("frame.foreign-camera", Scenarios::foreignCamera));
+        all.add(new Engine.Scenario("capture.sees-the-world", Scenarios::captureSeesTheWorld));
+        all.add(new Engine.Scenario("capture.leaves-player-view-alone", Scenarios::captureLeavesPlayerAlone));
+        all.add(new Engine.Scenario("capture.leaves-chunks-alone", Scenarios::captureLeavesChunksAlone));
+        all.add(new Engine.Scenario("capture.restores-view-flags", Scenarios::captureRestoresFlags));
+        all.add(new Engine.Scenario("capture.render-distance-change", Scenarios::captureAcrossRenderDistance));
+        all.add(new Engine.Scenario("capture.graphics-modes", Scenarios::captureGraphicsModes));
+        all.add(new Engine.Scenario("capture.extreme-views", Scenarios::captureExtremeViews));
+        all.add(new Engine.Scenario("compat.foreign-blocks", Scenarios::foreignBlocks));
+        all.add(new Engine.Scenario("blocks.every-state", Scenarios::everyBlock));
+        all.add(new Engine.Scenario("blocks.screens-show-their-picture", Scenarios::screens));
+        all.add(new Engine.Scenario("blocks.world-limits", Scenarios::worldLimits));
+        all.add(new Engine.Scenario("blocks.pistons-and-explosions", Scenarios::violence));
+        all.add(new Engine.Scenario("items.use-everything", Scenarios::everyItem));
+        all.add(new Engine.Scenario("entities.lifecycle", Scenarios::entities));
+        all.add(new Engine.Scenario("gui.monkey", Scenarios::guiMonkey));
+        all.add(new Engine.Scenario("net.fuzz-packets", Scenarios::fuzzPackets));
+        all.add(new Engine.Scenario("net.unloaded-positions", Scenarios::unloadedPositions));
+        all.add(new Engine.Scenario("save.fuzz-nbt", Scenarios::fuzzNbt));
+        all.add(new Engine.Scenario("save.reload", Scenarios::reload));
+        all.add(new Engine.Scenario("world.dimension-hop", Scenarios::dimensionHop));
+        all.add(new Engine.Scenario("world.resource-reload", Scenarios::resourceReload));
+    }
+
+    // ------------------------------------------------------------------ world
+
+    private static void world(Engine e) {
+        e.client(() -> {
+            e.mc.options.pauseOnLostFocus = false;
+            e.mc.options.renderDistance().set(6);
+            e.mc.options.bobView().set(false);
+            e.mc.options.hideGui = true;
+            GameRules rules = new GameRules();
+            rules.getRule(GameRules.RULE_DAYLIGHT).set(false, null);
+            rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(false, null);
+            rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, null);
+            LevelSettings settings = new LevelSettings("testkit", GameType.CREATIVE, false,
+                    Difficulty.PEACEFUL, true, rules, WorldDataConfiguration.DEFAULT);
+            e.mc.createWorldOpenFlows().createFreshLevel("testkit-" + System.currentTimeMillis(), settings,
+                    new WorldOptions(1L, false, false),
+                    registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                            .getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions());
+        });
+        e.until("the world", 120, () -> e.mc.player != null && e.mc.screen == null);
+        home(e);
+        e.server(() -> level(e).setDayTime(6000));
+        e.ticks(60);
+    }
+
+    private static ServerLevel level(Engine e) {
+        return e.mc.getSingleplayerServer().overworld();
+    }
+
+    private static ServerPlayer player(Engine e) {
+        return e.mc.getSingleplayerServer().getPlayerList().getPlayers().get(0);
+    }
+
+    /** Back to the spot every scenario starts from, looking at an empty stage. */
+    private static void home(Engine e) {
+        e.client(() -> e.mc.setScreen(null));
+        e.server(() -> {
+            ServerPlayer player = player(e);
+            player.stopRiding();
+            player.setGameMode(GameType.CREATIVE);
+            player.getInventory().clearContent();
+            player.teleportTo(level(e), HOME.getX() + 0.5, HOME.getY(), HOME.getZ() + 0.5, 0, 0);
+            List<Entity> leftovers = new ArrayList<>();
+            level(e).getAllEntities().forEach(leftovers::add);
+            for (Entity entity : leftovers) {
+                if (entity != null && !(entity instanceof ServerPlayer)) {
+                    entity.discard();
+                }
+            }
+        });
+        clear(e);
+        e.ticks(4);
+    }
+
+    private static void clear(Engine e) {
+        e.server(() -> {
+            for (BlockPos pos : BlockPos.betweenClosed(STAGE.offset(-12, 0, -6), STAGE.offset(12, 14, 14))) {
+                if (!level(e).getBlockState(pos).isAir()) {
+                    level(e).removeBlockEntity(pos);
+                    level(e).setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
+                }
+            }
+        });
+    }
+
+    private static void fill(Engine e, BlockPos from, BlockPos to, BlockState state) {
+        e.server(() -> BlockPos.betweenClosed(from, to).forEach(pos -> level(e).setBlock(pos, state, 3)));
+    }
+
+    private static List<Block> blocks(String namespace) {
+        return ForgeRegistries.BLOCKS.getEntries().stream()
+                .filter(entry -> entry.getKey().location().getNamespace().equals(namespace))
+                .sorted(Comparator.comparing(entry -> entry.getKey().location().toString()))
+                .map(java.util.Map.Entry::getValue).toList();
+    }
+
+    private static String name(Block block) {
+        return String.valueOf(ForgeRegistries.BLOCKS.getKey(block));
+    }
+
+    // ------------------------------------------------------------------ rendering
+
+    private static NdiCameraBlockEntity.ViewState view(double x, double y, double z, float yaw, float pitch) {
+        return new NdiCameraBlockEntity.ViewState(new Vec3(x, y, z), yaw, pitch);
+    }
+
+    /** A view from behind the player looking the other way: nothing in it belongs on their screen. */
+    private static NdiCameraBlockEntity.ViewState reverse() {
+        return view(HOME.getX() + 0.5, HOME.getY() + 2, HOME.getZ() + 4, 180, 10);
+    }
+
+    /**
+     * Another mod leaves its own framebuffer bound at the top of the frame. The player's clear then
+     * hits that buffer instead of the screen, and whatever was on the screen stays as an overlay.
+     */
+    private static void frameStartsClean(Engine e) {
+        home(e);
+        TextureTarget stranger = e.client(() -> new TextureTarget(64, 64, true, Minecraft.ON_OSX));
+        for (String leftover : new String[]{"framebuffer", "scissor"}) {
+            e.atFrameStart(() -> {
+                RenderTarget main = e.mc.getMainRenderTarget();
+                main.bindWrite(true);
+                RenderSystem.clearColor(1, 0, 1, 1);
+                RenderSystem.clear(GL11C.GL_COLOR_BUFFER_BIT, Minecraft.ON_OSX);
+                if (leftover.equals("framebuffer")) {
+                    stranger.bindWrite(true);
+                } else {
+                    RenderSystem.enableScissor(0, 0, 8, 8);
+                }
+                return null;
+            });
+            Pixels frame = e.atFrameEnd(() -> {
+                Pixels pixels = Pixels.of(e.mc.getMainRenderTarget());
+                RenderSystem.disableScissor();
+                return pixels;
+            });
+            double stale = frame.share(255, 0, 255, 12);
+            if (stale > 0.001) {
+                frame.save("starts-clean-" + leftover);
+                e.problem(String.format("%.1f%% of the player's screen kept the previous image after a mod"
+                        + " left its %s set", stale * 100, leftover));
+            }
+        }
+        e.client(stranger::destroyBuffers);
+    }
+
+    /**
+     * A mod with its own in-world cameras (Concert Stage does this) draws into its own target and
+     * posts render-stage events as it goes. Nothing listening may move it off that target, or the
+     * rest of its picture lands on the player's screen.
+     */
+    private static void foreignCamera(Engine e) {
+        home(e);
+        e.atFrameStart(() -> {
+            TextureTarget target = new TextureTarget(320, 180, true, Minecraft.ON_OSX);
+            Camera camera = new Camera();
+            PoseStack pose = new PoseStack();
+            Matrix4f projection = new Matrix4f().setPerspective(1.2F, 16F / 9F, 0.05F, 200F);
+            Frustum frustum = new Frustum(pose.last().pose(), projection);
+            target.bindWrite(true);
+            for (RenderLevelStageEvent.Stage stage : List.of(RenderLevelStageEvent.Stage.AFTER_ENTITIES,
+                    RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES,
+                    RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS,
+                    RenderLevelStageEvent.Stage.AFTER_PARTICLES)) {
+                MinecraftForge.EVENT_BUS.post(new RenderLevelStageEvent(stage, e.mc.levelRenderer, pose,
+                        projection, 0, 1F, camera, frustum));
+                int bound = GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING);
+                int[] viewport = new int[4];
+                GL11C.glGetIntegerv(GL11C.GL_VIEWPORT, viewport);
+                if (bound != target.frameBufferId || viewport[2] != 320 || viewport[3] != 180) {
+                    e.problem("another mod's camera lost its framebuffer at " + stage + ": the rest of its"
+                            + " picture would be drawn on the player's screen");
+                    target.bindWrite(true);
+                }
+            }
+            e.mc.getMainRenderTarget().bindWrite(true);
+            target.destroyBuffers();
+            return null;
+        });
+    }
+
+    private static Pixels capture(Engine e, NdiCameraBlockEntity.ViewState view, float fov) {
+        return e.atFrameStart(() -> {
+            RenderTarget target = new com.mojang.blaze3d.pipeline.MainTarget(480, 270);
+            try {
+                CameraFeedManager.captureDepth(view, fov, target);
+                Pixels pixels = Pixels.of(target);
+                e.mc.getMainRenderTarget().bindWrite(true);
+                return pixels;
+            } finally {
+                target.destroyBuffers();
+            }
+        });
+    }
+
+    private static void captureSeesTheWorld(Engine e) {
+        home(e);
+        // Behind the player, so their own view never reaches it.
+        fill(e, HOME.offset(-8, 0, -14), HOME.offset(8, 9, -14), Blocks.RED_CONCRETE.defaultBlockState());
+        e.ticks(20);
+        var view = view(0.5, HOME.getY() + 4, -4, 180, 0);
+        for (int i = 0; i < 20; i++) {
+            capture(e, view, 70);
+            e.frames(2);
+        }
+        Pixels feed = capture(e, view, 70);
+        double red = feed.dominated(0);
+        if (red < 0.5) {
+            feed.save("capture-red-wall");
+            e.problem(String.format("a camera facing a red wall saw only %.0f%% red", red * 100));
+        }
+        // A floating screen has no chunk geometry of its own, only a block entity to draw.
+        fill(e, HOME.offset(-8, 0, -14), HOME.offset(8, 9, -14), Blocks.AIR.defaultBlockState());
+        BlockPos high = HOME.offset(0, 40, -20);
+        Pixels empty = null;
+        e.ticks(20);
+        var up = view(0.5, high.getY() + 0.5, high.getZ() + 5, 180, 0);
+        for (int i = 0; i < 5; i++) {
+            empty = capture(e, up, 70);
+        }
+        e.server(() -> level(e).setBlock(high, Blocks.CHEST.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.ChestBlock.FACING, Direction.SOUTH), 3));
+        e.ticks(20);
+        for (int i = 0; i < 20; i++) {
+            capture(e, up, 70);
+            e.frames(2);
+        }
+        Pixels chest = capture(e, up, 70);
+        if (chest.changed(empty, 24) < 0.01) {
+            chest.save("capture-floating-block-entity");
+            e.problem("a block entity alone in its chunk section is missing from the camera's picture");
+        }
+        e.server(() -> level(e).setBlock(high, Blocks.AIR.defaultBlockState(), 3));
+    }
+
+    /** The player's picture with captures running must match the one without. */
+    private static void compareWithCaptures(Engine e, String label, double allowed) {
+        e.frames(5);
+        // Animated content changes on its own; measure that first and ask for no more.
+        Pixels a = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+        e.frames(3);
+        Pixels b = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+        double own = a.changed(b, 24);
+        double worst = 0;
+        Pixels worstFrame = b;
+        for (int i = 0; i < 12; i++) {
+            capture(e, reverse(), 70);
+            Pixels now = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+            double changed = Math.min(now.changed(a, 24), now.changed(b, 24));
+            if (changed > worst) {
+                worst = changed;
+                worstFrame = now;
+            }
+        }
+        if (worst > own + allowed) {
+            b.save("player-" + label + "-without");
+            worstFrame.save("player-" + label + "-with");
+            e.problem(String.format("%s: camera captures changed %.2f%% of the player's screen (%.2f%% moves by itself)",
+                    label, worst * 100, own * 100));
+        }
+    }
+
+    private static void captureLeavesPlayerAlone(Engine e) {
+        home(e);
+        fill(e, STAGE.offset(-4, 0, 6), STAGE.offset(4, 5, 6), Blocks.GREEN_CONCRETE.defaultBlockState());
+        fill(e, HOME.offset(-6, 0, -10), HOME.offset(6, 6, -10), Blocks.RED_CONCRETE.defaultBlockState());
+        e.ticks(20);
+        compareWithCaptures(e, "plain", 0.002);
+        e.client(() -> e.mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        compareWithCaptures(e, "third-person", 0.01);
+        e.client(() -> e.mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+        e.server(() -> {
+            var pig = EntityType.PIG.create(level(e));
+            pig.moveTo(0.5, HOME.getY(), 6.5, 0, 0);
+            pig.setNoAi(true);
+            pig.setGlowingTag(true);
+            level(e).addFreshEntity(pig);
+        });
+        e.ticks(10);
+        compareWithCaptures(e, "glowing-entity", 0.01);
+        fill(e, HOME.offset(-6, 0, -10), HOME.offset(6, 6, -10), Blocks.AIR.defaultBlockState());
+    }
+
+    /**
+     * Terrain built while cameras run must still reach the player. The capture shares the level
+     * renderer's bookkeeping, and a section it swallows stays a hole on the player's screen.
+     */
+    private static void captureLeavesChunksAlone(Engine e) {
+        home(e);
+        Random random = new Random(e.seed);
+        for (int round = 0; round < 6 * e.rounds; round++) {
+            boolean build = round % 2 == 0;
+            BlockState state = build ? Blocks.BLUE_CONCRETE.defaultBlockState() : Blocks.AIR.defaultBlockState();
+            e.server(() -> BlockPos.betweenClosed(STAGE.offset(-12, 0, 9), STAGE.offset(12, 12, 9))
+                    .forEach(pos -> level(e).setBlock(pos, state, 3)));
+            for (int i = 0; i < 30; i++) {
+                capture(e, view(random.nextInt(60) - 30, -50, random.nextInt(60) - 30, random.nextInt(360), 20), 70);
+            }
+            e.ticks(10);
+            Pixels frame = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+            double blue = frame.dominated(2);
+            if (build ? blue < 0.15 : blue > 0.6) {
+                frame.save("chunks-round-" + round);
+                e.problem(String.format("wall %s while cameras ran, but %.0f%% of the player's screen is blue",
+                        build ? "built" : "removed", blue * 100));
+            }
+        }
+        // A world the player walks into while filming: the graph re-floods from the new position.
+        for (int step = 0; step < 4; step++) {
+            int x = 200 * (step + 1);
+            e.server(() -> player(e).teleportTo(level(e), x + 0.5, HOME.getY(), 0.5, 0, 30));
+            for (int i = 0; i < 60; i++) {
+                capture(e, view(x, -50, 20, 180, 20), 70);
+            }
+            e.ticks(60);
+            Pixels frame = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+            double grass = greenish(frame);
+            if (grass < 0.35) {
+                frame.save("chunks-walk-" + step);
+                e.problem(String.format("after moving while filming, ground covers only %.0f%% of the screen",
+                        grass * 100));
+            }
+        }
+    }
+
+    private static double greenish(Pixels frame) {
+        int count = 0;
+        for (int p : frame.abgr) {
+            int r = p & 0xFF, g = p >> 8 & 0xFF, b = p >> 16 & 0xFF;
+            if (g > r && g > b) {
+                count++;
+            }
+        }
+        return count / (double) frame.abgr.length;
+    }
+
+    private static Object privateFlag(Object owner, String official, String srg) {
+        for (String name : new String[]{official, srg}) {
+            try {
+                var field = owner.getClass().getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(owner);
+            } catch (NoSuchFieldException ignored) {
+            } catch (IllegalAccessException ex) {
+                throw new IllegalStateException(ex);
+            }
+        }
+        throw new Skip("field " + official + " not found");
+    }
+
+    /** Freecam-style mods hide the hand; a capture must not switch it back on. */
+    private static void captureRestoresFlags(Engine e) {
+        home(e);
+        for (boolean shown : new boolean[]{false, true}) {
+            e.client(() -> {
+                e.mc.gameRenderer.setRenderHand(shown);
+                e.mc.gameRenderer.setRenderBlockOutline(shown);
+            });
+            capture(e, reverse(), 70);
+            e.client(() -> {
+                e.check(privateFlag(e.mc.gameRenderer, "renderHand", "f_109070_").equals(shown),
+                        "a capture set renderHand to " + !shown);
+                e.check(privateFlag(e.mc.gameRenderer, "renderBlockOutline", "f_109071_").equals(shown),
+                        "a capture set renderBlockOutline to " + !shown);
+            });
+        }
+    }
+
+    /**
+     * Places each block with a screen the way a player does, gives it a picture, and looks at it.
+     * The picture has to be on the side the player placed it from, on the glass, and inside the block.
+     */
+    private static void screens(Engine e) {
+        if (!dev.nano.ndidisplays.client.ndi.NdiManager.isAvailable()) {
+            throw new Skip("no NDI runtime");
+        }
+        home(e);
+        java.util.concurrent.atomic.AtomicBoolean on = new java.util.concurrent.atomic.AtomicBoolean(true);
+        String source = "Testkit Magenta " + ProcessHandle.current().pid();
+        Thread pump = new Thread(() -> {
+            java.nio.ByteBuffer data = java.nio.ByteBuffer.allocateDirect(320 * 180 * 4);
+            while (data.hasRemaining()) {
+                data.put((byte) 255).put((byte) 0).put((byte) 255).put((byte) 255);
+            }
+            data.flip();
+            try (var sender = new me.walkerknapp.devolay.DevolaySender(source, null, false, false)) {
+                while (on.get()) {
+                    try (var frame = new me.walkerknapp.devolay.DevolayVideoFrame()) {
+                        frame.setResolution(320, 180);
+                        frame.setFourCCType(me.walkerknapp.devolay.DevolayFrameFourCCType.BGRX);
+                        frame.setLineStride(320 * 4);
+                        frame.setFrameRate(30, 1);
+                        frame.setData(data);
+                        sender.sendVideoFrame(frame);
+                    }
+                    Engine.sleep(33);
+                }
+            }
+        }, "testkit-magenta");
+        pump.setDaemon(true);
+        pump.start();
+        try {
+            for (String id : List.of("pro_monitor", "computer", "web_terminal", "equipment_rack")) {
+                Block block = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation(
+                        NdiDisplays.MODID, id));
+                home(e);
+                e.server(() -> {
+                    // Standing south of the spot and looking north at it, then at eye level with the screen.
+                    ServerPlayer player = player(e);
+                    for (int x = -1; x <= 1; x++) {
+                        BlockPos pos = STAGE.offset(x, 2, 0);
+                        level(e).setBlock(pos.below(), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+                        player.teleportTo(level(e), pos.getX() + 0.5, pos.getY(), pos.getZ() + 2.5, 180, 30);
+                        ItemStack stack = new ItemStack(block);
+                        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+                        player.gameMode.useItemOn(player, level(e), stack, InteractionHand.MAIN_HAND,
+                                new BlockHitResult(Vec3.atBottomCenterOf(pos), Direction.UP, pos.below(), false));
+                        e.check(level(e).getBlockState(pos).is(block), id + " could not be placed");
+                        if (level(e).getBlockEntity(pos) instanceof dev.nano.ndidisplays.block.ProMonitorBlockEntity mon) {
+                            mon.applyNdiCard(source);
+                            level(e).sendBlockUpdated(pos, mon.getBlockState(), mon.getBlockState(), 3);
+                        }
+                    }
+                    player.getInventory().clearContent();
+                });
+                for (double[] shot : new double[][]{{0.5, 1.9, 180}, {2.6, 1.6, 125}}) {
+                    e.server(() -> {
+                        ServerPlayer player = player(e);
+                        player.getAbilities().flying = true;
+                        player.onUpdateAbilities();
+                        player.teleportTo(level(e), shot[0], STAGE.getY() + 2 - 1.0, STAGE.getZ() + 0.5 + shot[1],
+                                (float) shot[2], 12);
+                    });
+                    e.ticks(shot[2] == 180 ? 120 : 20);
+                    Pixels frame = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+                    frame.save("screen-" + id + (shot[2] == 180 ? "-front" : "-side"));
+                    double lit = frame.share(255, 0, 255, 24);
+                    if (id.equals("pro_monitor") && shot[2] == 180 && lit < 0.08) {
+                        e.problem(String.format("three pro monitors facing the player show only %.1f%% picture",
+                                lit * 100));
+                    }
+                }
+            }
+        } finally {
+            on.set(false);
+            e.server(() -> {
+                player(e).getAbilities().flying = false;
+                player(e).onUpdateAbilities();
+            });
+        }
+    }
+
+    /** Regression for the ArrayIndexOutOfBoundsException in RenderInfoMap.put. */
+    private static void captureAcrossRenderDistance(Engine e) {
+        home(e);
+        int[] distances = {4, 12, 3, 16, 5, 10, 2, 8, 6};
+        for (int distance : distances) {
+            e.atFrameStart(() -> {
+                e.mc.options.renderDistance().set(distance);
+                RenderTarget target = new com.mojang.blaze3d.pipeline.MainTarget(320, 180);
+                CameraFeedManager.captureDepth(reverse(), 70, target);
+                target.destroyBuffers();
+                return null;
+            });
+            for (int i = 0; i < 15; i++) {
+                capture(e, view(i * 3, -50, 0, i * 40, 20), 70);
+            }
+            e.ticks(5);
+        }
+    }
+
+    private static void captureGraphicsModes(Engine e) {
+        home(e);
+        GraphicsStatus before = e.client(() -> e.mc.options.graphicsMode().get());
+        fill(e, HOME.offset(-8, 0, -14), HOME.offset(8, 9, -14), Blocks.RED_CONCRETE.defaultBlockState());
+        try {
+            for (GraphicsStatus mode : GraphicsStatus.values()) {
+                for (boolean rain : new boolean[]{false, true}) {
+                    e.server(() -> level(e).setWeatherParameters(0, 100000, rain, false));
+                    e.client(() -> {
+                        e.mc.options.graphicsMode().set(mode);
+                        e.mc.levelRenderer.allChanged();
+                    });
+                    e.ticks(60);
+                    Pixels feed = null;
+                    for (int i = 0; i < 12; i++) {
+                        feed = capture(e, view(0.5, HOME.getY() + 4, -4, 180, 0), 70);
+                        e.frames(2);
+                    }
+                    double red = feed.dominated(0);
+                    if (red < 0.5) {
+                        feed.save("graphics-" + mode.name() + (rain ? "-rain" : ""));
+                        e.problem(String.format("%s%s: camera saw %.0f%% of the red wall", mode,
+                                rain ? " in rain" : "", red * 100));
+                    }
+                    if (!rain) {
+                        compareWithCaptures(e, "graphics-" + mode.name(), 0.01);
+                    }
+                }
+            }
+        } finally {
+            e.client(() -> {
+                e.mc.options.graphicsMode().set(before);
+                e.mc.levelRenderer.allChanged();
+            });
+            e.server(() -> level(e).setWeatherParameters(100000, 0, false, false));
+            fill(e, HOME.offset(-8, 0, -14), HOME.offset(8, 9, -14), Blocks.AIR.defaultBlockState());
+        }
+    }
+
+    private static void captureExtremeViews(Engine e) {
+        home(e);
+        double[][] eyes = {{0, 5000, 0}, {0, -500, 0}, {0, -60.5, 0}, {29_999_000, 100, 0}, {0.5, -58.4, 0.5}};
+        for (double[] eye : eyes) {
+            for (float fov : new float[]{1, 10, 110, 170}) {
+                for (float pitch : new float[]{-90, 0, 90}) {
+                    capture(e, view(eye[0], eye[1], eye[2], 720, pitch), fov);
+                }
+            }
+        }
+        e.ticks(60);
+        compareWithCaptures(e, "after-extreme-views", 0.002);
+    }
+
+    /** One of every block entity other mods add, next to a camera: whatever they draw must not leak. */
+    private static void foreignBlocks(Engine e) {
+        home(e);
+        List<Block> foreign = ForgeRegistries.BLOCKS.getValues().stream()
+                .filter(b -> b instanceof net.minecraft.world.level.block.EntityBlock)
+                .filter(b -> {
+                    String ns = ForgeRegistries.BLOCKS.getKey(b).getNamespace();
+                    return !ns.equals("minecraft") && !ns.equals(NdiDisplays.MODID);
+                })
+                .filter(b -> List.of("concertstage", "theatrical", "theatricalextralights", "stagetents", "rackworks",
+                        "cuestack", "stageandstudio", "stagepower").contains(ForgeRegistries.BLOCKS.getKey(b).getNamespace()))
+                .sorted(Comparator.comparing(Scenarios::name)).toList();
+        if (foreign.isEmpty()) {
+            throw new Skip("no stage mods installed");
+        }
+        int perBatch = 24;
+        for (int from = 0; from < foreign.size(); from += perBatch) {
+            List<Block> batch = foreign.subList(from, Math.min(foreign.size(), from + perBatch));
+            clear(e);
+            e.server(() -> {
+                for (int i = 0; i < batch.size(); i++) {
+                    level(e).setBlock(STAGE.offset((i % 6) * 4 - 10, 1 + (i / 6 % 2) * 4, (i / 12) * 5),
+                            batch.get(i).defaultBlockState(), 3);
+                }
+            });
+            e.ticks(20);
+            String label = "foreign-" + from + "-" + name(batch.get(0)).replace(':', '.');
+            // Film the same rigs from behind: every one of them is drawn in both passes.
+            e.frames(5);
+            Pixels a = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+            e.frames(4);
+            Pixels b = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+            double own = a.changed(b, 24);
+            double worst = 0;
+            Pixels worstFrame = b;
+            for (int i = 0; i < 10; i++) {
+                capture(e, view(0.5, HOME.getY() + 4, STAGE.getZ() + 18, 180, 5), 70);
+                Pixels now = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+                double changed = Math.min(now.changed(a, 24), now.changed(b, 24));
+                if (changed > worst) {
+                    worst = changed;
+                    worstFrame = now;
+                }
+            }
+            if (worst > own * 1.5 + 0.02) {
+                b.save(label + "-without");
+                worstFrame.save(label + "-with");
+                e.problem(String.format("%s: captures changed %.1f%% of the player's screen (%.1f%% moves by itself)",
+                        label, worst * 100, own * 100));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ blocks, items, entities
+
+    private static void everyBlock(Engine e) {
+        for (Block block : blocks(NdiDisplays.MODID)) {
+            home(e);
+            List<BlockState> states = block.getStateDefinition().getPossibleStates();
+            // Every state when there are few, an even sample when there are many.
+            int step = Math.max(1, states.size() / (48 * e.rounds));
+            List<BlockState> chosen = new ArrayList<>();
+            for (int i = 0; i < states.size(); i += step) {
+                chosen.add(states.get(i));
+            }
+            try {
+                e.server(() -> {
+                    for (int i = 0; i < chosen.size(); i++) {
+                        level(e).setBlock(STAGE.offset((i % 8) * 3 - 11, 1 + (i / 8 % 3) * 3, (i / 24) * 4),
+                                chosen.get(i), 3);
+                    }
+                });
+                e.ticks(6);
+                capture(e, view(0.5, HOME.getY() + 4, STAGE.getZ() + 18, 180, 5), 70);
+                drainGlErrors(e, name(block));
+                e.server(() -> {
+                    for (int i = 0; i < chosen.size(); i++) {
+                        level(e).destroyBlock(STAGE.offset((i % 8) * 3 - 11, 1 + (i / 8 % 3) * 3, (i / 24) * 4), true);
+                    }
+                });
+                e.ticks(3);
+            } catch (RuntimeException ex) {
+                e.problem(name(block) + ": " + Engine.trace(ex));
+            }
+        }
+    }
+
+    private static void drainGlErrors(Engine e, String what) {
+        e.atFrameStart(() -> {
+            while (GL11C.glGetError() != GL11C.GL_NO_ERROR) {
+                // Whatever came before this scenario is not its fault.
+            }
+            return null;
+        });
+        e.frames(2);
+        int error = e.atFrameStart(GL11C::glGetError);
+        e.check(error == GL11C.GL_NO_ERROR, what + ": OpenGL error 0x" + Integer.toHexString(error));
+    }
+
+    /** Top and bottom of the world, and a wall bigger than anyone should build. */
+    private static void worldLimits(Engine e) {
+        home(e);
+        Block panel = NdiDisplays.LED_PANEL.get();
+        e.server(() -> {
+            ServerLevel level = level(e);
+            for (Block block : blocks(NdiDisplays.MODID)) {
+                for (int y : new int[]{level.getMinBuildHeight(), level.getMaxBuildHeight() - 1}) {
+                    BlockPos pos = new BlockPos(20, y, 20);
+                    level.setBlock(pos, block.defaultBlockState(), 3);
+                    BlockEntity be = level.getBlockEntity(pos);
+                    if (be != null) {
+                        be.getUpdateTag();
+                    }
+                    level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                }
+            }
+        });
+        e.ticks(5);
+        fill(e, STAGE.offset(-40, 0, 12), STAGE.offset(40, 40, 12), panel.defaultBlockState());
+        e.ticks(60);
+        fill(e, STAGE.offset(-40, 0, 12), STAGE.offset(40, 40, 12), Blocks.AIR.defaultBlockState());
+        e.ticks(20);
+    }
+
+    private static void violence(Engine e) {
+        for (Block block : blocks(NdiDisplays.MODID)) {
+            home(e);
+            BlockPos pos = STAGE.above();
+            e.server(() -> {
+                level(e).setBlock(pos, block.defaultBlockState(), 3);
+                level(e).setBlock(pos.west(), Blocks.PISTON.defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.piston.PistonBaseBlock.FACING, Direction.EAST), 3);
+                level(e).setBlock(pos.west(2), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+            });
+            e.ticks(5);
+            e.server(() -> level(e).explode(null, pos.getX(), pos.getY(), pos.getZ(), 3F,
+                    Level.ExplosionInteraction.TNT));
+            e.ticks(3);
+            e.server(() -> level(e).getFluidTicks().getClass());
+        }
+        home(e);
+        e.server(() -> BlockPos.betweenClosed(STAGE.offset(-12, -1, -6), STAGE.offset(12, -1, 14))
+                .forEach(p -> level(e).setBlock(p, Blocks.GRASS_BLOCK.defaultBlockState(), 2)));
+    }
+
+    private static List<Item> items() {
+        return ForgeRegistries.ITEMS.getEntries().stream()
+                .filter(entry -> entry.getKey().location().getNamespace().equals(NdiDisplays.MODID))
+                .map(java.util.Map.Entry::getValue).toList();
+    }
+
+    /** Every item, used on the ground, in the air, sneaking, against every block of the mod. */
+    private static void everyItem(Engine e) {
+        home(e);
+        for (Item item : items()) {
+            ItemStack shown = new ItemStack(item);
+            try {
+                e.client(() -> shown.getTooltipLines(e.mc.player, net.minecraft.world.item.TooltipFlag.ADVANCED));
+                for (boolean sneak : new boolean[]{false, true}) {
+                    e.server(() -> {
+                        player(e).setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+                        player(e).setItemInHand(InteractionHand.OFF_HAND, new ItemStack(item));
+                        level(e).setBlock(STAGE.above(2), NdiDisplays.LED_PANEL.get().defaultBlockState(), 3);
+                    });
+                    e.ticks(3);
+                    for (Direction side : Direction.values()) {
+                        e.client(() -> {
+                            e.mc.player.setShiftKeyDown(sneak);
+                            BlockPos pos = STAGE.above(2).relative(side.getOpposite(), 2).below();
+                            e.mc.gameMode.useItemOn(e.mc.player, InteractionHand.MAIN_HAND,
+                                    new BlockHitResult(Vec3.atCenterOf(pos), side, pos, false));
+                        });
+                    }
+                    e.client(() -> {
+                        e.mc.gameMode.useItem(e.mc.player, InteractionHand.MAIN_HAND);
+                        e.mc.gameMode.useItem(e.mc.player, InteractionHand.OFF_HAND);
+                    });
+                    e.ticks(4);
+                    e.client(() -> e.mc.setScreen(null));
+                }
+                for (Block block : blocks(NdiDisplays.MODID)) {
+                    BlockPos pos = STAGE.offset(3, 1, -2);
+                    e.server(() -> {
+                        level(e).setBlock(pos, block.defaultBlockState(), 3);
+                        ServerPlayer player = player(e);
+                        ItemStack stack = new ItemStack(item);
+                        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+                        player.gameMode.useItemOn(player, level(e), stack, InteractionHand.MAIN_HAND,
+                                new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos, false));
+                        level(e).setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                    });
+                }
+                // Worn, dropped, and framed.
+                e.server(() -> {
+                    player(e).setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(item));
+                    player(e).drop(new ItemStack(item), true);
+                });
+                e.ticks(2);
+            } catch (RuntimeException ex) {
+                e.problem(ForgeRegistries.ITEMS.getKey(item) + ": " + Engine.trace(ex));
+            }
+            home(e);
+        }
+        e.client(() -> e.mc.player.setShiftKeyDown(false));
+    }
+
+    private static List<EntityType<?>> entityTypes() {
+        return ForgeRegistries.ENTITY_TYPES.getEntries().stream()
+                .filter(entry -> entry.getKey().location().getNamespace().equals(NdiDisplays.MODID))
+                .<EntityType<?>>map(java.util.Map.Entry::getValue).toList();
+    }
+
+    private static void entities(Engine e) {
+        for (EntityType<?> type : entityTypes()) {
+            home(e);
+            String what = String.valueOf(ForgeRegistries.ENTITY_TYPES.getKey(type));
+            try {
+                Entity entity = e.server(() -> {
+                    Entity created = type.create(level(e));
+                    if (created != null) {
+                        created.moveTo(STAGE.getX() + 0.5, STAGE.getY() + 2, STAGE.getZ() + 0.5, 0, 0);
+                        level(e).addFreshEntity(created);
+                    }
+                    return created;
+                });
+                if (entity == null) {
+                    continue;
+                }
+                e.ticks(10);
+                e.server(() -> {
+                    if (!entity.isRemoved()) {
+                        player(e).startRiding(entity, true);
+                    }
+                });
+                e.ticks(10);
+                capture(e, view(0.5, HOME.getY() + 4, STAGE.getZ() + 8, 180, 5), 70);
+                // Killed under the rider, the way /kill or a chunk purge would.
+                e.server(() -> entity.discard());
+                e.ticks(5);
+                e.server(() -> {
+                    CompoundTag saved = new CompoundTag();
+                    Entity again = type.create(level(e));
+                    again.saveWithoutId(saved);
+                    again.load(saved);
+                });
+            } catch (RuntimeException ex) {
+                e.problem(what + ": " + Engine.trace(ex));
+            }
+        }
+        home(e);
+    }
+
+    // ------------------------------------------------------------------ gui
+
+    /** Opens each block's and item's screen and mashes every control at several window scales. */
+    private static void guiMonkey(Engine e) {
+        Fuzz fuzz = new Fuzz(e.seed);
+        int opened = 0;
+        int scaleBefore = e.client(() -> e.mc.options.guiScale().get());
+        try {
+            for (Block block : blocks(NdiDisplays.MODID)) {
+                home(e);
+                BlockPos pos = STAGE.above(1).north(5);
+                e.server(() -> level(e).setBlock(pos, block.defaultBlockState(), 3));
+                e.ticks(4);
+                for (int scale : new int[]{1, 4, 2}) {
+                    e.client(() -> {
+                        e.mc.options.guiScale().set(scale);
+                        e.mc.resizeDisplay();
+                        e.mc.gameMode.useItemOn(e.mc.player, InteractionHand.MAIN_HAND,
+                                new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos, false));
+                    });
+                    e.ticks(4);
+                    opened += mash(e, fuzz, name(block) + " @scale " + scale, 60 * e.rounds) ? 1 : 0;
+                    e.client(() -> e.mc.setScreen(null));
+                }
+            }
+            for (Item item : items()) {
+                home(e);
+                e.server(() -> player(e).setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item)));
+                for (boolean sneak : new boolean[]{false, true}) {
+                    e.ticks(3);
+                    e.client(() -> {
+                        e.mc.player.setShiftKeyDown(sneak);
+                        e.mc.gameMode.useItem(e.mc.player, InteractionHand.MAIN_HAND);
+                    });
+                    e.ticks(4);
+                    opened += mash(e, fuzz, ForgeRegistries.ITEMS.getKey(item) + (sneak ? " sneaking" : ""),
+                            60 * e.rounds) ? 1 : 0;
+                    e.client(() -> {
+                        e.mc.setScreen(null);
+                        e.mc.player.setShiftKeyDown(false);
+                    });
+                }
+            }
+        } finally {
+            e.client(() -> {
+                e.mc.options.guiScale().set(scaleBefore);
+                e.mc.resizeDisplay();
+            });
+            home(e);
+        }
+        Testkit.LOG.info("[testkit] gui.monkey mashed {} screens", opened);
+        e.check(opened >= 10, "only " + opened + " screens opened; the interaction path is broken");
+    }
+
+    private static boolean ours(Screen screen) {
+        return screen != null && screen.getClass().getName().startsWith("dev.nano.ndidisplays");
+    }
+
+    private static boolean mash(Engine e, Fuzz fuzz, String what, int presses) {
+        if (!e.client(() -> ours(e.mc.screen))) {
+            return false;
+        }
+        Random random = fuzz.random;
+        for (int i = 0; i < presses; i++) {
+            boolean open = e.client(() -> {
+                Screen screen = e.mc.screen;
+                if (!ours(screen)) {
+                    return false;
+                }
+                try {
+                    List<AbstractWidget> widgets = new ArrayList<>();
+                    for (var child : screen.children()) {
+                        if (child instanceof AbstractWidget w && w.visible) {
+                            widgets.add(w);
+                        }
+                    }
+                    double x = random.nextDouble() * screen.width;
+                    double y = random.nextDouble() * screen.height;
+                    if (!widgets.isEmpty() && random.nextInt(4) != 0) {
+                        AbstractWidget w = widgets.get(random.nextInt(widgets.size()));
+                        // Done buttons would end the run early; leave most of those presses out.
+                        String text = w.getMessage().getString().toLowerCase(java.util.Locale.ROOT);
+                        if (text.matches(".*(done|close|cancel|take control).*") && random.nextInt(8) != 0) {
+                            return true;
+                        }
+                        x = w.getX() + random.nextDouble() * w.getWidth();
+                        y = w.getY() + random.nextDouble() * w.getHeight();
+                    }
+                    switch (random.nextInt(8)) {
+                        case 0 -> {
+                            for (char c : fuzz.aString().toCharArray()) {
+                                screen.charTyped(c, 0);
+                            }
+                        }
+                        case 1 -> screen.keyPressed(new int[]{257, 259, 261, 258, 262, 263, 264, 265, 86}
+                                [random.nextInt(9)], 0, random.nextInt(3));
+                        case 2 -> screen.mouseScrolled(x, y, random.nextInt(9) - 4);
+                        case 3 -> {
+                            screen.mouseClicked(x, y, 0);
+                            screen.mouseDragged(x + 60, y, 0, 60, 0);
+                            screen.mouseReleased(x + 60, y, 0);
+                        }
+                        default -> {
+                            screen.mouseMoved(x, y);
+                            screen.mouseClicked(x, y, random.nextInt(8) == 0 ? 1 : 0);
+                            screen.mouseReleased(x, y, 0);
+                        }
+                    }
+                } catch (Throwable t) {
+                    e.problem(what + " (" + screen.getClass().getSimpleName() + "): " + Engine.trace(t));
+                    return false;
+                }
+                return true;
+            });
+            if (!open) {
+                break;
+            }
+            if (i % 10 == 0) {
+                e.frames(1);
+            }
+        }
+        e.ticks(1);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ network and saves
+
+    /** Every packet class the mod registers, found by looking, so new ones are covered for free. */
+    private static List<Class<?>> packets() {
+        List<Class<?>> found = new ArrayList<>();
+        var file = net.minecraftforge.fml.ModList.get().getModFileById(NdiDisplays.MODID).getFile();
+        file.getScanResult().getClasses().forEach(data -> {
+            String name = data.clazz().getClassName();
+            if (name.startsWith("dev.nano.ndidisplays.net.") && name.endsWith("Packet")) {
+                try {
+                    Class<?> type = Class.forName(name);
+                    if (type.isRecord()) {
+                        found.add(type);
+                    }
+                } catch (ClassNotFoundException ignored) {
+                }
+            }
+        });
+        found.sort(Comparator.comparing(Class::getName));
+        return found;
+    }
+
+    /** Server-to-client packets: sending these upstream proves nothing the client would do. */
+    private static final List<String> CLIENTBOUND =
+            List.of("ActiveCamSnapshotPacket", "HoistGroupListPacket", "WinchMotionPacket");
+
+    private static void fuzzPackets(Engine e) throws Exception {
+        home(e);
+        Fuzz fuzz = new Fuzz(e.seed);
+        List<Block> targets = blocks(NdiDisplays.MODID).stream()
+                .filter(b -> b instanceof net.minecraft.world.level.block.EntityBlock).toList();
+        List<BlockPos> positions = new ArrayList<>();
+        e.server(() -> {
+            for (int i = 0; i < targets.size(); i++) {
+                BlockPos pos = STAGE.offset((i % 6) * 4 - 10, 4, (i / 6) * 3 - 4);
+                level(e).setBlock(pos, targets.get(i).defaultBlockState(), 3);
+                positions.add(pos);
+            }
+        });
+        UUID drone = e.server(() -> {
+            Entity entity = NdiDisplays.DRONE.get().create(level(e));
+            entity.moveTo(2, HOME.getY() + 2, 4, 0, 0);
+            level(e).addFreshEntity(entity);
+            return entity.getUUID();
+        });
+        e.ticks(10);
+        for (Class<?> type : packets()) {
+            if (CLIENTBOUND.contains(type.getSimpleName())) {
+                continue;
+            }
+            for (int i = 0; i < 4 * e.rounds; i++) {
+                for (int p = 0; p < positions.size(); p++) {
+                    Object packet = fuzz.record(type, positions.get(p), drone);
+                    e.client(() -> {
+                        e.mc.player.getInventory().selected = fuzz.random.nextInt(9);
+                        try {
+                            NetworkHandler.CHANNEL.sendToServer(packet);
+                        } catch (io.netty.handler.codec.EncoderException tooLong) {
+                            // The client refuses to send it; the server never sees it.
+                        }
+                    });
+                }
+            }
+            e.ticks(2);
+            if (e.client(() -> e.mc.player == null || e.mc.getConnection() == null)) {
+                throw new Engine.Failure("disconnected after fuzzing " + type.getSimpleName());
+            }
+            // Positions that went non-finite are what later breaks rendering and saving.
+            String bad = e.server(() -> nonFinite(e, positions));
+            if (bad != null) {
+                e.problem(type.getSimpleName() + " put a non-finite number into " + bad);
+                e.server(() -> positions.forEach(pos -> {
+                    BlockState state = level(e).getBlockState(pos);
+                    level(e).removeBlockEntity(pos);
+                    level(e).setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
+                    level(e).setBlock(pos, state, 3);
+                }));
+                e.server(() -> {
+                    Entity flown = level(e).getEntity(drone);
+                    if (flown != null && nonFinite(flown.saveWithoutId(new CompoundTag())) != null) {
+                        flown.discard();
+                    }
+                });
+            }
+        }
+        e.ticks(20);
+        capture(e, view(0.5, HOME.getY() + 5, STAGE.getZ() + 18, 180, 5), 70);
+        home(e);
+    }
+
+    private static String nonFinite(Engine e, List<BlockPos> positions) {
+        for (BlockPos pos : positions) {
+            BlockEntity be = level(e).getBlockEntity(pos);
+            if (be != null) {
+                String key = nonFinite(be.saveWithoutMetadata());
+                if (key != null) {
+                    return be.getClass().getSimpleName() + "." + key;
+                }
+            }
+        }
+        for (Entity entity : level(e).getAllEntities()) {
+            String key = entity instanceof ServerPlayer ? null : nonFinite(entity.saveWithoutId(new CompoundTag()));
+            if (key != null) {
+                return entity.getClass().getSimpleName() + "." + key;
+            }
+        }
+        return null;
+    }
+
+    private static String nonFinite(net.minecraft.nbt.Tag tag) {
+        if (tag instanceof CompoundTag compound) {
+            for (String key : compound.getAllKeys()) {
+                String inner = nonFinite(compound.get(key));
+                if (inner != null) {
+                    return inner.isEmpty() ? key : key + "." + inner;
+                }
+            }
+        } else if (tag instanceof net.minecraft.nbt.ListTag list) {
+            for (net.minecraft.nbt.Tag element : list) {
+                String inner = nonFinite(element);
+                if (inner != null) {
+                    return inner.isEmpty() ? "[]" : "[]." + inner;
+                }
+            }
+        } else if (tag instanceof net.minecraft.nbt.FloatTag f && !Float.isFinite(f.getAsFloat())
+                || tag instanceof net.minecraft.nbt.DoubleTag d && !Double.isFinite(d.getAsDouble())) {
+            return "";
+        }
+        return null;
+    }
+
+    /** A position is the client's claim: aiming a packet far away must not make the server load chunks. */
+    private static void unloadedPositions(Engine e) throws Exception {
+        home(e);
+        Fuzz fuzz = new Fuzz(e.seed);
+        int x = 1_000_000;
+        for (Class<?> type : packets()) {
+            if (CLIENTBOUND.contains(type.getSimpleName())) {
+                continue;
+            }
+            x += 4096;
+            BlockPos far = new BlockPos(x, 0, 0);
+            Object packet = fuzz.record(type, far, UUID.randomUUID());
+            e.client(() -> {
+                try {
+                    NetworkHandler.CHANNEL.sendToServer(packet);
+                } catch (io.netty.handler.codec.EncoderException ignored) {
+                }
+            });
+            e.ticks(2);
+            if (e.server(() -> level(e).getChunkSource().getChunkNow(far.getX() >> 4, 0) != null)) {
+                e.problem(type.getSimpleName() + " made the server generate a chunk a million blocks away");
+            }
+        }
+    }
+
+    private static void fuzzNbt(Engine e) {
+        Fuzz fuzz = new Fuzz(e.seed);
+        for (Block block : blocks(NdiDisplays.MODID)) {
+            if (!(block instanceof net.minecraft.world.level.block.EntityBlock)) {
+                continue;
+            }
+            home(e);
+            BlockPos pos = STAGE.above();
+            for (int i = 0; i < 12 * e.rounds; i++) {
+                CompoundTag[] used = new CompoundTag[1];
+                try {
+                    e.server(() -> {
+                        level(e).setBlock(pos, block.defaultBlockState(), 3);
+                        BlockEntity be = level(e).getBlockEntity(pos);
+                        if (be == null) {
+                            return;
+                        }
+                        used[0] = fuzz.corrupt(be.saveWithFullMetadata());
+                        be.load(used[0]);
+                        be.setChanged();
+                        level(e).sendBlockUpdated(pos, be.getBlockState(), be.getBlockState(), 3);
+                        be.saveWithFullMetadata();
+                    });
+                    e.ticks(1);
+                } catch (RuntimeException ex) {
+                    e.problem(name(block) + " loading " + used[0] + ": " + Engine.trace(ex));
+                }
+            }
+            e.ticks(3);
+            e.frames(3);
+            e.server(() -> level(e).setBlock(pos, Blocks.AIR.defaultBlockState(), 3));
+        }
+        Fuzz entities = new Fuzz(e.seed + 1);
+        for (EntityType<?> type : entityTypes()) {
+            for (int i = 0; i < 12 * e.rounds; i++) {
+                CompoundTag[] used = new CompoundTag[1];
+                try {
+                    e.server(() -> {
+                        Entity entity = type.create(level(e));
+                        entity.moveTo(STAGE.getX(), STAGE.getY() + 3, STAGE.getZ());
+                        CompoundTag saved = entity.saveWithoutId(new CompoundTag());
+                        used[0] = entities.corrupt(saved);
+                        // Vanilla owns these; a broken value there is not this mod's to survive.
+                        for (String vanilla : List.of("Pos", "Motion", "Rotation", "UUID", "Air", "Fire")) {
+                            if (saved.contains(vanilla)) {
+                                used[0].put(vanilla, saved.get(vanilla));
+                            }
+                        }
+                        entity.load(used[0]);
+                        level(e).addFreshEntity(entity);
+                    });
+                    e.ticks(1);
+                } catch (RuntimeException ex) {
+                    e.problem(ForgeRegistries.ENTITY_TYPES.getKey(type) + " loading " + used[0] + ": " + Engine.trace(ex));
+                }
+            }
+            e.ticks(5);
+            home(e);
+        }
+    }
+
+    /** Leaves the world with one of everything in it and comes back. */
+    private static void reload(Engine e) {
+        home(e);
+        List<Block> all = blocks(NdiDisplays.MODID);
+        List<BlockPos> placed = new ArrayList<>();
+        e.server(() -> {
+            for (int i = 0; i < all.size(); i++) {
+                BlockPos pos = STAGE.offset((i % 6) * 4 - 10, 4, (i / 6) * 3 - 4);
+                level(e).setBlock(pos, all.get(i).defaultBlockState(), 3);
+                placed.add(pos);
+            }
+        });
+        e.ticks(20);
+        List<String> before = e.server(() -> snapshot(e, placed));
+        String folder = e.server(() -> e.mc.getSingleplayerServer().getWorldPath(
+                net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString());
+        e.client(() -> {
+            e.mc.level.disconnect();
+            e.mc.clearLevel(new net.minecraft.client.gui.screens.TitleScreen());
+            e.mc.setScreen(new net.minecraft.client.gui.screens.TitleScreen());
+        });
+        e.until("the title screen", 60, () -> e.mc.level == null && e.mc.getSingleplayerServer() == null);
+        e.frames(10);
+        e.client(() -> e.mc.createWorldOpenFlows().loadLevel(e.mc.screen, folder));
+        e.until("the world", 120, () -> e.mc.player != null && e.mc.screen == null);
+        e.ticks(40);
+        List<String> after = e.server(() -> snapshot(e, placed));
+        for (int i = 0; i < placed.size(); i++) {
+            e.check(before.get(i).equals(after.get(i)),
+                    "changed by saving and loading: " + before.get(i) + " became " + after.get(i));
+        }
+        home(e);
+    }
+
+    private static List<String> snapshot(Engine e, List<BlockPos> placed) {
+        List<String> out = new ArrayList<>();
+        for (BlockPos pos : placed) {
+            BlockEntity be = level(e).getBlockEntity(pos);
+            out.add(level(e).getBlockState(pos) + (be == null ? "" : " " + be.saveWithoutMetadata()));
+        }
+        return out;
+    }
+
+    private static void dimensionHop(Engine e) {
+        home(e);
+        List<Block> all = blocks(NdiDisplays.MODID);
+        e.server(() -> {
+            for (int i = 0; i < all.size(); i++) {
+                level(e).setBlock(STAGE.offset((i % 6) * 4 - 10, 4, (i / 6) * 3 - 4), all.get(i).defaultBlockState(), 3);
+            }
+        });
+        e.ticks(10);
+        for (var key : List.of(Level.NETHER, Level.END, Level.OVERWORLD)) {
+            e.server(() -> {
+                ServerLevel to = e.mc.getSingleplayerServer().getLevel(key);
+                player(e).teleportTo(to, 0.5, key == Level.OVERWORLD ? HOME.getY() : 80, 0.5, 0, 0);
+                player(e).getAbilities().flying = true;
+                player(e).onUpdateAbilities();
+            });
+            e.until("arrival in " + key.location(), 60,
+                    () -> e.mc.level != null && e.mc.level.dimension() == key && e.mc.screen == null);
+            for (int i = 0; i < 10; i++) {
+                capture(e, view(0.5, 90, 5, i * 36, 10), 70);
+                e.frames(2);
+            }
+        }
+        // Dying with cameras around, then respawning.
+        e.server(() -> player(e).kill());
+        e.ticks(10);
+        e.client(() -> e.mc.player.respawn());
+        e.until("respawn", 30, () -> e.mc.player != null && e.mc.player.isAlive());
+        home(e);
+    }
+
+    private static void resourceReload(Engine e) {
+        home(e);
+        e.server(() -> level(e).setBlock(STAGE.above(), NdiDisplays.LED_PANEL.get().defaultBlockState(), 3));
+        var done = e.client(() -> e.mc.reloadResourcePacks());
+        e.until("the resource reload", 240, () -> done.isDone() && e.mc.getOverlay() == null);
+        e.ticks(10);
+        compareWithCaptures(e, "after-resource-reload", 0.01);
+        home(e);
+    }
+}

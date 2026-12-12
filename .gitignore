@@ -1,6 +1,7 @@
 .gradle/
 build/
 run/
+run-testkit/
 out/
 .idea/
 .vscode/

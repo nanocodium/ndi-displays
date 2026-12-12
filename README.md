@@ -38,7 +38,7 @@ Live NDI from OBS, a media server, or another machine on the LAN.
 <td width="33%" valign="top">
 
 **Through**
-Walls, floors, curves, projectors, kinetic tiles, switchers, racks,
+Walls, floors, curves, projectors, kinetic tiles, switchers,
 and a processor GUI.
 
 </td>
@@ -364,7 +364,8 @@ configuration card.
 <td width="50%" valign="top">
 
 ### NDI Router
-Publishes a **stable output name** and forwards whichever source is patched
+A small square box for the front-of-house desk. Publishes a **stable output
+name** and forwards whichever source is patched
 to it. Uses NDI routing — no decode, no re-encode, no extra GPU cost.
 
 Rename the output once in OBS; re-patch the router when the show changes.
@@ -421,9 +422,9 @@ Browser app needs MCEF.
 </td>
 <td width="50%" valign="top">
 
-### Equipment Rack
-Six 1U slots. Units are items (web, PDU, switch, patch, recorder, sync,
-blank, rack router). The frame runs only while a PDU is seated and on.
+### Ultrawide Monitor
+A curved 32:9 desk monitor, three blocks wide, showing any NDI source at its
+full resolution.
 
 </td>
 </tr>

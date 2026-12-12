@@ -43,6 +43,21 @@ public final class ObjPartMesh {
         return CACHE.computeIfAbsent(name, ObjPartMesh::load);
     }
 
+    /** Where the lighter version of a mesh takes over, blocks from the camera. */
+    private static final double FAR = 22.0;
+
+    /** The mesh as seen from that far off: {@code name_far} stands in at a distance. */
+    public static ObjPartMesh get(String name, double distanceSq) {
+        return get(distanceSq > FAR * FAR ? name + "_far" : name);
+    }
+
+    /** How far the camera drawing block entities (the player's, or a capture's) is from a block. */
+    public static double distanceSq(net.minecraft.core.BlockPos pos) {
+        net.minecraft.client.Camera camera =
+                net.minecraft.client.Minecraft.getInstance().getBlockEntityRenderDispatcher().camera;
+        return camera == null ? 0.0 : camera.getPosition().distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos));
+    }
+
     private static ObjPartMesh load(String name) {
         Map<String, float[]> parts = new HashMap<>();
         String path = "/assets/ndidisplays/meshes/" + name + ".obj";

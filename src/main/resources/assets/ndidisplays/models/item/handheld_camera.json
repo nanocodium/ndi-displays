@@ -1,50 +1,78 @@
 {
-    "parent": "block/block",
-    "textures": {
-        "d": "ndidisplays:block/camera_dark",
-        "b": "ndidisplays:block/camera_base",
-        "particle": "ndidisplays:block/camera_dark"
+  "parent": "minecraft:block/block",
+  "loader": "forge:obj",
+  "model": "ndidisplays:meshes/handheld_camera_item.obj",
+  "flip_v": true,
+  "automatic_culling": false,
+  "textures": {
+    "atlas": "ndidisplays:block/handheld_camera_atlas",
+    "particle": "ndidisplays:block/camera_dark"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        205,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.95,
+        0.95,
+        0.95
+      ]
     },
-    "elements": [
-        {
-            "__comment": "camera body",
-            "from": [4, 5, 5],
-            "to": [12, 11, 13],
-            "faces": {
-                "north": { "texture": "#d" }, "south": { "texture": "#d" },
-                "east": { "texture": "#d" }, "west": { "texture": "#d" },
-                "up": { "texture": "#d" }, "down": { "texture": "#d" }
-            }
-        },
-        {
-            "__comment": "lens barrel",
-            "from": [6, 6, 2],
-            "to": [10, 10, 5],
-            "faces": {
-                "north": { "texture": "#b" }, "south": { "texture": "#b" },
-                "east": { "texture": "#b" }, "west": { "texture": "#b" },
-                "up": { "texture": "#b" }, "down": { "texture": "#b" }
-            }
-        },
-        {
-            "__comment": "top handle",
-            "from": [6, 11, 6],
-            "to": [10, 13, 12],
-            "faces": {
-                "north": { "texture": "#b" }, "south": { "texture": "#b" },
-                "east": { "texture": "#b" }, "west": { "texture": "#b" },
-                "up": { "texture": "#b" }, "down": { "texture": "#b" }
-            }
-        },
-        {
-            "__comment": "side viewfinder",
-            "from": [12, 8, 7],
-            "to": [14, 11, 11],
-            "faces": {
-                "north": { "texture": "#d" }, "south": { "texture": "#d" },
-                "east": { "texture": "#d" }, "west": { "texture": "#d" },
-                "up": { "texture": "#d" }, "down": { "texture": "#d" }
-            }
-        }
-    ]
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "head": {
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.375,
+        0.375,
+        0.375
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    }
+  }
 }

@@ -41,7 +41,7 @@ import org.joml.Matrix4f;
 public final class ShoulderRigFeed {
 
     private static final ResourceLocation ATLAS =
-            new ResourceLocation(NdiDisplays.MODID, "textures/entity/shoulder_rig_atlas.png");
+            GearTexture.of("shoulder_rig");
 
     // The monitor_screen face in mesh space (after import): a thin panel facing -Z, which the
     // rig transform turns toward the operator's face. The 16:9 picture fills its width.
@@ -54,7 +54,7 @@ public final class ShoulderRigFeed {
     private static final float EYE_Y = -(1.62F - 1.501F);
 
     /** Self-lit parts: the record lamp, battery LED and the finder's tally dot. */
-    private static final java.util.Set<String> GLOW =
+    static final java.util.Set<String> GLOW =
             java.util.Set.of("monitor_dot", "battery_led", "record_btn");
 
     private static final Matrix4f WORN = new Matrix4f();

@@ -36,7 +36,7 @@ import java.util.Set;
 public class WorklightRenderer implements BlockEntityRenderer<WorklightBlockEntity> {
 
     private static final ResourceLocation ATLAS =
-            new ResourceLocation(NdiDisplays.MODID, "textures/block/worklight_atlas.png");
+            GearTexture.of("worklight");
 
     /** The export is a 46 cm flood; a 2 kW stage halogen reads better at this scale. */
     private static final float SCALE = 1.6F;
@@ -57,10 +57,7 @@ public class WorklightRenderer implements BlockEntityRenderer<WorklightBlockEnti
     private static final float BEAM_LENGTH = 12.0F;
     private static final float FLOOD_HALF_ANGLE_DEG = 48.0F;
 
-    private static final Set<String> YOKE = Set.of(
-            "yoke_top", "yoke_arm_l", "yoke_arm_r", "pivot_0", "pivot_1",
-            "knob_0", "knob_1", "knob_hub_0", "knob_hub_1",
-            "mount_boss", "mount_hole", "mount_nut");
+    private static final Set<String> YOKE = Set.of("yoke_top");
 
     private static boolean isBody(String part) {
         return !YOKE.contains(part) && !"front_glass".equals(part) && !"lamp_r7s".equals(part);
@@ -69,7 +66,7 @@ public class WorklightRenderer implements BlockEntityRenderer<WorklightBlockEnti
     @Override
     public void render(WorklightBlockEntity be, float partialTick, PoseStack pose,
                        MultiBufferSource buffers, int light, int overlay) {
-        ObjPartMesh mesh = ObjPartMesh.get("worklight");
+        ObjPartMesh mesh = ObjPartMesh.get("worklight", ObjPartMesh.distanceSq(be.getBlockPos()));
         boolean lit = be.isLit();
         Direction facing = be.getFacing();
         float tilt = be.getTilt();

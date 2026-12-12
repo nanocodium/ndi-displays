@@ -23,7 +23,7 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(NdiDisplays.MODID, "textures/entity/camera_parts.png");
     private static final ResourceLocation DRONE_ATLAS =
-            new ResourceLocation(NdiDisplays.MODID, "textures/entity/drone_atlas.png");
+            GearTexture.of("drone");
 
     private static final int BODY = 0;
     private static final int BLACK = 2;
@@ -55,7 +55,7 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-heading));
 
-        ObjPartMesh mesh = ObjPartMesh.get("drone");
+        ObjPartMesh mesh = ObjPartMesh.get("drone", entityRenderDispatcher.distanceToSqr(drone));
         VertexConsumer mvc = buffers.getBuffer(RenderType.entityCutoutNoCull(DRONE_ATLAS));
         // airframe: everything that is not a rotor or the gimbal's camera
         mesh.render(pose, mvc, packedLight, g -> !g.startsWith("prop_")
@@ -84,12 +84,12 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
         mesh.render(pose, mvc, packedLight, g -> g.equals("gimbal_camera_body")
                 || g.equals("gimbal_lens") || g.equals("gimbal_lens_ring"));
         if (drone.isLive()) {
-            box(pose, vc, LightTexture.FULL_BRIGHT, -0.012F, 0.10F, 0.02F, 0.012F, 0.115F, 0.05F, TALLY);
+            box(pose, vc, LightTexture.FULL_BRIGHT, 0.017F, 0.081F, 0.03F, 0.041F, 0.085F, 0.05F, TALLY);
         }
         pose.popPose();
 
         if (drone.path().isPlaying()) {
-            box(pose, vc, LightTexture.FULL_BRIGHT, 0.05F, 0.22F, -0.05F, 0.08F, 0.24F, -0.02F, ORANGE);
+            box(pose, vc, LightTexture.FULL_BRIGHT, 0.015F, 0.249F, 0.03F, 0.043F, 0.254F, 0.05F, ORANGE);
         }
         pose.popPose();
     }

@@ -55,6 +55,11 @@ public final class ClientSetup {
     }
 
     @SubscribeEvent
+    public static void registerGearTextures(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
+        event.enqueueWork(dev.nano.ndidisplays.client.render.GearTexture::register);
+    }
+
+    @SubscribeEvent
     public static void onRegisterEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
         // The seat is a position, not a thing to look at: the jib's own model already shows the
         // arm and the rider is drawn by their own renderer.

@@ -348,8 +348,9 @@ public class NdiCameraBlockEntity extends BlockEntity {
         float[] arm = getJibArmAngles(partialTick);
         double rad = Math.toRadians(arm[0]);
         Vec3 forward = new Vec3(-Math.sin(rad), 0.0, Math.cos(rad));
-        // Behind the pivot, a little below the arm — the counterweight end.
-        return pivot.add(forward.scale(-1.6)).add(0.0, -0.35, 0.0);
+        // Behind the pivot, at the counterweight end. A rider is drawn sitting well above their own
+        // position, so this is low enough to put them on the cushion and not in the air over it.
+        return pivot.add(forward.scale(-1.6)).add(0.0, -1.03, 0.0);
     }
 
     /** Jib arm state: [armYawDeg, armElevDeg]. The arm sweeps and gently breathes. */
@@ -438,9 +439,8 @@ public class NdiCameraBlockEntity extends BlockEntity {
                 float yaw = baseYaw + pt[0];
                 float pitch = -pt[1];
                 Vec3 fwd = Vec3.directionFromRotation(pitch, yaw);
-                // Eye sits just in front of the lens (tilt pivot at y=0.50,
-                // glass at local +Z 0.24) so the feed is not the inside of the barrel.
-                return new ViewState(center.add(0, 0.50, 0).add(fwd.scale(0.26)), yaw, pitch);
+                // Just ahead of the glass, on the height of the tilt axis the head is drawn about.
+                return new ViewState(center.add(0, 0.42, 0).add(fwd.scale(0.26)), yaw, pitch);
             }
             case JIB -> {
                 float[] arm = getJibArmAngles(partialTick);

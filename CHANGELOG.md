@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **LED Wall Bumper** (`ndidisplays:led_bumper`). The steel flying bar of an LED screen, as a detailed mesh: rounded square tube, pickup plate with five holes and gussets, galvanised bow shackle, cam-lock levers and locating pins, splice plates between neighbours, bolted end plates, WLL rating label. Placed on an LED panel it takes the panel's plane; side by side, bumpers join into one bar. Placed on LED ceiling tiles, it lies flat and flies an LED ceiling with its pixels facing down. Concert Stage Craft 1.1.1+ hoists lift it with the whole wall hanging under it, and draw their hook down onto the shackle. A hook one cell behind the screen line also takes it. Right under a truss, the shackle becomes a truss adapter with a half-coupler and the wall rides the truss. The block is in the `concertstage:hoist_load` tag.
 - **Pro Monitor hung upside down.** Click the underside of a block (a truss chord, a ceiling) and the monitor hangs from its foot, turned 180°. The picture is turned back so it reads upright, and the hitbox follows. Under a Concert Stage Craft truss it travels with the truss.
+- **Ultrawide Monitor** (`ndidisplays:ultrawide_monitor`). A curved 32:9 desk monitor, three blocks wide, showing one NDI source at its own resolution.
+- **Projectors hang from trusses.** Click the underside of a block and the projector flies in a frame with a clamp in each corner. Under a Concert Stage Craft truss it rides the truss, and its NDI picture stays up while the truss moves.
+- Every block and item model is remade as a detailed mesh with a baked high-resolution texture: cameras, jib, track dolly, cable cam, drone, shoulder rig, projector, winches, chain hoist, monitors, computer, web terminal, switcher, desks, remotes and LED cabinets. The sources are in `tools/models`. Camera rigs use lighter meshes at a distance.
+
+### Changed
+
+- The **NDI Router** is a small square box for a table or front-of-house desk. Placed routers keep their place and settings.
+- The track dolly's camera is drawn where its picture is taken. It was drawn 60 cm too low.
+- The PTZ camera's picture is taken at its lens, 8 cm lower than before.
+- The jib operator sits on the seat, not in the air above it.
+- `camera_dark.png` and `camera_base.png`, two 4096 px textures in the block atlas, are gone or tiny, which makes room for the new ones.
+
+### Removed
+
+- **The Equipment Rack and all its units.** Placed racks disappear when a world is opened with this version, together with the units in them, and units in inventories and chests are lost. Make a backup if you need them.
 
 ### Fixed
 

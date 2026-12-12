@@ -6,6 +6,10 @@ Not a cabinet: a **light source with an image in it**. The block is the chassis;
 
 Placement aims it the way the player is looking (yaw and pitch). Fresh units come up on the **alignment grid**. Right-click opens the lens GUI.
 
+## Hanging it
+
+Click the **underside** of a block, such as a truss, and the projector hangs from it in a flying frame with a clamp in each corner. Under a [Concert Stage Craft](/reference/integrations) truss it goes up and down with the truss, and keeps its picture while it moves: the same NDI stream stays connected, and the light follows the lens.
+
 ## Registry ID
 
 `ndidisplays:projector`
@@ -49,4 +53,4 @@ Every viewing client rebuilds the drape locally. Source name lives on the server
 
 ## Integrations
 
-None required. [Shimmer](/reference/integrations) bloom does not apply (this is not an LED mesh).
+None required. [Concert Stage Craft](/reference/integrations) trusses carry it. [Shimmer](/reference/integrations) bloom does not apply (this is not an LED mesh).

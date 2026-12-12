@@ -28,7 +28,8 @@ const PAGE_BY_ID = {
   projector: '/blocks/projector',
   computer: '/blocks/computer',
   vision_switcher: '/blocks/vision-switcher',
-  pro_monitor: '/blocks/pro-monitor'
+  pro_monitor: '/blocks/pro-monitor',
+  ultrawide_monitor: '/blocks/ultrawide-monitor'
 }
 
 /** Catalog thumbnails in docs/public/img/. Missing ids render as an em dash. */
@@ -51,7 +52,8 @@ const IMAGE_BY_ID = {
   projector: '/img/blocks/projector.png',
   computer: '/img/blocks/computer.png',
   vision_switcher: '/img/blocks/vision_switcher.png',
-  pro_monitor: '/img/blocks/pro_monitor.png'
+  pro_monitor: '/img/blocks/pro_monitor.png',
+  ultrawide_monitor: '/img/blocks/ultrawide_monitor.png'
 }
 
 function titleFromId(id) {

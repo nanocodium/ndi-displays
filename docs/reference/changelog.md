@@ -11,6 +11,21 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 - [LED Wall Bumper](/blocks/led-bumper) (`led_bumper`): the flying bar on top of an LED wall, or lying flat on LED ceiling tiles for a screen facing down. Shackle for a Concert Stage Craft chain hoist, or a truss adapter under a truss. The hoist lifts the bumper and the wall under it; its hook is drawn onto the shackle.
 - [Pro Monitor](/blocks/pro-monitor#hanging-upside-down): click the underside of a block to hang it upside down by its foot. The picture stays upright, the hitbox follows, and it rides a lifted CSC truss.
+- **Ultrawide Monitor** (`ndidisplays:ultrawide_monitor`). A curved 32:9 desk monitor, three blocks wide, showing one NDI source at its own resolution.
+- **Projectors hang from trusses.** Click the underside of a block and the projector flies in a frame with a clamp in each corner. Under a Concert Stage Craft truss it rides the truss, and its NDI picture stays up while the truss moves.
+- Every block and item model is remade as a detailed mesh with a baked high-resolution texture: cameras, jib, track dolly, cable cam, drone, shoulder rig, projector, winches, chain hoist, monitors, computer, web terminal, switcher, desks, remotes and LED cabinets. The sources are in `tools/models`. Camera rigs use lighter meshes at a distance.
+
+### Changed
+
+- The **NDI Router** is a small square box for a table or front-of-house desk. Placed routers keep their place and settings.
+- The track dolly's camera is drawn where its picture is taken. It was drawn 60 cm too low.
+- The PTZ camera's picture is taken at its lens, 8 cm lower than before.
+- The jib operator sits on the seat, not in the air above it.
+- `camera_dark.png` and `camera_base.png`, two 4096 px textures in the block atlas, are gone or tiny, which makes room for the new ones.
+
+### Removed
+
+- **The Equipment Rack and all its units.** Placed racks disappear when a world is opened with this version, together with the units in them, and units in inventories and chests are lost. Make a backup if you need them.
 
 ### Fixed
 

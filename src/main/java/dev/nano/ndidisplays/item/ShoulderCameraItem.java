@@ -20,7 +20,7 @@ public class ShoulderCameraItem extends ArmorItem {
     /**
      * Cosmetic-only material. Not a registry object in 1.20.1 — {@link ArmorItem} takes the
      * interface directly — so it needs no registration, but the name must match the texture
-     * at {@code textures/models/armor/camera_rig_layer_1.png}.
+     * at {@code textures/entity/shoulder_rig_atlas.png}.
      */
     public static final ArmorMaterial CAMERA_RIG = new ArmorMaterial() {
         @Override
@@ -216,7 +216,7 @@ public class ShoulderCameraItem extends ArmorItem {
     public String getArmorTexture(net.minecraft.world.item.ItemStack stack,
                                   net.minecraft.world.entity.Entity entity,
                                   net.minecraft.world.entity.EquipmentSlot slot, String type) {
-        return "ndidisplays:textures/models/armor/camera_rig_layer_1.png";
+        return "ndidisplays:textures/entity/shoulder_rig_atlas.png";
     }
 
     /**

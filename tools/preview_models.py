@@ -2,7 +2,8 @@
 
     blender -b -P tools/preview_models.py -- OUT_DIR MODEL [MODEL ...] [--view X,Y,Z]
 
-Run from the repository root. MODEL is a name from models/block (computer, ndi_router, ...).
+Run from the repository root. MODEL is a name from models/block (computer, ndi_router, ...),
+item/NAME, or mesh/NAME for a mesh drawn by a renderer.
 The camera looks at the model from the direction --view (default -1,0.9,-1.6: the front, which is
 -z, from the viewer's right and above).
 """
@@ -53,7 +54,7 @@ def material(png, cache):
         if png and os.path.exists(png):
             tex = nodes.new("ShaderNodeTexImage")
             tex.image = bpy.data.images.load(os.path.abspath(png))
-            tex.interpolation = "Closest"
+            tex.interpolation = "Linear"
             links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
             links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
         else:
@@ -118,7 +119,14 @@ def render(name, out, view):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     verts, polys, uvs, pics, cache, slots = [], [], [], [], {}, []
-    for pts, uv, pic in faces_of(load("block/" + name)):
+    if name.startswith("mesh/"):
+        name = name[5:]
+        model = {"model": "ndidisplays:meshes/%s.obj" % name, "flip_v": True,
+                 "textures": {"atlas": "ndidisplays:entity/%s_atlas" % name.replace("_far", "")}}
+    else:
+        model = load(name if "/" in name else "block/" + name)
+        name = name.split("/")[-1]
+    for pts, uv, pic in faces_of(model):
         polys.append(range(len(verts), len(verts) + len(pts)))
         verts += [(x, -z, y) for x, y, z in pts]
         uvs += [(u, 1 - v) for u, v in uv]

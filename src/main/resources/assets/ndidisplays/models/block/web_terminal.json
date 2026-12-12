@@ -5,7 +5,7 @@
   "flip_v": true,
   "automatic_culling": false,
   "textures": {
-    "atlas": "ndidisplays:block/desk_gear_atlas",
+    "atlas": "ndidisplays:block/web_terminal_atlas",
     "particle": "ndidisplays:block/camera_dark"
   },
   "display": {
@@ -15,10 +15,15 @@
         205,
         0
       ],
+      "translation": [
+        0,
+        0.5,
+        0
+      ],
       "scale": [
-        0.75,
-        0.75,
-        0.75
+        0.72,
+        0.72,
+        0.72
       ]
     },
     "fixed": {

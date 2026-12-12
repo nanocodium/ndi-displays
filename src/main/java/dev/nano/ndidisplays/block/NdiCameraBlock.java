@@ -58,8 +58,7 @@ public class NdiCameraBlock extends HorizontalDirectionalBlock implements Entity
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        // The PTZ is drawn entirely by the BER (single-arm head + rotating platter).
-        return kind == CameraKind.PTZ ? RenderShape.ENTITYBLOCK_ANIMATED : RenderShape.MODEL;
+        return RenderShape.ENTITYBLOCK_ANIMATED;       // CameraRenderer draws the whole of every rig
     }
 
     @Override

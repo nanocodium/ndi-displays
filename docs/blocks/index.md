@@ -37,6 +37,7 @@ Registered in `NdiDisplays.java` via `BLOCKS.register("…")` (not `BLOCKS.regis
 | <img src="/img/blocks/computer.png" alt="Computer" width="96" /> | `ndidisplays:computer` | [Computer](/blocks/computer) |
 | <img src="/img/blocks/vision_switcher.png" alt="Vision Switcher" width="96" /> | `ndidisplays:vision_switcher` | [Vision Switcher](/blocks/vision-switcher) |
 | <img src="/img/blocks/pro_monitor.png" alt="Pro Monitor" width="96" /> | `ndidisplays:pro_monitor` | [Pro Monitor](/blocks/pro-monitor) |
+| <img src="/img/blocks/ultrawide_monitor.png" alt="Ultrawide Monitor" width="96" /> | `ndidisplays:ultrawide_monitor` | [Ultrawide Monitor](/blocks/ultrawide-monitor) |
 | | `ndidisplays:worklight` | [Halogen Work Light](/blocks/worklight) |
 | <img src="/img/blocks/web_terminal.png" alt="Web Terminal" width="96" /> | `ndidisplays:web_terminal` | [Web Terminal](/blocks/web-terminal) |
 

@@ -66,6 +66,7 @@ export default defineConfig({
           { text: 'Multiview Monitor', link: '/blocks/multiview' },
           { text: 'Vision Switcher', link: '/blocks/vision-switcher' },
           { text: 'Pro Monitor', link: '/blocks/pro-monitor' },
+          { text: 'Ultrawide Monitor', link: '/blocks/ultrawide-monitor' },
           { text: 'Computer', link: '/blocks/computer' },
           { text: 'Web Terminal', link: '/blocks/web-terminal' },
           { text: 'Halogen Work Light', link: '/blocks/worklight' }

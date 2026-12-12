@@ -676,5 +676,9 @@ public class NdiDisplays {
         net.minecraftforge.fml.ModLoadingContext.get().registerConfig(
                 net.minecraftforge.fml.config.ModConfig.Type.COMMON,
                 dev.nano.ndidisplays.hoist.HoistConfig.SPEC);
+        // NDI relay format and switches: the server decides for everyone it relays to.
+        net.minecraftforge.fml.ModLoadingContext.get().registerConfig(
+                net.minecraftforge.fml.config.ModConfig.Type.COMMON,
+                dev.nano.ndidisplays.relay.RelayConfig.SPEC, "ndidisplays-relay.toml");
     }
 }

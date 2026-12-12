@@ -65,12 +65,118 @@ public class NdiStream {
     private ResourceLocation textureLocation;
     private static int nextTextureIndex = 0;
 
+    /** Server relay source name this stream is fed from, or null for a local NDI receiver. */
+    private final String relayName;
+    private final long createdAt = System.currentTimeMillis();
+    /** Bumped for every frame that lands in the back buffer; the relay uploader polls it. */
+    private long frameSeq;
+    private long uploadedFrameSeq;
+
+    /** Render-thread revision: changes only when the texture pixels change. */
+    public long getUploadedFrameSequence() {
+        return uploadedFrameSeq;
+    }
+
     NdiStream(String requestedName) {
         this.requestedName = requestedName;
+        this.relayName = null;
         this.thread = new Thread(this::run, "NDI-Receive-" + requestedName);
         this.thread.setDaemon(true);
         ALIVE.add(this);
         this.thread.start();
+    }
+
+    /**
+     * A stream with no NDI receiver behind it: frames arrive from the Minecraft server's
+     * relay through {@link #pushFrame}. This is what lets a player with no NDI runtime, or
+     * no route to the source's LAN, still see the picture.
+     */
+    private NdiStream(String requestedName, String relayName) {
+        this.requestedName = requestedName;
+        this.relayName = relayName;
+        this.thread = null;
+    }
+
+    static NdiStream relayed(String requestedName, String relayName) {
+        return new NdiStream(requestedName, relayName);
+    }
+
+    public boolean isRelayed() {
+        return relayName != null;
+    }
+
+    /** The relay source name, or null for a local receiver. */
+    public String getRelayName() {
+        return relayName;
+    }
+
+    long getCreatedAt() {
+        return createdAt;
+    }
+
+    /** Whether a frame has ever reached the back buffer (local or relayed). */
+    public boolean hasFrame() {
+        synchronized (frameLock) {
+            return frameData != null;
+        }
+    }
+
+    /**
+     * Relay input: a tightly packed BGRA frame decoded from the server's stream. Copied
+     * into the same back buffer a local receiver fills, so renderers cannot tell the two
+     * apart.
+     */
+    public void pushFrame(ByteBuffer bgra, int width, int height) {
+        if (width <= 0 || height <= 0 || width > MAX_DIMENSION || height > MAX_DIMENSION) {
+            return;
+        }
+        int size = width * height * 4;
+        if (bgra.remaining() < size) {
+            return;
+        }
+        synchronized (frameLock) {
+            if (!running) {
+                return;
+            }
+            if (frameData == null || frameData.capacity() < size) {
+                if (frameData != null) {
+                    MemoryUtil.memFree(frameData);
+                }
+                frameData = MemoryUtil.memAlloc(size);
+            }
+            frameData.clear();
+            int oldLimit = bgra.limit();
+            bgra.limit(bgra.position() + size);
+            frameData.put(bgra);
+            bgra.limit(oldLimit);
+            frameData.flip();
+            frameWidth = width;
+            frameHeight = height;
+            frameStride = width * 4;
+            frameDirty = true;
+            frameSeq++;
+        }
+    }
+
+    /** A downscaled copy of the newest frame, for the relay uploader. */
+    public record Snapshot(long seq, int width, int height, int[] rgb) {
+    }
+
+    /**
+     * The newest frame scaled to at most {@code maxWidth} pixels wide, as packed 0xRRGGBB,
+     * or null when no frame newer than {@code afterSeq} has arrived. Done under the frame
+     * lock so the receive thread cannot swap the buffer mid-read; the scale keeps that short.
+     */
+    public Snapshot snapshot(int maxWidth, long afterSeq) {
+        synchronized (frameLock) {
+            if (frameData == null || frameSeq == afterSeq || frameWidth <= 0 || frameHeight <= 0) {
+                return null;
+            }
+            int[] dims = dev.nano.ndidisplays.relay.RelayCodec.scaledSize(frameWidth, frameHeight, maxWidth);
+            int[] rgb = dev.nano.ndidisplays.relay.RelayCodec.scaleBgra(frameData, frameWidth, frameHeight,
+                    frameStride, dims[0], dims[1]);
+            return new Snapshot(frameSeq, dims[0], dims[1], rgb);
+        }
     }
 
     void touch() {
@@ -256,6 +362,7 @@ public class NdiStream {
             frameHeight = height;
             frameStride = stride;
             frameDirty = true;
+            frameSeq++;
         }
     }
 
@@ -308,6 +415,7 @@ public class NdiStream {
             }
             GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, 0);
             GL30C.glGenerateMipmap(GL11C.GL_TEXTURE_2D);
+            uploadedFrameSeq = frameSeq;
             frameDirty = false;
         }
     }
@@ -442,7 +550,9 @@ public class NdiStream {
 
     void shutdown() {
         running = false;
-        thread.interrupt();
+        if (thread != null) {
+            thread.interrupt();
+        }
         int id = glId;
         ResourceLocation loc = textureLocation;
         glId = 0;

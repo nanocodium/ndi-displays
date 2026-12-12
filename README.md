@@ -441,7 +441,7 @@ full resolution.
 ### Required
 1. **Minecraft 1.20.1** + **Forge 47.x**
 2. The mod on **every client** that should see video, and on the **server**
-   (blocks must be registered; the server never talks NDI)
+   (blocks must be registered; the server needs no NDI runtime)
 
 </td>
 <td width="50%" valign="top">
@@ -542,10 +542,13 @@ substring, so the short form survives a hostname change.
 
 <h2 id="multiplayer">Multiplayer</h2>
 
-Install the mod on the server. The server never opens NDI: no runtime, no
-config, no ports.
+Install the mod on the server. It needs no NDI runtime, no
+config and no extra ports.
 
 **Receiving** works for every client with the runtime and LAN access.
+Players who have neither get the picture through the **server relay**, over
+the normal Minecraft connection. One machine that sees the sources sets
+`relay.share = "ALWAYS"`, or the dedicated server receives them itself.
 
 **Broadcasting** must come from **one** machine. Otherwise every client
 publishes a duplicate of every camera and renders it again.

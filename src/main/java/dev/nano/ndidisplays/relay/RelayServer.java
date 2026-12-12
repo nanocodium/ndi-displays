@@ -1,0 +1,351 @@
+package dev.nano.ndidisplays.relay;
+
+import com.mojang.logging.LogUtils;
+import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.net.NetworkHandler;
+import dev.nano.ndidisplays.net.RelayCatalogPacket;
+import dev.nano.ndidisplays.net.RelayChunkPacket;
+import dev.nano.ndidisplays.net.RelayUploadPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStartedEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.network.PacketDistributor;
+import org.slf4j.Logger;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Server half of the NDI relay: carries NDI pictures to players over the Minecraft
+ * connection, so nobody needs NDI Bridge or a route to the source's LAN.
+ *
+ * For every source some player is drawing but cannot receive locally, one feeder is chosen:
+ * the dedicated server's own NDI receiver when it sees the source, otherwise one player who
+ * offered it. The feeder's JPEG frames are forwarded slice by slice to every viewer, straight
+ * from the network thread. A viewer whose connection is still busy with the previous frame
+ * skips the next one whole, so the relay drops frames rather than building up delay.
+ */
+@Mod.EventBusSubscriber(modid = NdiDisplays.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
+public final class RelayServer {
+
+    private static final Logger LOGGER = LogUtils.getLogger();
+    /** A subscription the client stopped renewing lapses after this long. */
+    private static final long SUBSCRIPTION_TIMEOUT_MS = 12_000;
+    /** A source nobody has watched for this long is stopped. */
+    private static final int MAINTAIN_INTERVAL_TICKS = 20;
+
+    /** The feeder id used when the server's own NDI receiver feeds a source. Random, as some clients join with an all-zero id. */
+    static final UUID SERVER_FEEDER = UUID.randomUUID();
+
+    private record Subscription(Set<String> names, long seenAt) {
+    }
+
+    /** One relayed source: who feeds it, and who is watching. */
+    static final class Feed {
+        final String name;
+        /** The uploading player, or {@link #SERVER_FEEDER}. Written on the game thread. */
+        volatile UUID feeder;
+        /** Viewers, snapshotted on the game thread for the network threads to read. */
+        volatile List<ServerPlayer> viewers = List.of();
+        /** Per viewer: the frame currently being forwarded to them, or absent while skipping. */
+        final Map<UUID, Integer> forwarding = new ConcurrentHashMap<>();
+        /** Server-fed sources number their own frames. */
+        int nextFrameId;
+
+        Feed(String name, UUID feeder) {
+            this.name = name;
+            this.feeder = feeder;
+        }
+    }
+
+    private static final Map<UUID, Subscription> SUBSCRIPTIONS = new ConcurrentHashMap<>();
+    private static final Map<UUID, List<String>> OFFERS = new ConcurrentHashMap<>();
+    private static final Map<String, Feed> FEEDS = new ConcurrentHashMap<>();
+    private static volatile List<String> catalog = List.of();
+    private static volatile boolean catalogEnabled;
+    private static volatile MinecraftServer server;
+    private static int tickCounter;
+
+    private RelayServer() {
+    }
+
+    // ---- lifecycle -------------------------------------------------------------------------
+
+    @SubscribeEvent
+    public static void onServerStarted(ServerStartedEvent event) {
+        server = event.getServer();
+        catalog = List.of();
+        catalogEnabled = false;
+        if (FMLEnvironment.dist.isDedicatedServer() && RelayConfig.enabled() && RelayConfig.serverNdi()) {
+            ServerNdi.start();
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        for (Feed feed : FEEDS.values()) {
+            if (SERVER_FEEDER.equals(feed.feeder)) {
+                ServerNdi.stopFeed(feed.name);
+            }
+        }
+        FEEDS.clear();
+        SUBSCRIPTIONS.clear();
+        OFFERS.clear();
+        catalog = List.of();
+        server = null;
+    }
+
+    @SubscribeEvent
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            sendCatalog(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        UUID id = event.getEntity().getUUID();
+        SUBSCRIPTIONS.remove(id);
+        OFFERS.remove(id);
+        maintain();
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || server == null) {
+            return;
+        }
+        if (++tickCounter >= MAINTAIN_INTERVAL_TICKS) {
+            tickCounter = 0;
+            maintain();
+        }
+    }
+
+    // ---- client requests (game thread) -----------------------------------------------------
+
+    public static void onSubscribe(ServerPlayer player, List<String> names) {
+        Set<String> wanted = new LinkedHashSet<>(names);
+        Subscription old = SUBSCRIPTIONS.put(player.getUUID(),
+                new Subscription(wanted, System.currentTimeMillis()));
+        if (old == null || !old.names.equals(wanted)) {
+            maintain(); // start or stop feeds now, not up to a second later
+        }
+    }
+
+    public static void onOffer(ServerPlayer player, List<String> names) {
+        List<String> old = OFFERS.put(player.getUUID(), List.copyOf(names));
+        if (!Objects.equals(old, names)) {
+            maintain();
+        }
+    }
+
+    // ---- frames (network threads) ----------------------------------------------------------
+
+    /** A slice from an uploading player: forwarded only if that player is this source's feeder. */
+    public static void onUploadChunk(ServerPlayer player, RelayChunkPacket chunk) {
+        Feed feed = FEEDS.get(chunk.name());
+        if (feed == null || !player.getUUID().equals(feed.feeder)) {
+            return;
+        }
+        forward(feed, chunk);
+    }
+
+    /** A whole frame from the server's own NDI receiver. */
+    static void publishServerFrame(String name, byte[] jpeg) {
+        Feed feed = FEEDS.get(name);
+        if (feed == null || !SERVER_FEEDER.equals(feed.feeder) || feed.viewers.isEmpty()) {
+            return;
+        }
+        int frameId = feed.nextFrameId++ & 0x3FFFFFFF;
+        int size = RelayChunkPacket.DOWNLOAD_CHUNK;
+        int count = (jpeg.length + size - 1) / size;
+        if (count > RelayChunkPacket.MAX_CHUNKS) {
+            return;
+        }
+        for (int i = 0; i < count; i++) {
+            byte[] part = Arrays.copyOfRange(jpeg, i * size, Math.min(jpeg.length, (i + 1) * size));
+            forward(feed, new RelayChunkPacket(name, frameId, i, count, part));
+        }
+    }
+
+    /** Whether the server's own receiver should spend time on this source at all. */
+    static boolean hasViewers(String name) {
+        Feed feed = FEEDS.get(name);
+        return feed != null && !feed.viewers.isEmpty();
+    }
+
+    private static void forward(Feed feed, RelayChunkPacket chunk) {
+        for (ServerPlayer viewer : feed.viewers) {
+            if (viewer.hasDisconnected()) {
+                continue;
+            }
+            UUID id = viewer.getUUID();
+            if (chunk.index() == 0) {
+                // Decide per frame, never per slice: half a frame is useless to the viewer.
+                // A connection still flushing the last frame skips this one, which keeps the
+                // delay at one frame instead of letting a backlog grow behind a slow link.
+                if (viewer.connection.connection.channel().isWritable()) {
+                    feed.forwarding.put(id, chunk.frameId());
+                } else {
+                    feed.forwarding.remove(id);
+                    continue;
+                }
+            } else {
+                Integer current = feed.forwarding.get(id);
+                if (current == null || current != chunk.frameId()) {
+                    continue;
+                }
+            }
+            NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> viewer), chunk);
+        }
+    }
+
+    // ---- bookkeeping (game thread) ---------------------------------------------------------
+
+    private static void maintain() {
+        MinecraftServer srv = server;
+        if (srv == null) {
+            return;
+        }
+        boolean enabled = RelayConfig.enabled();
+        long now = System.currentTimeMillis();
+        SUBSCRIPTIONS.entrySet().removeIf(e -> now - e.getValue().seenAt > SUBSCRIPTION_TIMEOUT_MS
+                || srv.getPlayerList().getPlayer(e.getKey()) == null);
+        OFFERS.keySet().removeIf(id -> srv.getPlayerList().getPlayer(id) == null);
+
+        // Catalog: what the server could relay if asked.
+        Set<String> names = new TreeSet<>();
+        if (enabled) {
+            names.addAll(ServerNdi.sourceNames());
+            OFFERS.values().forEach(names::addAll);
+        }
+        List<String> newCatalog = List.copyOf(names);
+        if (enabled != catalogEnabled || !newCatalog.equals(catalog)) {
+            catalog = newCatalog;
+            catalogEnabled = enabled;
+            for (ServerPlayer player : srv.getPlayerList().getPlayers()) {
+                sendCatalog(player);
+            }
+        }
+
+        // Who wants what.
+        Map<String, List<ServerPlayer>> wanted = new HashMap<>();
+        if (enabled) {
+            for (Map.Entry<UUID, Subscription> e : SUBSCRIPTIONS.entrySet()) {
+                ServerPlayer viewer = srv.getPlayerList().getPlayer(e.getKey());
+                if (viewer == null) {
+                    continue;
+                }
+                for (String name : e.getValue().names) {
+                    if (names.contains(name)) {
+                        wanted.computeIfAbsent(name, k -> new ArrayList<>()).add(viewer);
+                    }
+                }
+            }
+        }
+
+        // Stop feeds nobody watches any more.
+        for (Feed feed : new ArrayList<>(FEEDS.values())) {
+            if (!wanted.containsKey(feed.name)) {
+                stopFeed(srv, feed);
+                FEEDS.remove(feed.name);
+            }
+        }
+
+        // Start, keep, or re-elect a feeder for every watched source.
+        Set<String> serverSees = new HashSet<>(ServerNdi.sourceNames());
+        for (Map.Entry<String, List<ServerPlayer>> e : wanted.entrySet()) {
+            String name = e.getKey();
+            Feed feed = FEEDS.get(name);
+            UUID feeder = chooseFeeder(srv, name, feed == null ? null : feed.feeder, serverSees);
+            if (feeder == null) {
+                if (feed != null) {
+                    stopFeed(srv, feed);
+                    FEEDS.remove(name);
+                }
+                continue;
+            }
+            if (feed == null || !feeder.equals(feed.feeder)) {
+                if (feed != null) {
+                    stopFeed(srv, feed);
+                }
+                feed = new Feed(name, feeder);
+                FEEDS.put(name, feed);
+                startFeed(srv, feed);
+            }
+            feed.viewers = List.copyOf(e.getValue());
+            Set<UUID> ids = new HashSet<>();
+            feed.viewers.forEach(p -> ids.add(p.getUUID()));
+            feed.forwarding.keySet().retainAll(ids);
+        }
+    }
+
+    /** The server itself when it sees the source; else the current feeder if it still can; else anyone who offers it. */
+    private static UUID chooseFeeder(MinecraftServer srv, String name, UUID current, Set<String> serverSees) {
+        if (serverSees.contains(name)) {
+            return SERVER_FEEDER;
+        }
+        if (current != null && !SERVER_FEEDER.equals(current)) {
+            List<String> offered = OFFERS.get(current);
+            if (offered != null && offered.contains(name) && srv.getPlayerList().getPlayer(current) != null) {
+                return current;
+            }
+        }
+        for (Map.Entry<UUID, List<String>> e : OFFERS.entrySet()) {
+            if (e.getValue().contains(name) && srv.getPlayerList().getPlayer(e.getKey()) != null) {
+                return e.getKey();
+            }
+        }
+        return null;
+    }
+
+    private static void startFeed(MinecraftServer srv, Feed feed) {
+        if (SERVER_FEEDER.equals(feed.feeder)) {
+            LOGGER.info("[ndidisplays] relaying NDI source '{}' from this server's receiver", feed.name);
+            ServerNdi.startFeed(feed.name);
+            return;
+        }
+        ServerPlayer uploader = srv.getPlayerList().getPlayer(feed.feeder);
+        if (uploader != null) {
+            LOGGER.info("[ndidisplays] relaying NDI source '{}' uploaded by {}", feed.name,
+                    uploader.getGameProfile().getName());
+            NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> uploader),
+                    new RelayUploadPacket(feed.name, true, RelayConfig.maxWidth(), RelayConfig.fps(),
+                            RelayConfig.quality()));
+        }
+    }
+
+    private static void stopFeed(MinecraftServer srv, Feed feed) {
+        feed.viewers = List.of();
+        if (SERVER_FEEDER.equals(feed.feeder)) {
+            ServerNdi.stopFeed(feed.name);
+            return;
+        }
+        ServerPlayer uploader = srv.getPlayerList().getPlayer(feed.feeder);
+        if (uploader != null) {
+            NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> uploader),
+                    new RelayUploadPacket(feed.name, false, 0, 0, 0.0F));
+        }
+    }
+
+    private static void sendCatalog(ServerPlayer player) {
+        NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                new RelayCatalogPacket(catalogEnabled, catalog));
+    }
+}

@@ -66,6 +66,27 @@ public class NdiOptionsScreen extends NdiScreen {
                             ClientConfig.PROJECTOR_BEAM.set(on);
                             ClientConfig.SPEC.save();
                         }));
+        y += 24;
+        addRenderableWidget(CycleButton.<ClientConfig.RelayMode>builder(
+                        m -> Component.translatable("gui.ndidisplays.options.relay_mode." + m.name().toLowerCase(java.util.Locale.ROOT)))
+                .withValues(ClientConfig.RelayMode.values())
+                .withInitialValue(ClientConfig.RELAY_MODE.get())
+                .withTooltip(m -> Tooltip.create(Component.translatable("gui.ndidisplays.options.relay_mode.tip")))
+                .create(left, y, 158, 20, Component.translatable("gui.ndidisplays.options.relay_mode"),
+                        (b, val) -> {
+                            ClientConfig.RELAY_MODE.set(val);
+                            ClientConfig.SPEC.save();
+                        }));
+        addRenderableWidget(CycleButton.<ClientConfig.ShareMode>builder(
+                        m -> Component.translatable("gui.ndidisplays.options.relay_share." + m.name().toLowerCase(java.util.Locale.ROOT)))
+                .withValues(ClientConfig.ShareMode.values())
+                .withInitialValue(ClientConfig.RELAY_SHARE.get())
+                .withTooltip(m -> Tooltip.create(Component.translatable("gui.ndidisplays.options.relay_share.tip")))
+                .create(left + 162, y, 158, 20, Component.translatable("gui.ndidisplays.options.relay_share"),
+                        (b, val) -> {
+                            ClientConfig.RELAY_SHARE.set(val);
+                            ClientConfig.SPEC.save();
+                        }));
         y += 26;
 
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.pad.open"),
@@ -75,7 +96,7 @@ public class NdiOptionsScreen extends NdiScreen {
                     }
                 })
                 .bounds(left, y, 320, 20).build());
-        y += 36;
+        y += 28;
 
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose())
                 .bounds(width / 2 - 78, y, 156, 20).build());

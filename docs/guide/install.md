@@ -1,6 +1,6 @@
 # Install
 
-Minecraft **1.20.1**, **Forge 47.x**, Java 17. Put the **`-all`** jar on every **client that should see video** and on the **server** (blocks must be registered). The server never opens NDI.
+Minecraft **1.20.1**, **Forge 47.x**, Java 17. Put the **`-all`** jar on every **client that should see video** and on the **server** (blocks must be registered). The server needs no NDI runtime.
 
 Ship **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`**. The thin jar without `-all` has no Devolay bindings and will fail at runtime.
 

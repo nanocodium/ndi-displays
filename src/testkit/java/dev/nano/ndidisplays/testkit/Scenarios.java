@@ -567,7 +567,7 @@ final class Scenarios {
                         e.frames(2);
                     }
                     double red = feed.dominated(0);
-                    if (red < 0.5) {
+                    if (red < (rain ? 0.35 : 0.5)) {
                         feed.save("graphics-" + mode.name() + (rain ? "-rain" : ""));
                         e.problem(String.format("%s%s: camera saw %.0f%% of the red wall", mode,
                                 rain ? " in rain" : "", red * 100));

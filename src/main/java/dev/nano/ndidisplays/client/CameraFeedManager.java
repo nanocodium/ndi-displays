@@ -443,7 +443,7 @@ public final class CameraFeedManager {
     public static void captureDepth(NdiCameraBlockEntity.ViewState view, float fov,
                                     RenderTarget target) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null || capturing || target == null) {
+        if (mc.player == null || mc.level == null || capturing || target == null || !inWorld(view.pos())) {
             return;
         }
         RenderTarget saved = captureTarget;
@@ -2359,7 +2359,31 @@ public final class CameraFeedManager {
     }
 
     @SuppressWarnings("unchecked")
-    private static void renderView(Minecraft mc, NdiCameraBlockEntity.ViewState view, float fov) {
+    /**
+     * A view the level renderer can survive. Minecraft steps the camera back "until the cube around
+     * it is in view", which never becomes true for an angle that is not a number: the game hangs for
+     * good. One bad value in a save or from a server would do it.
+     */
+    private static NdiCameraBlockEntity.ViewState survivable(NdiCameraBlockEntity.ViewState view) {
+        Vec3 pos = view.pos();
+        if (!inWorld(pos)) {
+            throw new IllegalStateException("camera is outside the world at " + pos);
+        }
+        if (Float.isFinite(view.yaw()) && Float.isFinite(view.pitch())) {
+            return view;
+        }
+        return new NdiCameraBlockEntity.ViewState(pos, Float.isFinite(view.yaw()) ? view.yaw() : 0.0F,
+                Float.isFinite(view.pitch()) ? view.pitch() : 0.0F);
+    }
+
+    private static boolean inWorld(Vec3 pos) {
+        double edge = 3.0E7;
+        return Math.abs(pos.x) <= edge && Math.abs(pos.y) <= edge && Math.abs(pos.z) <= edge;
+    }
+
+    private static void renderView(Minecraft mc, NdiCameraBlockEntity.ViewState wanted, float wantedFov) {
+        NdiCameraBlockEntity.ViewState view = survivable(wanted);
+        float fov = dev.nano.ndidisplays.block.Clamps.f(wantedFov, 1.0F, 170.0F, 70.0F);
         LocalPlayer player = mc.player;
         Level level = player.level();
         LevelRenderer lr = mc.levelRenderer;

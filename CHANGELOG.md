@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A drone or camera whose save held a broken angle or position froze the whole game as soon as it filmed. Broken values are now replaced, and a camera outside the world is skipped.
 - Another mod's picture, or the player's own body, no longer appears over the game window or a camera feed. With mods that run cameras of their own (Concert Stage Craft) our render hook moved their drawing onto the player's screen halfway through. And when any mod left its framebuffer bound, the window was not cleared, so the previous image stayed on it.
 - The game no longer crashes (`ArrayIndexOutOfBoundsException` in `RenderInfoMap`) when the render distance changes, or chunks load, while a camera is filming.
 - Camera feeds are no longer white with Fabulous graphics.

@@ -34,9 +34,11 @@ Each environment gets a folder with `testkit/report.json`, screenshots of anythi
 |-----------|--------------|
 | `frame.*` | Another mod leaves its framebuffer bound, or runs its own cameras. The player's screen must not show any of it |
 | `capture.*` | Camera feeds see the world, and leave the player's picture, chunks, graphics mode and view settings alone |
-| `compat.*` | Blocks of the other installed mods, seen through a camera |
+| `compat.*` | Blocks of the other installed mods, seen through a camera; RackWorks' cables, racks and laptop app |
 | `blocks.*` | Every state of every block, the edges of the world, pistons and explosions, and that each screen shows its picture on the side it was placed from |
 | `items.*`, `entities.*`, `gui.*` | Every item used on everything, every entity's life, random input in every screen |
+| `ui.*` | Every menu's text fits, every button does something, and the keys and screens on the blocks work |
+| `net.relay` | A camera's picture goes through the Minecraft server and back |
 | `net.*`, `save.*` | Damaged packets and save data, and positions in chunks that are not loaded |
 | `world.*` | Changing dimension, reloading resources |
 

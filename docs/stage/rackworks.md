@@ -20,6 +20,8 @@ Pull the cable and the input is empty again. The picture still travels over NDI,
 
 ## 1U NDI Router
 
+![The 1U NDI router between two blank panels](/img/blocks/rackworks_router.png)
+
 `ndidisplays:ndi_router_1u`
 
 The [NDI Router](/blocks/ndi-router) as a rack unit. It is exactly **one rack unit** high and mounts in any free slot of a RackWorks rack, like RackWorks' own gear.
@@ -33,5 +35,7 @@ The [NDI Router](/blocks/ndi-router) as a rack unit. It is exactly **one rack un
 Crafted from an NDI Router between two iron ingots. The recipe only exists with RackWorks installed.
 
 ## NDI Monitor app
+
+![The NDI Monitor app on a RackWorks laptop](/img/blocks/rackworks_monitor.png)
 
 RackWorks' laptop and tablet get an **NDI Monitor** app. Pick a source from the list to watch it.

@@ -136,7 +136,20 @@ public class CameraConfigScreen extends NdiScreen {
         addRenderableWidget(Button.builder(Component.literal("Take control"), b -> {
             flushAim();
             minecraft.setScreen(new MountedCameraScreen(camera));
-        }).bounds(left, y, 260, 20).build());
+        }).bounds(left, y, camera.canDrive() ? 128 : 260, 20).build());
+        if (camera.canDrive()) {
+            addRenderableWidget(CycleButton.booleanBuilder(
+                            Component.translatable("gui.ndidisplays.camera.by_hand"),
+                            Component.translatable("gui.ndidisplays.camera.by_itself"))
+                    .withInitialValue(camera.isManual())
+                    .create(left + 132, y, 128, 20, Component.translatable("gui.ndidisplays.camera.moves"),
+                            (btn, val) -> {
+                                double[] at = camera.rigPosition();
+                                camera.drive(val, at[0], at[1], 0, 0);
+                                NetworkHandler.CHANNEL.sendToServer(new dev.nano.ndidisplays.net.CameraDrivePacket(
+                                        camera.getBlockPos(), val, at[0], at[1], 0, 0));
+                            }));
+        }
         y += 26;
 
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.winch.apply"), b -> apply())

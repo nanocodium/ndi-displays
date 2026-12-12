@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.nano.ndidisplays.ClientConfig;
+import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.block.ProjectorBlockEntity;
 import dev.nano.ndidisplays.client.ClientSetup;
 import net.minecraft.client.Minecraft;
@@ -22,6 +23,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
@@ -44,6 +49,7 @@ import java.util.List;
  * vertices and affine between them; block faces subtend small angles so the interior error is
  * invisible, and faces that span too much of the frame are subdivided until it is.
  */
+@Mod.EventBusSubscriber(modid = NdiDisplays.MODID, value = Dist.CLIENT)
 public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEntity> {
 
     /** Base drape refresh, ms. Long throws add extra idle so a 1024 m scan cannot loop. */
@@ -95,7 +101,38 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
             }
             light = ProjectorLight.standIn(be);
         }
-        draw(light, poseStack, buffers, be.getBlockPos());
+        if (later == null) {
+            draw(light, poseStack, buffers, be.getBlockPos());
+            return;
+        }
+        PoseStack pose = new PoseStack();
+        pose.last().pose().set(poseStack.last().pose());
+        pose.last().normal().set(poseStack.last().normal());
+        ProjectorLight lit = light;
+        BlockPos at = be.getBlockPos();
+        later.add(() -> draw(lit, pose, buffers, at));
+    }
+
+    /**
+     * Light drawn during the block entity pass was painted over by whichever screens happened to
+     * come after it: the beam in front of an LED wall was there or not depending on the order of
+     * the chunks. So it waits for the end of the pass. Null outside of one.
+     */
+    private static java.util.List<Runnable> later;
+
+    @SubscribeEvent
+    public static void onStage(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+            later = new java.util.ArrayList<>();
+        } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES && later != null) {
+            java.util.List<Runnable> lights = later;
+            later = null;
+            if (!lights.isEmpty()) {
+                lights.forEach(Runnable::run);
+                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource()
+                        .endBatch(net.minecraft.client.renderer.RenderType.lines());
+            }
+        }
     }
 
     /** Draws a light that no block entity in the world speaks for. {@code pose} is the bare view. */

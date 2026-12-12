@@ -66,6 +66,20 @@ public final class NetworkHandler {
         return player.level().mayInteract(player, pos);
     }
 
+    /** Aiming and driving a camera: from beside it, or from further off with a remote linked to it. */
+    public static boolean mayOperateCamera(ServerPlayer player, BlockPos pos) {
+        if (mayConfigure(player, pos)) {
+            return true;
+        }
+        for (net.minecraft.world.InteractionHand hand : net.minecraft.world.InteractionHand.values()) {
+            if (pos.equals(dev.nano.ndidisplays.item.CameraRemoteItem.linked(
+                    player.getItemInHand(hand), player.level()))) {
+                return mayOperateRemote(player, pos);
+            }
+        }
+        return false;
+    }
+
     public static boolean mayConfigure(ServerPlayer player, BlockPos pos) {
         if (player.isSpectator() || !player.getAbilities().mayBuild) {
             return false;
@@ -227,5 +241,7 @@ public final class NetworkHandler {
                 RelayUploadPacket::encode, RelayUploadPacket::decode, RelayUploadPacket::handle);
         CHANNEL.registerMessage(id++, RelayChunkPacket.class,
                 RelayChunkPacket::encode, RelayChunkPacket::decode, RelayChunkPacket::handle);
+        CHANNEL.registerMessage(id++, CameraDrivePacket.class,
+                CameraDrivePacket::encode, CameraDrivePacket::decode, CameraDrivePacket::handle);
     }
 }

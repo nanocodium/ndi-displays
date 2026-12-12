@@ -29,8 +29,10 @@ import java.util.List;
  *
  * The pass reuses the NDI capture engine (the machinery that already renders the world from
  * arbitrary cameras with all its restore/isolation hygiene) pointed at a private depth target.
- * One projector refreshes per frame, round-robin; a lone projector gets per-frame shadows, five
- * share a 5-frame cadence. The shadow camera renders a symmetric padded frustum that covers
+ * Each pass draws the world a second time, so a map is only redone as often as it shows: every
+ * frame while the projector itself moves, {@link #MOVING_MS} apart while something in its light
+ * does, {@link #STILL_MS} otherwise, and all of them together stay within a share of the frame
+ * time. The shadow camera renders a symmetric padded frustum that covers
  * whatever lens shift and keystone push outside the base cone; the lookup matrix stored here is
  * the one the pass really used, so the compare never drifts from the render.
  */
@@ -51,6 +53,12 @@ public final class ProjectorShadows {
     /** True while the depth pass renders, so drapes and frustum lines stay out of their own map. */
     public static boolean inDepthPass;
 
+    private static final long MOVING_MS = 33L;
+    private static final long STILL_MS = 125L;
+    /** Passes rest this many times as long as they took. */
+    private static final long REST = 3L;
+    private static long restUntil;
+
     public static final class Shadow {
         public final RenderTarget target = new TextureTarget(MAP_SIZE, MAP_SIZE, true, Minecraft.ON_OSX);
         /** Lookup matrix of the most recent pass (projection * view actually used), relative to {@link #origin}. */
@@ -63,6 +71,10 @@ public final class ProjectorShadows {
         long lastSeen;
         long lastPass;
         ProjectorLight light;
+        private final CameraFeedManager.CameraView seen = new CameraFeedManager.CameraView();
+        /** What the last pass was taken of: the projector's own pose, and everything in its light. */
+        private int aim;
+        private int scene;
     }
 
     private static final List<Shadow> SHADOWS = new ArrayList<>();
@@ -110,13 +122,24 @@ public final class ProjectorShadows {
             }
         }
 
-        // One depth pass per frame: the stalest live projector.
+        long nanos = System.nanoTime();
+        if (nanos - restUntil < 0L && nanos - restUntil > -1_000_000_000L) {
+            return;
+        }
+        // At most one depth pass per frame: the most overdue.
         Shadow due = null;
+        long most = 0L;
         for (Shadow s : SHADOWS) {
             if (now - s.lastSeen > 250L) {
                 continue; // not currently rendered
             }
-            if (due == null || s.lastPass < due.lastPass) {
+            long since = s.ready ? now - s.lastPass : Long.MAX_VALUE / 2;
+            long wait = aimOf(s) != s.aim ? 0L
+                    : since >= STILL_MS ? STILL_MS
+                    : since < MOVING_MS ? Long.MAX_VALUE
+                    : sceneOf(mc, s) != s.scene ? MOVING_MS : Long.MAX_VALUE;
+            if (wait != Long.MAX_VALUE && since - wait >= most) {
+                most = since - wait;
                 due = s;
             }
         }
@@ -124,7 +147,34 @@ public final class ProjectorShadows {
             return;
         }
         due.lastPass = now;
+        due.aim = aimOf(due);
+        due.scene = sceneOf(mc, due);
         renderDepth(mc, due);
+        long end = System.nanoTime();
+        restUntil = end + (end - nanos) * REST;
+    }
+
+    private static int aimOf(Shadow s) {
+        ProjectorBlockEntity be = s.light.be;
+        return java.util.Objects.hash(s.light.lens, ProjectorRenderer.lensDirection(be), be.getFov(), be.getAspect(),
+                be.getFar(), be.getKeystoneH(), be.getKeystoneV(), be.getShiftH(), be.getShiftV());
+    }
+
+    /** Changes when anything that can cast a shadow in this light has moved. */
+    private static int sceneOf(Minecraft mc, Shadow s) {
+        double far = s.light.be.getFar();
+        Vec3 from = s.light.lens;
+        Vec3 to = from.add(ProjectorRenderer.lensDirection(s.light.be).scale(far));
+        int hash = 1;
+        for (var entity : mc.level.getEntities((net.minecraft.world.entity.Entity) null,
+                new net.minecraft.world.phys.AABB(from, to).inflate(Math.min(far, 24.0)))) {
+            hash += entity.getId() * 31 + entity.position().hashCode() * 17
+                    + Float.floatToIntBits(entity.getYRot()) * 13 + Float.floatToIntBits(entity.getXRot()) * 7
+                    + Float.floatToIntBits(entity.getYHeadRot()) * 5
+                    + (entity instanceof net.minecraft.world.entity.LivingEntity living && living.swinging
+                            ? living.swingTime + 1 : 0);
+        }
+        return hash;
     }
 
     private static void renderDepth(Minecraft mc, Shadow shadow) {
@@ -156,12 +206,20 @@ public final class ProjectorShadows {
         float oldThunder = mc.level.getThunderLevel(1.0F);
         mc.level.setRainLevel(0.0F);
         mc.level.setThunderLevel(0.0F);
+        // So would clouds, and they are drawn from scratch each time.
+        var clouds = mc.options.cloudStatus();
+        var oldClouds = clouds.get();
+        clouds.value = net.minecraft.client.CloudStatus.OFF;
+        // Nothing past the picture's far edge is compared against the map.
+        double wide = Math.tan(Math.toRadians(fov * 0.5));
+        double reach = be.getFar() * Math.sqrt(1.0 + 2.0 * wide * wide);
         inDepthPass = true;
         try {
             CameraFeedManager.captureDepth(
-                    new NdiCameraBlockEntity.ViewState(origin, yaw, pitch), fov, shadow.target);
+                    new NdiCameraBlockEntity.ViewState(origin, yaw, pitch), fov, shadow.target, shadow.seen, reach);
         } finally {
             inDepthPass = false;
+            clouds.value = oldClouds;
             mc.level.setRainLevel(oldRain);
             mc.level.setThunderLevel(oldThunder);
         }

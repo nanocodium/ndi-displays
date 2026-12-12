@@ -9,13 +9,14 @@ outline: deep
 
 Crafts from `src/main/resources/data/ndidisplays/recipes/`. This table is regenerated on every `npm run docs:gen` / `docs:build`.
 
-**37** recipe files.
+**38** recipe files.
 
 | File | Type | Pattern | Keys / ingredients | Result |
 |------|------|---------|--------------------|--------|
 | `active_cam_controller` | shaped | IGI / RCR / III | I=`minecraft:iron_ingot`, G=`minecraft:glass_pane`, R=`minecraft:redstone`, C=`minecraft:comparator` | `ndidisplays:active_cam_controller` |
 | `blow_through_panel` | shaped | IGI / G G / IGI | I=`minecraft:iron_ingot`, G=`minecraft:glowstone_dust` | `ndidisplays:blow_through_panel ×8` |
 | `broadcast_camera` | shaped | IGI / IRI /  I  | I=`minecraft:iron_ingot`, G=`minecraft:glass`, R=`minecraft:redstone` | `ndidisplays:broadcast_camera` |
+| `camera_remote` | shaped | N N / IRI /  D  | N=`minecraft:stick`, I=`minecraft:iron_nugget`, R=`minecraft:redstone`, D=`minecraft:blue_dye` | `ndidisplays:camera_remote` |
 | `camera_track` | shaped | III / SSS | I=`minecraft:iron_ingot`, S=`minecraft:smooth_stone` | `ndidisplays:camera_track ×8` |
 | `camera_winch` | shaped | III / SPS /  I  | I=`minecraft:iron_ingot`, S=`minecraft:string`, P=`minecraft:piston` | `ndidisplays:camera_winch` |
 | `chain_hoist` | shaped | III / CPC /  C  | I=`minecraft:iron_ingot`, C=`minecraft:chain`, P=`minecraft:piston` | `ndidisplays:chain_hoist` |

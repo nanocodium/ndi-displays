@@ -69,6 +69,14 @@ public class NdiCameraBlock extends HorizontalDirectionalBlock implements Entity
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
+        if (player.getItemInHand(hand).getItem() instanceof dev.nano.ndidisplays.item.CameraRemoteItem) {
+            if (!level.isClientSide) {
+                dev.nano.ndidisplays.item.CameraRemoteItem.link(player.getItemInHand(hand), level, pos);
+                player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                        "item.ndidisplays.camera_remote.linked", pos.toShortString()), true);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
         if (level.isClientSide) {
             DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.openCameraConfig(pos));
         }

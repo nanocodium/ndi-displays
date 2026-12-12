@@ -61,6 +61,10 @@ public class ProMonitorBlockEntity extends VideoBlockEntity {
         return getBlockState().getBlock() instanceof UltrawideMonitorBlock;
     }
 
+    public boolean isWedge() {
+        return getBlockState().getBlock() instanceof WedgeMonitorBlock;
+    }
+
     public Direction getFacing() {
         return getBlockState().getValue(ProMonitorBlock.FACING);
     }
@@ -68,7 +72,7 @@ public class ProMonitorBlockEntity extends VideoBlockEntity {
     /** Hung upside down by its foot (see {@link ProMonitorBlock#INVERTED}). */
     public boolean isInverted() {
         BlockState state = getBlockState();
-        return state.hasProperty(ProMonitorBlock.INVERTED) && state.getValue(ProMonitorBlock.INVERTED);
+        return !isWedge() && state.hasProperty(ProMonitorBlock.INVERTED) && state.getValue(ProMonitorBlock.INVERTED);
     }
 
     public void applyConfig(String source, float brightness, Fit fit) {
@@ -94,13 +98,14 @@ public class ProMonitorBlockEntity extends VideoBlockEntity {
     // ------------------------------------------------------------------ SDI socket (RackWorks' cables)
 
     private static final List<Jack> ULTRAWIDE_JACKS = List.of(Jack.in(1, 6.6, 8.6, 13.35, 0.1));
+    private static final List<Jack> WEDGE_JACKS = List.of(new Jack(false, 1, 0.3125, 0.1375, 0.135, 0.02, false));
     private static final List<Jack> JACKS = List.of(new Jack(false, 1, 0.33, 0.22, 0.485, 0.02, false));
     /** The same socket with the monitor hung by its foot. */
     private static final List<Jack> HUNG_JACKS = List.of(new Jack(false, 1, 0.67, 0.78, 0.485, 0.02, false));
 
     @Override
     public List<Jack> jacks() {
-        return isUltrawide() ? ULTRAWIDE_JACKS : isInverted() ? HUNG_JACKS : JACKS;
+        return isUltrawide() ? ULTRAWIDE_JACKS : isWedge() ? WEDGE_JACKS : isInverted() ? HUNG_JACKS : JACKS;
     }
 
     @Override

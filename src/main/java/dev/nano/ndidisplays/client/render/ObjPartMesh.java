@@ -3,6 +3,8 @@ package dev.nano.ndidisplays.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.logging.LogUtils;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.slf4j.Logger;
 
@@ -130,6 +132,65 @@ public final class ObjPartMesh {
         out.add(n[0]);
         out.add(n[1]);
         out.add(n[2]);
+    }
+
+    private GpuMesh gpu;
+    private final Map<String, int[]> onGpu = new HashMap<>();
+    private int[] ranges;
+
+    /** Draws the parts the predicate accepts, from the graphics card's own copy where that can be done. */
+    public void draw(PoseStack pose, MultiBufferSource buffers, RenderType type, int light, Predicate<String> which) {
+        draw(pose, buffers, type, light, which, 1.0F, 1.0F, 1.0F);
+    }
+
+    /** Tinted variant; for solid types only, since it may be drawn ahead of what came before it. */
+    public void draw(PoseStack pose, MultiBufferSource buffers, RenderType type, int light, Predicate<String> which,
+                     float r, float g, float b) {
+        if (!GpuMesh.usable(buffers, type)) {
+            render(pose, buffers.getBuffer(type), light, which, r, g, b, 1.0F);
+            return;
+        }
+        if (parts.isEmpty()) {
+            return;
+        }
+        if (gpu == null) {
+            upload();
+        }
+        int n = 0;
+        for (Map.Entry<String, int[]> e : onGpu.entrySet()) {
+            if (which.test(e.getKey())) {
+                int[] range = e.getValue();
+                if (n > 0 && ranges[n - 2] + ranges[n - 1] == range[0]) {
+                    ranges[n - 1] += range[1];
+                } else {
+                    ranges[n++] = range[0];
+                    ranges[n++] = range[1];
+                }
+            }
+        }
+        if (n > 0) {
+            gpu.draw(pose.last(), type, light, ranges, n, r, g, b, 1.0F);
+        }
+    }
+
+    private void upload() {
+        int total = 0;
+        for (float[] part : parts.values()) {
+            total += part.length;
+        }
+        float[] all = new float[total];
+        int at = 0;
+        for (String name : parts.keySet()) {
+            onGpu.put(name, null); // so that both maps are walked in the same order
+        }
+        for (Map.Entry<String, int[]> e : onGpu.entrySet()) {
+            float[] part = parts.get(e.getKey());
+            System.arraycopy(part, 0, all, at, part.length);
+            e.setValue(new int[]{at / 8, part.length / 8});
+            at += part.length;
+        }
+        ranges = new int[parts.size() * 2];
+        gpu = new GpuMesh(all);
     }
 
     /** Draws every part whose name the predicate accepts, under the current pose. */

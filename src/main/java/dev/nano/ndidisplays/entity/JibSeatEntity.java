@@ -102,6 +102,9 @@ public class JibSeatEntity extends Entity {
         // The seat is a projection of the jib, so the block drives it rather than the reverse.
         // No rider, or no jib, means the seat has nothing to be.
         if (getPassengers().isEmpty()) {
+            if (level().getBlockEntity(jibPos()) instanceof NdiCameraBlockEntity jib) {
+                jib.leaveJibAt(entityData.get(ARM_YAW), entityData.get(ARM_ELEV));
+            }
             discard();
             return;
         }

@@ -79,8 +79,8 @@ public class WorklightRenderer implements BlockEntityRenderer<WorklightBlockEnti
         pose.mulPose(Axis.YP.rotationDegrees(-facing.toYRot()));
         pose.scale(SCALE, SCALE, SCALE);
 
-        VertexConsumer solid = buffers.getBuffer(RenderType.entityCutoutNoCull(ATLAS));
-        mesh.render(pose, solid, light, YOKE::contains);
+        RenderType solid = RenderType.entityCutoutNoCull(ATLAS);
+        mesh.draw(pose, buffers, solid, light, YOKE::contains);
 
         // Head: rotates in the yoke around the X axis through the pivots.
         pose.pushPose();
@@ -88,13 +88,13 @@ public class WorklightRenderer implements BlockEntityRenderer<WorklightBlockEnti
         pose.mulPose(Axis.XP.rotationDegrees(tilt));
         pose.translate(0.0, -PIVOT_Y, 0.0);
 
-        mesh.render(pose, solid, light, WorklightRenderer::isBody);
+        mesh.draw(pose, buffers, solid, light, WorklightRenderer::isBody);
 
         int lampLight = lit ? LightTexture.FULL_BRIGHT : light;
         if (lit) {
-            mesh.render(pose, solid, lampLight, "lamp_r7s"::equals, 1.0F, 0.98F, 0.92F, 1.0F);
+            mesh.draw(pose, buffers, solid, lampLight, "lamp_r7s"::equals, 1.0F, 0.98F, 0.92F);
         } else {
-            mesh.render(pose, solid, light, "lamp_r7s"::equals, 0.75F, 0.72F, 0.66F, 1.0F);
+            mesh.draw(pose, buffers, solid, light, "lamp_r7s"::equals, 0.75F, 0.72F, 0.66F);
         }
 
         VertexConsumer glass = buffers.getBuffer(RenderType.entityTranslucent(ATLAS));

@@ -89,6 +89,33 @@ public class NdiCameraBlockEntity extends VideoBlockEntity {
     private float trackSpeed = DEFAULT_TRACK_SPEED;
     private float trackColumn = DEFAULT_TRACK_COLUMN;
 
+    /**
+     * Driven by hand rather than moving by itself. Where the operator last had it, how fast it was
+     * going, and when that was: every client works out the rest, so a drive is a packet now and then.
+     * For a jib: degrees of swing from the way it faces, and of lift. For a dolly: metres of rail.
+     */
+    private boolean manual;
+    private double rigA;
+    private double rigB;
+    private float rigSpeedA;
+    private float rigSpeedB;
+    private long rigSince;
+    /** The operator repeats itself sooner than this; a rig nobody is driving any more stops. */
+    private static final int DRIVE_TICKS = 30;
+    /** Seconds the rig takes to settle into a new speed, so that it starts and stops softly. */
+    public static final double RIG_WEIGHT = 0.18;
+    /** Seconds over which it finds its way back into the automatic movement. */
+    private static final double RIG_RETURN = 2.5;
+
+    // Where the rig is drawn (not saved/synced)
+    private double shownA;
+    private double shownB;
+    private long shownNanos;
+    private Boolean shownAuto;
+    private double awayA;
+    private double awayB;
+    private long awayNanos;
+
     // Client-side PTZ easing state (not saved/synced)
     private float easedPan;
     private float easedTilt;
@@ -363,6 +390,84 @@ public class NdiCameraBlockEntity extends VideoBlockEntity {
         return pivot.add(forward.scale(-1.6)).add(0.0, -1.03, 0.0);
     }
 
+    public boolean isManual() {
+        return manual;
+    }
+
+    /** Whether this kind of rig moves at all, and so can be stopped and driven. */
+    public boolean canDrive() {
+        return getKind() == CameraKind.JIB || getKind() == CameraKind.TRACK;
+    }
+
+    /** Where the rig is right now, in the terms {@link #drive} takes. */
+    public double[] rigPosition() {
+        if (getKind() == CameraKind.JIB) {
+            getJibArmAngles(0);
+        } else if (getKind() == CameraKind.TRACK) {
+            dollyDistance(0);
+        }
+        return new double[]{shownA, shownB};
+    }
+
+    /** Takes the rig over at a position and speed, or with {@code manual} false lets it go again. */
+    public void drive(boolean manual, double a, double b, float speedA, float speedB) {
+        if (!canDrive()) {
+            return;
+        }
+        this.manual = manual;
+        rigA = Double.isFinite(a) ? Mth.clamp(a, -1.0E6, 1.0E6) : 0;
+        rigB = Double.isFinite(b) ? Mth.clamp(b, JIB_MIN_ELEV, JIB_MAX_ELEV) : 0;
+        rigSpeedA = Clamps.f(speedA, -60, 60, 0);
+        rigSpeedB = Clamps.f(speedB, -60, 60, 0);
+        rigSince = level != null ? level.getGameTime() : 0;
+        setChanged();
+    }
+
+    /** The operator got out of the jib's seat: one that is worked by hand stays where they left it. */
+    public void leaveJibAt(float yaw, float elev) {
+        if (manual && level != null) {
+            drive(true, Mth.wrapDegrees(yaw - facingYaw(getFacing())), elev, 0, 0);
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
+        }
+    }
+
+    /**
+     * Moves what is drawn toward the operator's position, or along with the automatic movement.
+     *
+     * @param turn length of a full turn, in which case the short way round is taken; 0 for none
+     */
+    private void showRig(double autoA, double autoB, double turn, double minA, double maxA, float partialTick) {
+        long now = System.nanoTime();
+        boolean first = shownAuto == null;
+        if (manual) {
+            double t = level == null ? 0
+                    : Mth.clamp(level.getGameTime() - rigSince + partialTick, 0.0, DRIVE_TICKS) / 20.0;
+            double a = Mth.clamp(rigA + rigSpeedA * t, minA, maxA);
+            double b = Mth.clamp(rigB + rigSpeedB * t, JIB_MIN_ELEV, JIB_MAX_ELEV);
+            if (turn > 0) {
+                a = shownA + Math.IEEEremainder(a - shownA, turn);
+            }
+            double part = first ? 1.0 : 1.0 - Math.exp(-(now - shownNanos) / 1.0E9 / RIG_WEIGHT);
+            shownA += (a - shownA) * part;
+            shownB += (b - shownB) * part;
+        } else {
+            if (!first && !shownAuto) {
+                awayA = turn > 0 ? Math.IEEEremainder(shownA - autoA, turn) : shownA - autoA;
+                awayB = shownB - autoB;
+                awayNanos = now;
+            }
+            double t = Math.min(1.0, (now - awayNanos) / 1.0E9 / RIG_RETURN);
+            double left = first ? 0.0 : 1.0 - t * t * (3.0 - 2.0 * t);
+            if (first) {
+                awayA = awayB = 0.0;
+            }
+            shownA = autoA + awayA * left;
+            shownB = autoB + awayB * left;
+        }
+        shownAuto = !manual;
+        shownNanos = now;
+    }
+
     /** Jib arm state: [armYawDeg, armElevDeg]. The arm sweeps and gently breathes. */
     public float[] getJibArmAngles(float partialTick) {
         double s = motionSeconds(partialTick);
@@ -373,11 +478,16 @@ public class NdiCameraBlockEntity extends VideoBlockEntity {
             // direction is deliberately not involved, so they can watch the shot while driving the
             // crane. The automatic sweep is suspended entirely — a crane that kept oscillating
             // under the operator would be unusable.
-            return seat.armAngles(partialTick);
+            float[] flown = seat.armAngles(partialTick);
+            shownA = Mth.wrapDegrees(flown[0] - facingYaw(getFacing()));
+            shownB = flown[1];
+            shownNanos = System.nanoTime();
+            shownAuto = false; // it goes back into the sweep from here, without a jump
+            return flown;
         }
-        float armYaw = facingYaw(getFacing()) + (float) (Math.sin(s * w) * jibSweep * 0.5);
-        float armElev = 20.0F + (float) (Math.sin(s * w * 0.5 + 0.8) * 10.0);
-        return new float[]{armYaw, armElev};
+        showRig(Math.sin(s * w) * jibSweep * 0.5, 20.0 + Math.sin(s * w * 0.5 + 0.8) * 10.0, 360.0,
+                Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, partialTick);
+        return new float[]{facingYaw(getFacing()) + (float) shownA, (float) shownB};
     }
 
     /**
@@ -405,7 +515,20 @@ public class NdiCameraBlockEntity extends VideoBlockEntity {
         if (trackPath == null || !trackPath.isUsable()) {
             return new Vec3(worldPosition.getX() + 0.5, worldPosition.getY(), worldPosition.getZ() + 0.5);
         }
-        return trackPath.positionAt(motionSeconds(partialTick) * trackSpeed);
+        return trackPath.positionAt(dollyDistance(partialTick));
+    }
+
+    /** Metres along the rail, whoever is moving it. */
+    private double dollyDistance(float partialTick) {
+        ensureTrackScan();
+        if (trackPath == null || !trackPath.isUsable()) {
+            return 0.0;
+        }
+        boolean ring = trackPath.isLoop();
+        double length = trackPath.length();
+        showRig(trackPath.normalise(motionSeconds(partialTick) * trackSpeed), 0.0, ring ? length : 0.0,
+                ring ? Double.NEGATIVE_INFINITY : 0.0, ring ? Double.POSITIVE_INFINITY : length, partialTick);
+        return ring ? shownA : Mth.clamp(shownA, 0.0, length);
     }
 
     /**
@@ -418,7 +541,7 @@ public class NdiCameraBlockEntity extends VideoBlockEntity {
         if (trackPath == null || !trackPath.isUsable()) {
             return facingYaw(getFacing());
         }
-        return trackPath.yawAt(motionSeconds(partialTick) * trackSpeed);
+        return trackPath.yawAt(dollyDistance(partialTick));
     }
 
     /** The camera eye position + rotation for capture and for the renderer's head aim. */
@@ -533,6 +656,14 @@ public class NdiCameraBlockEntity extends VideoBlockEntity {
         tag.putFloat("JibPeriod", jibPeriod);
         tag.putFloat("TrackSpeed", trackSpeed);
         tag.putFloat("TrackColumn", trackColumn);
+        tag.putBoolean("Manual", manual);
+        if (manual) {
+            tag.putDouble("RigA", rigA);
+            tag.putDouble("RigB", rigB);
+            tag.putFloat("RigSpeedA", rigSpeedA);
+            tag.putFloat("RigSpeedB", rigSpeedB);
+            tag.putLong("RigSince", rigSince);
+        }
     }
 
     /**
@@ -571,6 +702,9 @@ public class NdiCameraBlockEntity extends VideoBlockEntity {
                 0.1F, 4.0F, DEFAULT_TRACK_SPEED);
         trackColumn = Clamps.f(tag.contains("TrackColumn") ? tag.getFloat("TrackColumn") : DEFAULT_TRACK_COLUMN,
                 0.0F, MAX_TRACK_COLUMN, DEFAULT_TRACK_COLUMN);
+        drive(tag.getBoolean("Manual"), tag.getDouble("RigA"), tag.getDouble("RigB"),
+                tag.getFloat("RigSpeedA"), tag.getFloat("RigSpeedB"));
+        rigSince = tag.getLong("RigSince");
     }
 
     @Override

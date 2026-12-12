@@ -43,17 +43,17 @@ public class ActiveCamGondolaRenderer extends EntityRenderer<ActiveCamGondolaEnt
         pose.translate(cam.x - entityPos.x, cam.y - entityPos.y, cam.z - entityPos.z);
 
         ObjPartMesh mesh = ObjPartMesh.get("cable_cam", entityRenderDispatcher.distanceToSqr(entity));
-        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
-        mesh.render(pose, vc, packedLight, "frame"::equals);
+        RenderType type = RenderType.entityCutoutNoCull(TEXTURE);
+        mesh.draw(pose, buffers, type, packedLight, "frame"::equals);
 
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-cam.pan));
-        mesh.render(pose, vc, packedLight, "yoke"::equals);
+        mesh.draw(pose, buffers, type, packedLight, "yoke"::equals);
         pose.mulPose(Axis.XP.rotationDegrees(-cam.tilt));
         pose.mulPose(Axis.ZP.rotationDegrees(cam.roll));
-        mesh.render(pose, vc, packedLight, "head_camera"::equals);
+        mesh.draw(pose, buffers, type, packedLight, "head_camera"::equals);
         var snap = ActiveCamClientState.latest(ctrl);
-        mesh.render(pose, vc, snap != null && snap.live() ? LightTexture.FULL_BRIGHT : packedLight, "head_tally"::equals);
+        mesh.draw(pose, buffers, type, snap != null && snap.live() ? LightTexture.FULL_BRIGHT : packedLight, "head_tally"::equals);
         pose.popPose();
         pose.popPose();
         super.render(entity, yaw, partialTick, pose, buffers, packedLight);

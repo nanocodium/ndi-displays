@@ -29,6 +29,7 @@ const PAGE_BY_ID = {
   computer: '/blocks/computer',
   vision_switcher: '/blocks/vision-switcher',
   pro_monitor: '/blocks/pro-monitor',
+  wedge_monitor: '/blocks/pro-monitor',
   ultrawide_monitor: '/blocks/ultrawide-monitor'
 }
 

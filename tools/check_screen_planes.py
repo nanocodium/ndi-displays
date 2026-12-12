@@ -15,10 +15,11 @@ RENDER = "src/main/java/dev/nano/ndidisplays/client/render/"
 # mesh, renderer, constant prefix, which way along z the glass faces
 SCREENS = [
     ("meshes/pro_monitor.obj", "ProMonitorRenderer.java", "SCR", 1),
+    ("meshes/wedge_monitor.obj", "ProMonitorRenderer.java", "WDG", 1),
     ("meshes/computer.obj", "ComputerRenderer.java", "SCR", -1),
     ("meshes/web_terminal.obj", "WebTerminalRenderer.java", "SCR", -1),
 ]
-ONE_BLOCK_WIDE = ["meshes/pro_monitor.obj", "meshes/computer.obj", "meshes/web_terminal.obj",
+ONE_BLOCK_WIDE = ["meshes/pro_monitor.obj", "meshes/wedge_monitor.obj", "meshes/computer.obj", "meshes/web_terminal.obj",
                   "meshes/ndi_router.obj"]
 MAX_GAP = 0.008
 

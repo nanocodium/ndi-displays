@@ -1,7 +1,6 @@
 package dev.nano.ndidisplays.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.nano.ndidisplays.block.NdiCameraBlockEntity;
 import net.minecraft.client.renderer.LightTexture;
@@ -45,13 +44,13 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
     private void renderBroadcast(NdiCameraBlockEntity be, PoseStack pose,
                                  MultiBufferSource buffers, int light) {
         ObjPartMesh mesh = ObjPartMesh.get("broadcast_camera", ObjPartMesh.distanceSq(be.getBlockPos()));
-        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(BROADCAST));
+        RenderType type = RenderType.entityCutoutNoCull(BROADCAST);
         boolean live = be.isActive();
 
         pose.pushPose();
         pose.translate(0.5, 0.0, 0.5);
         pose.mulPose(Axis.YP.rotationDegrees(-be.getFacing().toYRot()));
-        mesh.render(pose, vc, light,
+        mesh.draw(pose, buffers, type, light,
                 g -> g.startsWith("tripod") || g.startsWith("spreader"));
 
         // The tripod column stands at z=-0.0215, not the block centre: pan about ITS axis,
@@ -59,18 +58,18 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
         pose.translate(0.0, 0.0, -0.0215);
         pose.mulPose(Axis.YP.rotationDegrees(-be.getPan()));
         pose.translate(0.0, 0.0, 0.0215);
-        mesh.render(pose, vc, light, g -> g.startsWith("head_") || g.startsWith("pan_"));
+        mesh.draw(pose, buffers, type, light, g -> g.startsWith("head_") || g.startsWith("pan_"));
 
         // tilt about the head drum axis
         pose.translate(0.0, 0.975, -0.0365);
         pose.mulPose(Axis.XP.rotationDegrees(-be.getTilt()));
         pose.translate(0.0, -0.975, 0.0365);
-        mesh.render(pose, vc, light, g -> !g.startsWith("tripod") && !g.startsWith("spreader")
+        mesh.draw(pose, buffers, type, light, g -> !g.startsWith("tripod") && !g.startsWith("spreader")
                 && !g.startsWith("head_") && !g.startsWith("pan_")
                 && !g.equals("tally_lamp") && !g.equals("battery_led") && !g.equals("side_led"));
-        mesh.render(pose, vc, live ? LightTexture.FULL_BRIGHT : light,
+        mesh.draw(pose, buffers, type, live ? LightTexture.FULL_BRIGHT : light,
                 g -> g.equals("tally_lamp"));
-        mesh.render(pose, vc, LightTexture.FULL_BRIGHT,
+        mesh.draw(pose, buffers, type, LightTexture.FULL_BRIGHT,
                 g -> g.equals("battery_led") || g.equals("side_led"));
         dev.nano.ndidisplays.client.face.ControlFaces.finder(be, pose, buffers);
         pose.popPose();
@@ -83,26 +82,26 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
     private void renderPtz(NdiCameraBlockEntity be, PoseStack pose,
                            MultiBufferSource buffers, int light) {
         ObjPartMesh mesh = ObjPartMesh.get("ptz_camera", ObjPartMesh.distanceSq(be.getBlockPos()));
-        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(PTZ));
+        RenderType type = RenderType.entityCutoutNoCull(PTZ);
         float[] pt = be.getEasedPanTilt();
         boolean live = be.isActive();
 
         pose.pushPose();
         pose.translate(0.5, 0.0, 0.5);
         pose.mulPose(Axis.YP.rotationDegrees(-be.getFacing().toYRot()));
-        mesh.render(pose, vc, light, "base_body"::equals);
-        mesh.render(pose, vc, live ? LightTexture.FULL_BRIGHT : light,
+        mesh.draw(pose, buffers, type, light, "base_body"::equals);
+        mesh.draw(pose, buffers, type, live ? LightTexture.FULL_BRIGHT : light,
                 g -> g.equals("base_led"));
 
         pose.mulPose(Axis.YP.rotationDegrees(-pt[0]));
-        mesh.render(pose, vc, light,
+        mesh.draw(pose, buffers, type, light,
                 g -> g.equals("base_turntable") || g.equals("yoke"));
 
         // tilt about the yoke axle
         pose.translate(0.0, 0.42, -0.014);
         pose.mulPose(Axis.XP.rotationDegrees(-pt[1]));
         pose.translate(0.0, -0.42, 0.014);
-        mesh.render(pose, vc, light, g -> g.equals("head") || g.equals("lens"));
+        mesh.draw(pose, buffers, type, light, g -> g.equals("head") || g.equals("lens"));
         pose.popPose();
     }
 
@@ -118,7 +117,7 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
     private void renderJib(NdiCameraBlockEntity be, float partialTick, PoseStack pose,
                            MultiBufferSource buffers, int light) {
         ObjPartMesh mesh = ObjPartMesh.get("jib_camera", ObjPartMesh.distanceSq(be.getBlockPos()));
-        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(JIB));
+        RenderType type = RenderType.entityCutoutNoCull(JIB);
         float[] arm = be.getJibArmAngles(partialTick);
         float len = be.getJibArmLength();
 
@@ -126,19 +125,18 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
         pose.translate(0.5, 0.0, 0.5);
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-be.getFacing().toYRot()));
-        mesh.render(pose, vc, light, "base"::equals);
+        mesh.draw(pose, buffers, type, light, "base"::equals);
         dev.nano.ndidisplays.client.face.ControlFaces.jib(be, arm, pose, buffers);
-        vc = buffers.getBuffer(RenderType.entityCutoutNoCull(JIB));
         pose.popPose();
 
         pose.translate(0.0, 1.05, 0.0);
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-arm[0]));
-        mesh.render(pose, vc, light, "fulcrum"::equals);
+        mesh.draw(pose, buffers, type, light, "fulcrum"::equals);
 
         pose.pushPose();
         pose.mulPose(Axis.XP.rotationDegrees(-arm[1]));
-        mesh.render(pose, vc, light, "weights"::equals);
+        mesh.draw(pose, buffers, type, light, "weights"::equals);
         // whole bays, eased a little longer or shorter to end exactly at the tip
         int bays = Math.max(1, Math.round((len + TAIL) / BAY));
         float fit = (len + TAIL) / (bays * BAY);
@@ -146,31 +144,32 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
             pose.pushPose();
             pose.translate(0.0, 0.0, -TAIL + i * BAY * fit);
             pose.scale(1.0F, 1.0F, fit);
-            mesh.render(pose, vc, light, "boom"::equals);
+            mesh.draw(pose, buffers, type, light, "boom"::equals);
             pose.popPose();
         }
         pose.popPose();
 
         // Outside the boom's tilt: an operator's chair on a crane stays level however it is flown.
         pose.translate(0.0, -0.35, -1.6);
-        mesh.render(pose, vc, light, "seat"::equals);
+        mesh.draw(pose, buffers, type, light, "seat"::equals);
         pose.popPose();
 
         Vec3 tip = Vec3.directionFromRotation(-arm[1], arm[0]).scale(len);
         pose.translate(tip.x, tip.y, tip.z);
         pose.mulPose(Axis.YP.rotationDegrees(-(arm[0] + be.getPan())));
-        mesh.render(pose, vc, light, "head_yoke"::equals);
+        mesh.draw(pose, buffers, type, light, "head_yoke"::equals);
         pose.translate(0.0, -0.175, 0.0);
-        renderHead(mesh, pose, vc, be.getTilt(), light, be.isActive());
+        renderHead(mesh, pose, buffers, type, be.getTilt(), light, be.isActive());
         pose.popPose();
     }
 
     /** The remote camera, tipped about its axis, with its tally lit while on air. */
-    private static void renderHead(ObjPartMesh mesh, PoseStack pose, VertexConsumer vc, float tilt,
+    private static void renderHead(ObjPartMesh mesh, PoseStack pose, MultiBufferSource buffers,
+                                   RenderType type, float tilt,
                                    int light, boolean live) {
         pose.mulPose(Axis.XP.rotationDegrees(-tilt));
-        mesh.render(pose, vc, light, "head_camera"::equals);
-        mesh.render(pose, vc, live ? LightTexture.FULL_BRIGHT : light, "head_tally"::equals);
+        mesh.draw(pose, buffers, type, light, "head_camera"::equals);
+        mesh.draw(pose, buffers, type, live ? LightTexture.FULL_BRIGHT : light, "head_tally"::equals);
     }
 
     /** Height of the slewing ring the pedestal stands on, above the rail. */
@@ -187,23 +186,22 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
     private void renderTrack(NdiCameraBlockEntity be, float partialTick, PoseStack pose,
                              MultiBufferSource buffers, int light) {
         ObjPartMesh mesh = ObjPartMesh.get("track_camera", ObjPartMesh.distanceSq(be.getBlockPos()));
-        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TRACK));
+        RenderType type = RenderType.entityCutoutNoCull(TRACK);
         pose.pushPose();
         pose.translate(0.5, 0.0, 0.5);
-        mesh.render(pose, vc, light, "station"::equals);
+        mesh.draw(pose, buffers, type, light, "station"::equals);
         pose.popPose();
 
         Vec3 dolly = be.getDollyPos(partialTick).subtract(Vec3.atLowerCornerOf(be.getBlockPos()));
         pose.pushPose();
         pose.translate(dolly.x, dolly.y, dolly.z);
         pose.mulPose(Axis.YP.rotationDegrees(-be.getDollyYaw(partialTick)));
-        mesh.render(pose, vc, light, "dolly"::equals);
+        mesh.draw(pose, buffers, type, light, "dolly"::equals);
 
         pose.translate(0.0, RING, 0.0);
         pose.mulPose(Axis.YP.rotationDegrees(-be.getPan()));
-        mesh.render(pose, vc, light, "pedestal"::equals);
+        mesh.draw(pose, buffers, type, light, "pedestal"::equals);
         dev.nano.ndidisplays.client.face.ControlFaces.dolly(be, dolly.subtract(0.5, 0, 0.5), pose, buffers);
-        vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TRACK));
 
         float raised = be.getTrackColumn();
         if (raised > 0.01F) {
@@ -213,21 +211,21 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
                 pose.pushPose();
                 pose.translate(0.0, PEDESTAL + i * stage, 0.0);
                 pose.scale(1.0F, stage, 1.0F);
-                mesh.render(pose, vc, light, tube::equals);
+                mesh.draw(pose, buffers, type, light, tube::equals);
                 pose.popPose();
                 if (i < 2) {
                     String collar = "collar_" + (i + 1);
                     pose.pushPose();
                     pose.translate(0.0, PEDESTAL + (i + 1) * stage, 0.0);
-                    mesh.render(pose, vc, light, collar::equals);
+                    mesh.draw(pose, buffers, type, light, collar::equals);
                     pose.popPose();
                 }
             }
         }
         pose.translate(0.0, raised, 0.0);
-        mesh.render(pose, vc, light, "arm"::equals);
+        mesh.draw(pose, buffers, type, light, "arm"::equals);
         pose.translate(0.0, NdiCameraBlockEntity.MILO_HEAD_UP - RING, NdiCameraBlockEntity.MILO_HEAD_FORWARD);
-        renderHead(mesh, pose, vc, be.getTilt(), light, be.isActive());
+        renderHead(mesh, pose, buffers, type, be.getTilt(), light, be.isActive());
         pose.popPose();
     }
 

@@ -1,16 +1,13 @@
 package dev.nano.ndidisplays.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.block.ChainHoistBlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -87,7 +84,6 @@ public class ChainHoistRenderer implements BlockEntityRenderer<ChainHoistBlockEn
         }
 
         BlockState state = be.getBlockState();
-        VertexConsumer cutout = buffers.getBuffer(RenderType.cutout());
 
         poseStack.pushPose();
         // Default: straight down from the housing, which is what a level hang looks like.
@@ -124,7 +120,7 @@ public class ChainHoistRenderer implements BlockEntityRenderer<ChainHoistBlockEn
             // Light the chain where it actually hangs; a long drop into a dark stage
             // should not stay lit by the roof it is bolted to.
             int light = lightAt(level, be.getBlockPos(), y - segment);
-            renderModel(poseStack, cutout, state, link, light);
+            GpuModels.draw(poseStack, buffers, state, link, light);
             poseStack.popPose();
             y -= segment;
             run -= segment;
@@ -133,7 +129,7 @@ public class ChainHoistRenderer implements BlockEntityRenderer<ChainHoistBlockEn
         if (hook != null) {
             poseStack.pushPose();
             poseStack.translate(0, -chain, 0);
-            renderModel(poseStack, cutout, state, hook, lightAt(level, be.getBlockPos(), -chain));
+            GpuModels.draw(poseStack, buffers, state, hook, lightAt(level, be.getBlockPos(), -chain));
             poseStack.popPose();
         }
         poseStack.popPose();
@@ -184,13 +180,6 @@ public class ChainHoistRenderer implements BlockEntityRenderer<ChainHoistBlockEn
     private static BakedModel model(ResourceLocation location) {
         BakedModel model = Minecraft.getInstance().getModelManager().getModel(location);
         return model == Minecraft.getInstance().getModelManager().getMissingModel() ? null : model;
-    }
-
-    private static void renderModel(PoseStack poseStack, VertexConsumer vc, BlockState state,
-                                    BakedModel model, int light) {
-        Minecraft.getInstance().getBlockRenderer().getModelRenderer().renderModel(
-                poseStack.last(), vc, state, model, 1.0F, 1.0F, 1.0F,
-                light, OverlayTexture.NO_OVERLAY);
     }
 
     @Override

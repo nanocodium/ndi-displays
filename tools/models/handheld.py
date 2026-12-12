@@ -341,4 +341,8 @@ def remotes():
     pendant("worklight_remote", "LIGHT", "grey", (("ON", "yellow"), ("OFF", "plastic"), ("DIM", "plastic_grey")))
 
 
-MODELS = {"drone": drone, "worklight": worklight, "shoulder_rig": shoulder, "handheld_camera": handheld, "remotes": remotes}
+def camera_remote():
+    controller("camera_remote", "JIB DOLLY", "blue", 2)
+
+
+MODELS = {"camera_remote": camera_remote, "drone": drone, "worklight": worklight, "shoulder_rig": shoulder, "handheld_camera": handheld, "remotes": remotes}

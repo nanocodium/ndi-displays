@@ -223,6 +223,18 @@ public final class ClientHooks {
         }
     }
 
+    public static void openCameraRemote(BlockPos pos) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.player != null
+                && mc.level.getBlockEntity(pos) instanceof NdiCameraBlockEntity camera
+                && dev.nano.ndidisplays.client.gui.MountedCameraScreen.inReach(camera, true)) {
+            mc.setScreen(new dev.nano.ndidisplays.client.gui.MountedCameraScreen(camera, true));
+        } else if (mc.player != null) {
+            mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                    "item.ndidisplays.camera_remote.no_signal"), true);
+        }
+    }
+
     public static void openDroneConfig(java.util.UUID droneId) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {

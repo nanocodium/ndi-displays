@@ -329,6 +329,37 @@ def pro_monitor():
     model_json("pro_monitor", gui=0.75, lift=1.0, rotation=(25, 25, 0))
 
 
+def wedge_monitor():
+    """A screen in a floor wedge, facing +z. The glass is ProMonitorRenderer's WDG_*."""
+    m = Model("wedge_monitor")
+    lean, h = 50, 15 * 9 / 16
+    m.prism("plastic", "x", [(0.25, 2.2), (4.2, 2.2), (7.2, 5.0), (7.334, 6.616), (0.906, 14.277), (0.25, 14.2)], 0.0, 16.0, 0.12)
+    with m.at((0, 1.5, 13.6), "x", -lean):
+        m.box("screen", 0.5, 0, -0.10, 15.5, h, 0.0, 0)
+        # A raised steel lip round the glass.
+        for x0, y0, x1, y1 in ((0.15, -0.5, 15.85, -0.02), (0.15, h + 0.02, 15.85, h + 0.5),
+                               (0.15, -0.02, 0.48, h + 0.02), (15.52, -0.02, 15.85, h + 0.02)):
+            m.box("alu_dark", x0, y0, -0.1, x1, y1, 0.08, 0.04)
+        m.text("print", "STAGE", (8, -0.26, 0.082), 0.2, "south")
+        with m.details():
+            m.box("glow_green", 15.0, -0.3, 0.06, 15.14, -0.22, 0.09, 0)
+        for x in (0.6, 15.4):
+            m.screw((x, h + 0.26, 0.08), "z", 1, 0.12)
+    for x in (1.0, 13.0):
+        m.box("rubber", x, 0.0, 3.0, x + 2.0, 0.3, 4.2, 0.04)
+        m.box("rubber", x, 0.0, 12.2, x + 2.0, 0.3, 13.4, 0.04)
+    # The back: connector plate, vents and a carry handle.
+    m.slab("alu_dark", "z", (5.8, 2.2), 4.2, 2.2, 0.15, 2.08, 2.3, 0.04)
+    m.ring("gold", "z", (5.0, 2.2, 0), 0.14, 0.3, 1.8, 2.12, 20, 0.02)
+    m.text("print", "SDI", (5.0, 2.85, 2.08), 0.25, "north")
+    with m.details():
+        m.box("void", 6.2, 1.8, 2.06, 7.3, 2.6, 2.1, 0)
+        for k in range(12):
+            m.box("void", 9.2 + k * 0.45, 1.2, 2.18, 9.45 + k * 0.45, 3.4, 2.22, 0)
+    m.finish()
+    model_json("wedge_monitor", gui=0.75, lift=3.0, rotation=(25, 25, 0))
+
+
 # 32:9 along the curve, one block high. UltrawideRenderer uses the same numbers.
 CURVE_R, CURVE_Z, HALF, UW_Y0 = 44.8, 11.6, 0.545, 1.84
 UW_Y1 = UW_Y0 + 2 * HALF * CURVE_R * 9 / 32
@@ -425,4 +456,5 @@ def rack_router():
 
 
 MODELS = {"ndi_router": router, "ndi_router_1u": rack_router, "computer": computer, "web_terminal": web_terminal, "vision_switcher": switcher,
-          "pro_monitor": pro_monitor, "ultrawide_monitor": ultrawide}
+          "pro_monitor": pro_monitor, "ultrawide_monitor": ultrawide,
+          "wedge_monitor": wedge_monitor}

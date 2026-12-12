@@ -12,6 +12,7 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 - **Server relay** for NDI, so NDI Bridge is no longer needed. The picture travels over the normal Minecraft connection: a player on another network, or with no NDI runtime, still sees a wall's source. The feeder is the dedicated server itself when it sits on the source's LAN, or a player who shares their sources (`relay.share` in the client config). Frames are JPEG at 960 px / 30 fps by default (`config/ndidisplays-relay.toml`), about 1 MB/s per viewer. A slow link loses frames; the delay does not grow. Relayed sources appear in the source picker. The options page has the relay mode and sharing switches.
 - **RackWorks support, optional.** With [RackWorks](https://github.com/G0TH-mmy/Rackworks) 4.4 or newer, its BNC cables carry pictures from our cameras to the NDI router, switcher, projector and monitors. A **1U NDI Router** mounts in its racks with mains, SDI sockets, working front keys and a screen. Its laptop and tablet get an NDI Monitor app. Without RackWorks nothing else is missing.
 - **Keys you can press.** The router, vision switcher, Active Cam desk and chain hoist work from the buttons on the block itself, and their small screens show what they are doing. The camera winch and the handheld camera have menus.
+- **Drive the dolly and the jib by hand.** Take control in the camera's menu, or link the new **Camera Remote** (`camera_remote`) and use it from up to 128 blocks away. The movement keys drive the dolly back and forward, or swing and lift the jib. Jump stops the automatic movement where it is, and starts it again.
 - **Handheld camera: V** looks through it while you keep walking. The wheel zooms. It can send up to 5120x1440.
 - **Settings for slower machines**: model texture quality, single LEDs on or off, projector beam on or off.
 - **Straighten** button in the projector menu.
@@ -24,6 +25,12 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Changed
 
+- **Much less lag.**
+  - Cameras draw only what they can see from where they stand, and skip what is hidden behind walls.
+  - Cameras, drones, Active Cams, switchers and computers cost next to nothing while nothing shows their picture.
+  - Several cameras take turns instead of all filming in the same frame, and sending their pictures no longer holds up the game.
+  - Camera, drone, hoist, work light and LED cabinet models stay on the graphics card instead of being sent again every frame.
+  - Projector shadows are redrawn when something in the light moves, instead of every frame.
 - Client and server must both run this version.
 - LED panels, floors, ceilings and corners have a real 3D back: recessed frame, braces, power box, handles, sockets and cables.
 - Work lights have a soft glow of their own, with or without Theatrical Extra Lights, in place of the wide streaky beam.
@@ -44,6 +51,7 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Fixed
 
+- A projector's beam in front of an LED wall could be missing, depending on where they stood.
 - **NDI 6 on Windows is found.** With only NDI 6 installed, the mod said the NDI runtime was missing, because the library it uses looks for NDI 5 alone. It now also finds NDI 6, the usual install folders, and a runtime installed while the launcher was open. When NDI does not start, the log gives the real reason.
 - Stage Tents curtains flickered on the player's screen while a camera filmed them, and a second camera did not see them at all.
 - Zooming with OK Zoomer no longer zooms the cameras' pictures.

@@ -98,6 +98,7 @@ final class Scenarios {
         all.add(new Engine.Scenario("compat.rackworks-cables", Cables::run));
         all.add(new Engine.Scenario("compat.rackworks-rack", Rack::run));
         all.add(new Engine.Scenario("compat.rackworks-app", Rack::app));
+        all.add(new Engine.Scenario("cameras.drive-by-hand", Rigs::run));
         Interface.register(all);
         all.add(new Engine.Scenario("gui.monkey", Scenarios::guiMonkey));
         all.add(new Engine.Scenario("net.fuzz-packets", Scenarios::fuzzPackets));
@@ -107,6 +108,9 @@ final class Scenarios {
         all.add(new Engine.Scenario("save.reload", Scenarios::reload));
         all.add(new Engine.Scenario("world.dimension-hop", Scenarios::dimensionHop));
         all.add(new Engine.Scenario("world.resource-reload", Scenarios::resourceReload));
+        if (System.getProperty("ndidisplays.testkit.only", "").contains("perf")) {
+            all.add(new Engine.Scenario("perf", Perf::run));
+        }
     }
 
     // ------------------------------------------------------------------ world
@@ -632,7 +636,7 @@ final class Scenarios {
         home(e);
         // Distance, eye height above the plinth, and how far to the side the camera stands.
         Map<String, double[]> shots = new java.util.LinkedHashMap<>();
-        for (String id : List.of("computer", "ndi_router", "vision_switcher", "web_terminal", "pro_monitor", "projector",
+        for (String id : List.of("computer", "ndi_router", "vision_switcher", "web_terminal", "pro_monitor", "wedge_monitor", "projector",
                 "ptz_camera", "blow_through_panel", "led_panel")) {
             shots.put(id, new double[]{id.equals("ndi_router") ? 1.15 : 1.7, 1.0, 0.8});
         }
@@ -805,7 +809,7 @@ final class Scenarios {
         java.util.concurrent.atomic.AtomicBoolean on = new java.util.concurrent.atomic.AtomicBoolean(true);
         String source = magenta(on);
         try {
-            for (String id : List.of("pro_monitor", "computer", "web_terminal", "ultrawide_monitor")) {
+            for (String id : List.of("pro_monitor", "wedge_monitor", "computer", "web_terminal", "ultrawide_monitor")) {
                 Block block = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation(
                         NdiDisplays.MODID, id));
                 home(e);

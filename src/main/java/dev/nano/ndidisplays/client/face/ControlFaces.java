@@ -448,7 +448,7 @@ public final class ControlFaces {
     public static void dolly(NdiCameraBlockEntity camera, Vec3 moved, PoseStack pose, MultiBufferSource buffers) {
         if (near(camera)) {
             Face.Pen glass = DOLLY_SCREEN.pen(pose, buffers);
-            glass.text(camera.isActive() ? "MOCO RUN" : "MOCO STOP", 0.9F, 0.9F, 1.4F, 12.4F, camera.isActive() ? GREEN : AMBER);
+            glass.text(!camera.isActive() ? "MOCO STOP" : camera.isManual() ? "MOCO HAND" : "MOCO RUN", 0.9F, 0.9F, 1.4F, 12.4F, camera.isActive() ? GREEN : AMBER);
             glass.text(String.format(Locale.ROOT, "X %.2f m", moved.horizontalDistance()), 0.9F, 3.4F, 1.2F, 12.4F, CYAN);
             glass.text(String.format(Locale.ROOT, "PAN %.0f  TILT %.0f", camera.getPan(), camera.getTilt()), 0.9F, 5.6F, 1.0F, 12.4F, WHITE);
         }

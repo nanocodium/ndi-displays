@@ -79,6 +79,7 @@ export default defineConfig({
           { text: 'Handheld Camera', link: '/items/handheld-camera' },
           { text: 'Shoulder Camera', link: '/items/shoulder-camera' },
           { text: 'NDI Drone', link: '/items/drone' },
+          { text: 'Camera Remote', link: '/items/camera-remote' },
           { text: 'Hoist Remote', link: '/items/hoist-remote' },
           { text: 'Work Light Remote', link: '/items/worklight-remote' }
         ]

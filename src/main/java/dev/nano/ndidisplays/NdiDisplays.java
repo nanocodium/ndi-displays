@@ -426,6 +426,8 @@ public class NdiDisplays {
                             WORKLIGHT.get()).build(null));
 
     /** Work light remote: its anvil name is the group it switches; unnamed, it switches the room. */
+    public static final RegistryObject<Item> CAMERA_REMOTE_ITEM = ITEMS.register("camera_remote",
+            () -> new dev.nano.ndidisplays.item.CameraRemoteItem(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> WORKLIGHT_REMOTE_ITEM = ITEMS.register("worklight_remote",
             () -> new dev.nano.ndidisplays.item.WorklightRemoteItem(new Item.Properties().stacksTo(1)));
 
@@ -525,11 +527,22 @@ public class NdiDisplays {
     public static final RegistryObject<Item> ULTRAWIDE_MONITOR_ITEM = ITEMS.register("ultrawide_monitor",
             () -> new BlockItem(ULTRAWIDE_MONITOR.get(), new Item.Properties()));
 
+    /** Confidence monitor in a floor wedge. */
+    public static final RegistryObject<Block> WEDGE_MONITOR = BLOCKS.register("wedge_monitor",
+            () -> new dev.nano.ndidisplays.block.WedgeMonitorBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLACK)
+                    .strength(1.2F)
+                    .sound(SoundType.METAL)
+                    .noOcclusion()));
+
+    public static final RegistryObject<Item> WEDGE_MONITOR_ITEM = ITEMS.register("wedge_monitor",
+            () -> new BlockItem(WEDGE_MONITOR.get(), new Item.Properties()));
+
     public static final RegistryObject<BlockEntityType<dev.nano.ndidisplays.block.ProMonitorBlockEntity>> PRO_MONITOR_BE =
             BLOCK_ENTITIES.register("pro_monitor",
                     () -> BlockEntityType.Builder.of(
                             dev.nano.ndidisplays.block.ProMonitorBlockEntity::new,
-                            PRO_MONITOR.get(), ULTRAWIDE_MONITOR.get()).build(null));
+                            PRO_MONITOR.get(), ULTRAWIDE_MONITOR.get(), WEDGE_MONITOR.get()).build(null));
 
     public static final RegistryObject<Block> WEB_TERMINAL = BLOCKS.register("web_terminal",
             () -> new dev.nano.ndidisplays.block.WebTerminalBlock(BlockBehaviour.Properties.of()
@@ -575,6 +588,7 @@ public class NdiDisplays {
                         output.accept(JIB_CAMERA_ITEM.get());
                         output.accept(TRACK_CAMERA_ITEM.get());
                         output.accept(CAMERA_TRACK_ITEM.get());
+                        output.accept(CAMERA_REMOTE_ITEM.get());
                         output.accept(HANDHELD_CAMERA_ITEM.get());
                         output.accept(SHOULDER_CAMERA_ITEM.get());
                         output.accept(NDI_CONFIG_CARD_ITEM.get());
@@ -588,6 +602,7 @@ public class NdiDisplays {
                         output.accept(VISION_SWITCHER_ITEM.get());
                         output.accept(PRO_MONITOR_ITEM.get());
                         output.accept(ULTRAWIDE_MONITOR_ITEM.get());
+                        output.accept(WEDGE_MONITOR_ITEM.get());
                         output.accept(DRONE_ITEM.get());
                         output.accept(DRONE_REMOTE_ITEM.get());
                     })

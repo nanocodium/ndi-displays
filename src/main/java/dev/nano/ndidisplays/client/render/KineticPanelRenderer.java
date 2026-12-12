@@ -732,7 +732,7 @@ public class KineticPanelRenderer implements BlockEntityRenderer<KineticWinchBlo
         float h = (float) (flat ? size.z : size.y);
         int cols = Math.max(1, Math.round(w));
         int rows = Math.max(1, Math.round(h));
-        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_CABINET));
+        RenderType type = RenderType.entityCutoutNoCull(TEX_CABINET);
         PoseStack pose = new PoseStack();
         pose.mulPoseMatrix(mat);
         Vec3 middle = min.add(max).scale(0.5);
@@ -746,8 +746,8 @@ public class KineticPanelRenderer implements BlockEntityRenderer<KineticWinchBlo
             for (int y = 0; y < rows; y++) {
                 pose.pushPose();
                 pose.translate(x, y, -1.0F);
-                ObjPartMesh.get("led_cabinet_frame").render(pose, vc, light, part -> true);
-                ObjPartMesh.get("led_cabinet_gear").render(pose, vc, light, part -> true);
+                ObjPartMesh.get("led_cabinet_frame").draw(pose, buffers, type, light, part -> true);
+                ObjPartMesh.get("led_cabinet_gear").draw(pose, buffers, type, light, part -> true);
                 pose.popPose();
             }
         }

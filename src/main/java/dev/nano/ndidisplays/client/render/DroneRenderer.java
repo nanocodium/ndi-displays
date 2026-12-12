@@ -47,7 +47,6 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
             return;
         }
         super.render(drone, yaw, partialTick, pose, buffers, packedLight);
-        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
         float heading = drone.heading(partialTick);
         float pitch = drone.gimbalPitch(partialTick);
         float spin = drone.isFlying() ? (drone.tickCount + partialTick) * 42.0F : 0.0F;
@@ -56,9 +55,9 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
         pose.mulPose(Axis.YP.rotationDegrees(-heading));
 
         ObjPartMesh mesh = ObjPartMesh.get("drone", entityRenderDispatcher.distanceToSqr(drone));
-        VertexConsumer mvc = buffers.getBuffer(RenderType.entityCutoutNoCull(DRONE_ATLAS));
+        RenderType atlas = RenderType.entityCutoutNoCull(DRONE_ATLAS);
         // airframe: everything that is not a rotor or the gimbal's camera
-        mesh.render(pose, mvc, packedLight, g -> !g.startsWith("prop_")
+        mesh.draw(pose, buffers, atlas, packedLight, g -> !g.startsWith("prop_")
                 && !g.equals("gimbal_camera_body") && !g.equals("gimbal_lens")
                 && !g.equals("gimbal_lens_ring"));
 
@@ -72,7 +71,7 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
             pose.translate(hubs[i][0], 0.0, hubs[i][1]);
             pose.mulPose(Axis.YP.rotationDegrees(spin + i * 20.0F));
             pose.translate(-hubs[i][0], 0.0, -hubs[i][1]);
-            mesh.render(pose, mvc, packedLight, g -> g.startsWith(prefix));
+            mesh.draw(pose, buffers, atlas, packedLight, g -> g.startsWith(prefix));
             pose.popPose();
         }
 
@@ -81,15 +80,15 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
         pose.translate(-0.0108, 0.0539, 0.0515);
         pose.mulPose(Axis.XP.rotationDegrees(-pitch));
         pose.translate(0.0108, -0.0539, -0.0515);
-        mesh.render(pose, mvc, packedLight, g -> g.equals("gimbal_camera_body")
+        mesh.draw(pose, buffers, atlas, packedLight, g -> g.equals("gimbal_camera_body")
                 || g.equals("gimbal_lens") || g.equals("gimbal_lens_ring"));
         if (drone.isLive()) {
-            box(pose, vc, LightTexture.FULL_BRIGHT, 0.017F, 0.081F, 0.03F, 0.041F, 0.085F, 0.05F, TALLY);
+            box(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), LightTexture.FULL_BRIGHT, 0.017F, 0.081F, 0.03F, 0.041F, 0.085F, 0.05F, TALLY);
         }
         pose.popPose();
 
         if (drone.path().isPlaying()) {
-            box(pose, vc, LightTexture.FULL_BRIGHT, 0.015F, 0.249F, 0.03F, 0.043F, 0.254F, 0.05F, ORANGE);
+            box(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), LightTexture.FULL_BRIGHT, 0.015F, 0.249F, 0.03F, 0.043F, 0.254F, 0.05F, ORANGE);
         }
         pose.popPose();
     }

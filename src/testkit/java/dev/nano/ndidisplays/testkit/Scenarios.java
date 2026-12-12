@@ -93,6 +93,8 @@ final class Scenarios {
         all.add(new Engine.Scenario("blocks.pistons-and-explosions", Scenarios::violence));
         all.add(new Engine.Scenario("items.use-everything", Scenarios::everyItem));
         all.add(new Engine.Scenario("entities.lifecycle", Scenarios::entities));
+        all.add(new Engine.Scenario("compat.drapes", Neighbours::drapes));
+        all.add(new Engine.Scenario("compat.zoom", Neighbours::zoom));
         all.add(new Engine.Scenario("compat.rackworks-cables", Cables::run));
         all.add(new Engine.Scenario("compat.rackworks-rack", Rack::run));
         all.add(new Engine.Scenario("compat.rackworks-app", Rack::app));
@@ -268,14 +270,22 @@ final class Scenarios {
         });
     }
 
-    private static Pixels capture(Engine e, NdiCameraBlockEntity.ViewState view, float fov) {
+    static Pixels capture(Engine e, NdiCameraBlockEntity.ViewState view, float fov) {
+        return captures(e, view, fov, 1)[0];
+    }
+
+    /** Several captures inside one frame, the way several cameras on air take theirs. */
+    static Pixels[] captures(Engine e, NdiCameraBlockEntity.ViewState view, float fov, int count) {
         return e.atFrameStart(() -> {
             RenderTarget target = new com.mojang.blaze3d.pipeline.MainTarget(480, 270);
             try {
-                CameraFeedManager.captureDepth(view, fov, target);
-                Pixels pixels = Pixels.of(target);
+                Pixels[] shots = new Pixels[count];
+                for (int i = 0; i < count; i++) {
+                    CameraFeedManager.captureDepth(view, fov, target);
+                    shots[i] = Pixels.of(target);
+                }
                 e.mc.getMainRenderTarget().bindWrite(true);
-                return pixels;
+                return shots;
             } finally {
                 target.destroyBuffers();
             }

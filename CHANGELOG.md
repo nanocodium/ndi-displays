@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stage Tents curtains flickered on the player's screen while a camera filmed them, and a second camera did not see them at all.
+- Zooming with OK Zoomer no longer zooms the cameras' pictures.
 - Breaking an Active Cam desk, or losing its winches, while piloting left the player unable to walk.
 - Text no longer overlaps or runs out of its box in the menus.
 - A screen set to `MC Cam 1,-60,1` could pick up `MC Cam 1,-60,10`. The exact name now wins.

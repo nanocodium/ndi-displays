@@ -2228,6 +2228,7 @@ public final class CameraFeedManager {
                         ? dev.nano.ndidisplays.compat.theatrical.TheatricalLazyQueue.isolate()
                         : null;
         mc.getMainRenderTarget().bindWrite(true);
+        Object playerState = dev.nano.ndidisplays.compat.FrameState.cameraTurn();
         try {
             // The frame's real partial tick, not 1.0F: the eye already moved smoothly, but the
             // WORLD in the shot — a jib arm mid-sweep, a dolly rolling, entities — was
@@ -2244,6 +2245,7 @@ public final class CameraFeedManager {
             mc.renderBuffers().bufferSource().endBatch();
             mc.renderBuffers().crumblingBufferSource().endBatch();
         } finally {
+            dev.nano.ndidisplays.compat.FrameState.playerTurn(playerState);
             if (beamsSaved != null) {
                 dev.nano.ndidisplays.compat.theatrical.TheatricalLazyQueue.restore(beamsSaved);
             }
@@ -2447,6 +2449,7 @@ public final class CameraFeedManager {
         Object bloomSaved = null;
         Boolean bloomFlag = null;
         java.util.List<Object> beamsSaved = null;
+        Object playerState = dev.nano.ndidisplays.compat.FrameState.cameraTurn();
         try {
         mc.renderBuffers().bufferSource().endBatch();
         mc.gameRenderer.setRenderBlockOutline(false);
@@ -2581,6 +2584,7 @@ public final class CameraFeedManager {
                         String.format("%.2f", view.yaw()), String.format("%.2f", view.pitch()));
             }
         } finally {
+            dev.nano.ndidisplays.compat.FrameState.playerTurn(playerState);
             dev.nano.ndidisplays.client.render.EmbeddiumCompat.restoreCamera();
             if (shimmerSaved != null) {
                 dev.nano.ndidisplays.client.render.ShimmerCompat.restorePostChains(shimmerSaved);

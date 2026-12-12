@@ -43,6 +43,9 @@ public final class ClientSetup {
     /** The projector's light in the air. */
     public static ShaderInstance beamShader;
 
+    /** Lit haze round a work light. */
+    public static ShaderInstance glowShader;
+
     /** Layer the worn shoulder rig's geometry is baked into. */
     public static final net.minecraft.client.model.geom.ModelLayerLocation SHOULDER_RIG_LAYER =
             new net.minecraft.client.model.geom.ModelLayerLocation(
@@ -177,5 +180,10 @@ public final class ClientSetup {
                         new ResourceLocation(NdiDisplays.MODID, "beam"),
                         DefaultVertexFormat.POSITION),
                 shader -> beamShader = shader);
+        event.registerShader(
+                new ShaderInstance(event.getResourceProvider(),
+                        new ResourceLocation(NdiDisplays.MODID, "glow"),
+                        DefaultVertexFormat.POSITION_TEX_COLOR),
+                shader -> glowShader = shader);
     }
 }

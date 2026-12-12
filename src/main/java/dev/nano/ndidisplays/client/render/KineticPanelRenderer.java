@@ -61,6 +61,10 @@ public class KineticPanelRenderer implements BlockEntityRenderer<KineticWinchBlo
             new ResourceLocation(NdiDisplays.MODID, "textures/block/led_panel_front.png");
     private static final ResourceLocation TEX_BACK =
             new ResourceLocation(NdiDisplays.MODID, "textures/block/led_panel_back.png");
+    private static final ResourceLocation TEX_CABINET =
+            new ResourceLocation(NdiDisplays.MODID, "textures/block/led_cabinet_atlas.png");
+    /** Blocks from the camera. */
+    private static final float CABINET_MESH_DISTANCE = 20.0F;
     private static final ResourceLocation TEX_SIDE =
             new ResourceLocation(NdiDisplays.MODID, "textures/block/led_panel_side.png");
 
@@ -698,15 +702,54 @@ public class KineticPanelRenderer implements BlockEntityRenderer<KineticWinchBlo
      * The tile's cabinet, dressed as LED Wall Panel blocks: back plate on the face
      * opposite the LEDs, side extrusion on the edges, and the panel-front texture as
      * backing behind the emissive LED quad. Textures tile once per block, so a 2×2
-     * tile reads as four wall cabinets bolted together.
+     * tile reads as four wall cabinets bolted together. Up close the back is the same
+     * mesh as on the wall; further off a picture of it does.
      */
     private static void drawCabinet(MultiBufferSource buffers, Matrix4f mat,
                                     Vec3 min, Vec3 max, Direction ledFace, int light) {
+        // The matrix takes the block to the camera, which sits at the origin.
+        Vec3 middle = min.add(max).scale(0.5);
+        boolean near = mat.transformPosition(middle.toVector3f()).length()
+                < CABINET_MESH_DISTANCE / dev.nano.ndidisplays.ClientConfig.modelQuality().divisor;
         for (Direction dir : Direction.values()) {
+            if (near && dir == ledFace.getOpposite()) {
+                cabinetBack(buffers, mat, min, max, dir, light);
+                continue;
+            }
             ResourceLocation tex = dir == ledFace ? TEX_FRONT
                     : dir == ledFace.getOpposite() ? TEX_BACK : TEX_SIDE;
             VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(tex));
             faceQuad(vc, mat, min, max, dir, light);
+        }
+    }
+
+    /** The 3D cabinet backs, one per block of tile, squeezed to how thin a flying tile is. */
+    private static void cabinetBack(MultiBufferSource buffers, Matrix4f mat, Vec3 min, Vec3 max,
+                                    Direction back, int light) {
+        Vec3 size = max.subtract(min);
+        boolean flat = back.getAxis().isVertical();
+        float w = (float) (back.getAxis() == Direction.Axis.X ? size.z : size.x);
+        float h = (float) (flat ? size.z : size.y);
+        int cols = Math.max(1, Math.round(w));
+        int rows = Math.max(1, Math.round(h));
+        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TEX_CABINET));
+        PoseStack pose = new PoseStack();
+        pose.mulPoseMatrix(mat);
+        Vec3 middle = min.add(max).scale(0.5);
+        pose.translate(middle.x, middle.y, middle.z);
+        // the mesh has its back to the south
+        pose.mulPose(flat ? com.mojang.math.Axis.XP.rotationDegrees(back == Direction.UP ? -90 : 90)
+                : com.mojang.math.Axis.YP.rotationDegrees(-back.toYRot()));
+        pose.translate(-w * 0.5F, -h * 0.5F, THICKNESS * 0.5F);
+        pose.scale(w / cols, h / rows, THICKNESS * 8.0F);
+        for (int x = 0; x < cols; x++) {
+            for (int y = 0; y < rows; y++) {
+                pose.pushPose();
+                pose.translate(x, y, -1.0F);
+                ObjPartMesh.get("led_cabinet_frame").render(pose, vc, light, part -> true);
+                ObjPartMesh.get("led_cabinet_gear").render(pose, vc, light, part -> true);
+                pose.popPose();
+            }
         }
     }
 

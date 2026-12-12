@@ -382,9 +382,22 @@ class Model:
                 half[u], half[v], half[out] = w / 2, h / 2, 0.015
                 self.box(mat, *(p[i] - half[i] for i in range(3)), *(p[i] + half[i] for i in range(3)), bevel=0)
 
+    def hide(self, buried):
+        """Drops game faces nobody can see. buried: (normal, centre) -> bool, in model axes and pixels."""
+        back = TO_BLENDER.inverted()
+        for ob, _, lean in self.parts:
+            if lean:
+                bm = bmesh.new()
+                bm.from_mesh(ob.data)
+                gone = [f for f in bm.faces if buried(back @ f.normal, back @ f.calc_center_median() * 16)]
+                bmesh.ops.delete(bm, geom=gone, context="FACES")
+                bm.to_mesh(ob.data)
+                bm.free()
+
     # ---- baking and writing
-    def finish(self, texture="block", atlas=None, outputs=None, centred=False, obj=None, far=0):
+    def finish(self, texture="block", atlas=None, outputs=None, centred=False, obj=None, far=0, quads=False):
         """outputs: {file: (parts, shift in blocks, scale)} to write several meshes off one texture.
+        quads: keep four-sided faces whole; the block loader stores a triangle as a whole quad.
         centred: for meshes drawn by a renderer: the origin is the middle of the foot and the front is +z."""
         low = [(ob, g) for ob, g, lean in self.parts if lean]
         names = sorted({g for _, g in low})
@@ -415,7 +428,7 @@ class Model:
                 move = lambda p: Vector((0.5 - p.x, p.y, 0.5 - p.z))
             centre = Vector((0.5, 0.5, 0.5))
             place = lambda p, d=Vector(shift), k=scale: move((p - centre) * k + centre + d)
-            tris += write_obj(low, names, os.path.join(ROOT, "meshes", file + ".obj"), place, turn, only, self.aside)
+            tris += write_obj(low, names, os.path.join(ROOT, "meshes", file + ".obj"), place, turn, only, self.aside, quads)
             if far and file == self.name:
                 bpy.context.view_layer.objects.active = low
                 thin = low.modifiers.new("far", "DECIMATE")
@@ -556,7 +569,7 @@ def save(rgb, path):
     out.save()
 
 
-def write_obj(ob, names, path, move, turn, only, aside):
+def write_obj(ob, names, path, move, turn, only, aside, quads=False):
     mesh = ob.data
     back = TO_BLENDER.inverted()
     uv = mesh.uv_layers.active.data
@@ -572,8 +585,13 @@ def write_obj(ob, names, path, move, turn, only, aside):
             lines.append(word + " " + " ".join(key))
         return table[key]
     by = {}
+    whole = {p.index for p in mesh.polygons if quads and len(p.loop_indices) == 4}
+    for p in mesh.polygons:
+        if p.index in whole:
+            by.setdefault(part[p.index].value, []).append(tuple(p.loop_indices))
     for t in mesh.loop_triangles:
-        by.setdefault(part[t.polygon_index].value, []).append(t)
+        if t.polygon_index not in whole:
+            by.setdefault(part[t.polygon_index].value, []).append(tuple(t.loops))
     for k in sorted(by):
         if names[k] not in only:
             continue
@@ -581,7 +599,7 @@ def write_obj(ob, names, path, move, turn, only, aside):
         faces = []
         for t in by[k]:
             corner = []
-            for loop in t.loops:
+            for loop in t:
                 p = move(back @ mesh.vertices[mesh.loops[loop].vertex_index].co - home)
                 n = turn @ back @ Vector(normals[loop].vector)
                 corner.append("%d/%d/%d" % (

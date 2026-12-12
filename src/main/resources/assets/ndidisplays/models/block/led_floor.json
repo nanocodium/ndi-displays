@@ -1,23 +1,59 @@
 {
-    "parent": "block/block",
-    "textures": {
-        "top": "ndidisplays:block/led_panel_front",
-        "bottom": "ndidisplays:block/led_panel_back",
+  "parent": "minecraft:block/block",
+  "loader": "forge:composite",
+  "textures": {
+    "particle": "ndidisplays:block/led_panel_side"
+  },
+  "children": {
+    "shell": {
+      "parent": "minecraft:block/block",
+      "textures": {
+        "front": "ndidisplays:block/led_panel_front",
         "side": "ndidisplays:block/led_panel_side",
         "particle": "ndidisplays:block/led_panel_side"
-    },
-    "elements": [
+      },
+      "elements": [
         {
-            "from": [0, 0, 0],
-            "to": [16, 2, 16],
-            "faces": {
-                "up": { "texture": "#top" },
-                "down": { "texture": "#bottom" },
-                "north": { "texture": "#side" },
-                "south": { "texture": "#side" },
-                "east": { "texture": "#side" },
-                "west": { "texture": "#side" }
+          "from": [
+            0,
+            0,
+            0
+          ],
+          "to": [
+            16,
+            2,
+            16
+          ],
+          "faces": {
+            "north": {
+              "texture": "#side"
+            },
+            "south": {
+              "texture": "#side"
+            },
+            "east": {
+              "texture": "#side"
+            },
+            "west": {
+              "texture": "#side"
+            },
+            "up": {
+              "texture": "#front"
             }
+          }
         }
-    ]
+      ]
+    },
+    "back": {
+      "parent": "minecraft:block/block",
+      "loader": "forge:obj",
+      "model": "ndidisplays:meshes/led_floor_back.obj",
+      "flip_v": true,
+      "automatic_culling": false,
+      "textures": {
+        "atlas": "ndidisplays:block/led_cabinet_atlas",
+        "particle": "ndidisplays:block/led_panel_side"
+      }
+    }
+  }
 }

@@ -1,49 +1,156 @@
 """Screen hardware: cabinet skins, the see-through panel, the boxes behind big screens, the cable cam desk."""
+import json
 import math
+import os
 
-from lib import Model, model_json
+from lib import ROOT, Model, model_json
+
+
+def cabinet_back():
+    """The back of an LED cabinet. The block draws the LED face and the plain sides; this is all that
+    sits inside them, between z 14 and 16, kept lean because a wall has hundreds.
+    frame: what stretches with the cabinet. gear: what keeps its shape on the wider 45 degree one."""
+    m = Model("led_cabinet", 1024)
+    z = 16.0
+    m.part("frame")
+    m.box("powder", 0.05, 0.05, 14.3, 15.95, 15.95, 14.65, 0)
+    for a, b in ((0.0, 1.0), (15.0, 16.0)):                                           # die-cast frame
+        m.box("powder_grey", a, 0, 14.6, b, 16, z, 0.085)
+        m.box("powder_grey", 1.0, a, 14.6, 15.0, b, z, 0.085)
+    for turn in (45, -45):
+        with m.at((8, 8, 0), "z", turn):
+            for s in (-1, 1):
+                m.box("powder_grey", s * 4.6, -0.28, 14.6, s * 9.2, 0.28, 15.25, 0)
+    for s in (-1, 1):
+        m.box("powder_grey", 8 + s * 3.7, 7.7, 14.6, 8 + s * 7.05, 8.3, 15.15, 0)
+        for t in (-1, 1):                                                                # corner locks
+            m.slab("steel", "z", (8 + s * 6.4, 8 + t * 6.4), 1.5, 1.5, 0.3, 14.6, 15.6, 0)
+            m.cyl("orange", "z", (8 + s * 6.4, 8 + t * 6.4, 0), 0.42, 15.6, 15.85, 8, 0)
+            with m.details():
+                m.box("void", 8 + s * 6.4 - 0.26, 8 + t * 6.4 - 0.05, 15.84, 8 + s * 6.4 + 0.26, 8 + t * 6.4 + 0.05, 15.87, 0)
+    m.part("gear")
+    m.slab("alu_dark", "z", (8, 8), 7.6, 9.4, 0.5, 14.6, 15.6, 0.085)                       # power and data box
+    z = 15.6
+    for k in range(4):
+        for s in (-1, 1):
+            m.screw((8 + s * 3.4, 4.0 + k * 2.66, z), "z", 1, 0.16)
+    with m.details():
+        for k in range(11):
+            m.slab("void", "z", (8, 11.9 - k * 0.27), 5.4, 0.13, 0.06, z - 0.03, z + 0.02, 0)
+        m.slab("screen", "z", (6.6, 8.1), 1.9, 1.0, 0.1, z - 0.05, z + 0.03, 0)
+        m.cyl("glow_green", "z", (8.4, 8.1, 0), 0.14, z - 0.05, z + 0.05, 14)
+        m.cyl("glow_amber", "z", (9.0, 8.1, 0), 0.14, z - 0.05, z + 0.05, 14)
+    m.text("glow_green", "OK 41C", (6.6, 8.1, z + 0.04), 0.42, "south")
+    m.text("print", "LED P2.6", (9.6, 7.0, z + 0.01), 0.62, "south")
+    for x, c in ((5.7, "blue"), (10.3, "plastic_white")):                                # twist-lock power in, out
+        m.cyl("plastic", "z", (x, 4.9, 0), 0.95, z - 0.05, z + 0.2, 14, 0)
+        m.cyl(c, "z", (x, 4.9, 0), 0.78, z + 0.15, z + 0.35, 14, 0)
+        with m.details():
+            m.cyl("void", "z", (x, 4.9, 0), 0.5, z + 0.3, z + 0.37, 24, 0)
+    for x in (7.3, 8.7):                                                                 # data in, out
+        m.box("steel", x - 0.5, 4.4, z - 0.05, x + 0.5, 5.4, z + 0.22, 0)
+        with m.details():
+            m.box("void", x - 0.36, 4.6, z + 0.2, x + 0.36, 5.2, z + 0.24, 0)
+    for s in (-1, 1):                                                                    # handles
+        x = 8 + s * 5.3
+        m.tube("alu", [(x, 5.3, 14.6), (x, 5.5, 15.6), (x, 10.5, 15.6), (x, 10.7, 14.6)], 0.26, 6, 0)
+    m.tube("rubber", [(5.7, 4.1, 15.5), (5.2, 2.9, 15.3), (3.6, 2.0, 14.9), (2.2, 2.3, 14.8)], 0.2, 5, 1)
+    m.tube("rubber", [(8.7, 4.5, 15.5), (9.2, 3.0, 15.2), (11.0, 2.0, 14.9), (13.8, 2.4, 14.8)], 0.14, 4, 1)
+    return m
+
+
+def cabinet():
+    cabinet_back().picture("led_panel_back", 512, 15.2)                                  # flying tiles far away
+    m = cabinet_back()
+    m.hide(lambda n, c: n.z < -0.9 or (abs(n.x) > 0.9 and abs(c.x - 8) > 7.9) or (abs(n.y) > 0.9 and abs(c.y - 8) > 7.9))
+    m.finish(quads=True, outputs={"led_cabinet_frame": (["frame"], (0, 0, 0), 1), "led_cabinet_gear": (["gear"], (0, 0, 0), 1)})
+
+
+    sides = {k: "#side" for k in ("east", "west", "up", "down")}
+    upright = ([0, 0, 14], [16, 16, 16])
+    led_block("led_panel", [(*upright, dict(sides, north="#front"))], [((0, 0, 0), 1, (0, 0, 0))])
+    led_block("led_ceiling", [([0, 14, 0], [16, 16, 16], dict({k: "#side" for k in ("north", "south", "east", "west")}, down="#front"))],
+              [((-90, 0, 0), 1, (0, 0, 0))])
+    led_block("led_floor", [([0, 0, 0], [16, 2, 16], dict({k: "#side" for k in ("north", "south", "east", "west")}, up="#front"))],
+              [((90, 0, 0), 1, (0, 0, 0))])
+    # The second slab of a corner is two pixels shorter, where it meets the first.
+    led_block("led_corner", [(*upright, dict(sides, north="#side")), ([0, 0, 0], [2, 16, 14], {k: "#side" for k in ("north", "east", "up", "down")})],
+              [((0, 0, 0), 1, (0, 0, 0)), ((0, -90, 0), 14 / 16, (0, 0, -1))])
+    led_block("led_corner_inner", None, [((0, 180, 0), 1, (0, 0, 0)), ((0, 90, 0), 14 / 16, (0, 0, 1))])
+    lean = -8 * math.sqrt(0.5)
+    led_block("led_panel_diagonal", None, [((0, 45, 0), math.sqrt(2), (lean, 0, lean))])
+
+
+def led_block(name, boxes, backs):
+    """An LED block: flat faces as plain boxes, and the cabinet mesh for each back.
+    boxes: (from, to, {face: texture}); None keeps the boxes in the file. backs: (turn about the
+    block's centre, how much wider the frame is, move in pixels)."""
+    path = os.path.join(ROOT, "models", "block", name + ".json")
+    with open(path) as fh:
+        old = json.load(fh)
+    shell = old["children"]["shell"] if "children" in old else old
+    textures = {"front": "ndidisplays:block/led_panel_front", "side": "ndidisplays:block/led_panel_side", "particle": "ndidisplays:block/led_panel_side"}
+    if boxes is None:
+        elements = shell["elements"]
+        for e in elements:
+            e["faces"] = {k: f for k, f in e["faces"].items() if f["texture"] != "#back"}
+    else:
+        elements = [{"from": a, "to": b, "faces": {k: {"texture": t} for k, t in faces.items()}} for a, b, faces in boxes]
+    mesh = name + "_back"
+    turned(mesh, backs)
+    children = {
+        "shell": {"parent": "minecraft:block/block", "textures": textures, "elements": elements},
+        "back": {"parent": "minecraft:block/block", "loader": "forge:obj", "model": "ndidisplays:meshes/%s.obj" % mesh,
+                 "flip_v": True, "automatic_culling": False,
+                 "textures": {"atlas": "ndidisplays:block/led_cabinet_atlas", "particle": "ndidisplays:block/led_panel_side"}}}
+    data = {k: old[k] for k in ("__comment",) if k in old}
+    data.update({"parent": "minecraft:block/block", "loader": "forge:composite", "textures": {"particle": textures["particle"]}, "children": children})
+    with open(path, "w", newline="\n") as fh:
+        json.dump(data, fh, indent=2)
+        fh.write("\n")
+
+
+def turned(mesh, backs):
+    """Writes the cabinet backs of one block as one mesh. Forge can turn a model itself, but not round
+    the same point in every version."""
+    lines, count = ["mtllib gear.mtl"], [0, 0, 0]
+    for turn, wide, move in backs:
+        x, y = math.radians(turn[0]), math.radians(turn[1])
+        def spin(p):
+            p = (p[0], p[1] * math.cos(x) - p[2] * math.sin(x), p[1] * math.sin(x) + p[2] * math.cos(x))
+            return (p[0] * math.cos(y) + p[2] * math.sin(y), p[1], p[2] * math.cos(y) - p[0] * math.sin(y))
+        for part in ("frame", "gear"):
+            w = wide if part == "frame" else 1
+            here = [0, 0, 0]
+            with open(os.path.join(ROOT, "meshes", "led_cabinet_%s.obj" % part)) as fh:
+                for line in fh:
+                    word, *rest = line.split()
+                    if word == "v":
+                        here[0] += 1
+                        p = [float(c) - 0.5 for c in rest]
+                        p = spin((p[0] * w, p[1], p[2]))
+                        lines.append("v " + " ".join("%.5f" % (c + 0.5 + m / 16) for c, m in zip(p, move)))
+                    elif word == "vt":
+                        here[1] += 1
+                        lines.append(line.strip())
+                    elif word == "vn":
+                        here[2] += 1
+                        n = [float(c) for c in rest]
+                        n = (n[0] / w, n[1], n[2])
+                        size = math.sqrt(sum(c * c for c in n)) or 1
+                        lines.append("vn " + " ".join("%.3f" % c for c in spin([c / size for c in n])))
+                    elif word == "f":
+                        lines.append("f " + " ".join("/".join(str(int(i) + o) for i, o in zip(c.split("/"), count)) for c in rest))
+                    elif word != "mtllib":
+                        lines.append(line.strip())
+            count = [a + b for a, b in zip(count, here)]
+    with open(os.path.join(ROOT, "meshes", mesh + ".obj"), "w", newline="\n") as fh:
+        fh.write("\n".join(lines) + "\n")
 
 
 def skins():
-    """Flat pictures for the LED cabinets, whose blocks stay plain boxes: a wall has hundreds."""
-    m = Model("led_panel_back")
+    """Flat pictures for the faces of the LED cabinets that are flat."""
     z = 8.0
-    m.box("powder", 0, 0, z - 1.6, 16, 16, z - 1.2, 0)
-    for a, b in ((0.02, 1.0), (15.0, 15.98)):                                           # die-cast frame
-        m.box("powder_grey", a, 0.02, z - 1.3, b, 15.98, z, 0.18)
-        m.box("powder_grey", 0.02, a, z - 1.3, 15.98, b, z, 0.18)
-    for x, y, turn in ((8, 8, 45), (8, 8, -45)):
-        with m.at((x, y, 0), "z", turn):
-            m.box("powder_grey", -10.2, -0.28, z - 1.3, 10.2, 0.28, z - 0.6, 0.12)
-    m.box("powder_grey", 0.8, 7.7, z - 1.3, 15.2, 8.3, z - 0.7, 0.12)
-    m.slab("alu_dark", "z", (8, 8), 7.6, 9.4, 0.5, z - 1.2, z - 0.15, 0.16)                # power and data box
-    for k in range(4):
-        for s in (-1, 1):
-            m.screw((8 + s * 3.4, 4.0 + k * 2.66, z - 0.15), "z", 1, 0.16)
-    for k in range(11):
-        m.slab("void", "z", (8, 11.9 - k * 0.27), 5.4, 0.13, 0.06, z - 0.18, z - 0.13, 0)
-    m.slab("screen", "z", (6.6, 8.1), 1.9, 1.0, 0.1, z - 0.2, z - 0.1, 0)
-    m.text("glow_green", "OK 41C", (6.6, 8.1, z - 0.1), 0.42, "south")
-    m.cyl("glow_green", "z", (8.4, 8.1, 0), 0.14, z - 0.2, z - 0.08, 14)
-    m.cyl("glow_amber", "z", (9.0, 8.1, 0), 0.14, z - 0.2, z - 0.08, 14)
-    m.text("print", "LED P2.6", (9.6, 7.0, z - 0.14), 0.62, "south")
-    for x, c in ((5.7, "blue"), (10.3, "plastic_white")):                                # twist-lock power in, out
-        m.cyl("plastic", "z", (x, 4.9, 0), 0.95, z - 0.2, z + 0.25, 28, 0.1)
-        m.ring(c, "z", (x, 4.9, 0), 0.55, 0.8, z + 0.1, z + 0.35, 28, 0.05)
-        m.cyl("void", "z", (x, 4.9, 0), 0.5, z + 0.1, z + 0.28, 24)
-    for x in (7.3, 8.7):                                                                 # data in, out
-        m.box("steel", x - 0.5, 4.4, z - 0.2, x + 0.5, 5.4, z + 0.12, 0.05)
-        m.box("void", x - 0.36, 4.6, z, x + 0.36, 5.2, z + 0.15, 0)
-    for s in (-1, 1):                                                                    # handles, corner locks
-        x = 8 + s * 5.9
-        m.tube("alu", [(x, 5.4, z - 1.0), (x, 5.6, z - 0.1), (x, 8.0, z + 0.1), (x, 10.4, z - 0.1), (x, 10.6, z - 1.0)], 0.28, 12, 4)
-        for t in (-1, 1):
-            m.slab("steel", "z", (8 + s * 6.5, 8 + t * 6.5), 1.5, 1.5, 0.3, z - 0.6, z - 0.1, 0.08)
-            m.cyl("orange", "z", (8 + s * 6.5, 8 + t * 6.5, 0), 0.4, z - 0.2, z + 0.1, 20, 0.06)
-    m.tube("rubber", [(5.7, 4.0, z - 0.2), (5.4, 2.8, z - 0.4), (4.2, 2.0, z - 0.6), (2.6, 2.2, z - 0.9)], 0.2, 10, 5)
-    m.tube("rubber", [(8.7, 4.4, z - 0.2), (9.2, 3.0, z - 0.5), (11.0, 2.2, z - 0.6), (13.2, 2.4, z - 0.9)], 0.13, 10, 5)
-    m.picture("led_panel_back", 512, z - 0.8)
-
     m = Model("led_panel_side")
     m.box("alu_dark", 0, 0, z - 1, 16, 16, z, 0.07)
     m.picture("led_panel_side", 128, z)
@@ -210,5 +317,5 @@ def desk():
     model_json("active_cam_controller", gui=0.68, rotation=(30, 205, 0))
 
 
-MODELS = {"led_skins": skins, "particles": particles, "blow_through_panel": blow_through, "mounts": mounts,
+MODELS = {"led_cabinet": cabinet, "led_skins": skins, "particles": particles, "blow_through_panel": blow_through, "mounts": mounts,
           "winch_park_monitor": park_monitor, "active_cam_controller": desk}

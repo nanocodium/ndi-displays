@@ -18,6 +18,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -30,7 +31,8 @@ import java.util.List;
 final class Interface {
 
     /** Blocks that rightly open nothing when used bare-handed. */
-    private static final List<String> NO_MENU = List.of("worklight", "camera_track", "led_bumper", "winch_park_monitor");
+    private static final List<String> NO_MENU = List.of("worklight", "camera_track", "led_bumper", "winch_park_monitor",
+            "ndi_router_1u"); // has one in a rack, see Rack
 
     private static final BlockPos SPOT = Scenarios.STAGE.above().north(5);
 
@@ -44,6 +46,8 @@ final class Interface {
         all.add(new Engine.Scenario("ui.computer", Interface::computer));
         all.add(new Engine.Scenario("ui.handheld", Interface::handheld));
         all.add(new Engine.Scenario("ui.beam", Interface::beam));
+        all.add(new Engine.Scenario("ui.glow", Interface::glow));
+        all.add(new Engine.Scenario("ui.cabinets", Interface::cabinets));
     }
 
     private static Block block(String id) {
@@ -505,6 +509,100 @@ final class Interface {
                 Scenarios.player(e).getAbilities().flying = false;
                 Scenarios.player(e).onUpdateAbilities();
             });
+            Scenarios.home(e);
+        }
+    }
+
+    private static void shots(Engine e, String name, double[][] shots) {
+        for (int i = 0; i < shots.length; i++) {
+            double[] s = shots[i];
+            look(e, s[0], Scenarios.STAGE.getY() + s[1], Scenarios.STAGE.getZ() + s[2],
+                    s[3], Scenarios.STAGE.getY() + s[4], Scenarios.STAGE.getZ() + s[5]);
+            e.ticks(30);
+            photo(e, name + "-" + i);
+        }
+    }
+
+    private static void daylight(Engine e, int time) {
+        e.server(() -> {
+            Scenarios.level(e).setDayTime(time);
+            if (time == 6000) {
+                Scenarios.player(e).getAbilities().flying = false;
+                Scenarios.player(e).onUpdateAbilities();
+            }
+        });
+    }
+
+    /** Work lights in the dark: level, tilted, close to a wall, and from right inside the glow. */
+    private static void glow(Engine e) {
+        Scenarios.home(e);
+        try {
+            daylight(e, 18000);
+            Scenarios.fill(e, Scenarios.STAGE.offset(-9, 5, 0), Scenarios.STAGE.offset(9, 5, 0), Blocks.STONE.defaultBlockState());
+            Scenarios.fill(e, Scenarios.STAGE.offset(5, 0, 3), Scenarios.STAGE.offset(9, 4, 3), Blocks.STONE.defaultBlockState());
+            e.server(() -> {
+                for (int[] lamp : new int[][]{{-6, 0}, {0, 45}, {7, 0}}) {
+                    BlockPos pos = Scenarios.STAGE.offset(lamp[0], 4, 0);
+                    Scenarios.level(e).setBlock(pos, NdiDisplays.WORKLIGHT.get().defaultBlockState()
+                            .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING, Direction.SOUTH), 3);
+                    var be = (dev.nano.ndidisplays.block.WorklightBlockEntity) Scenarios.level(e).getBlockEntity(pos);
+                    be.setTilt(lamp[1]);
+                    be.setLit(true);
+                }
+            });
+            e.ticks(10);
+            e.check(e.client(() -> dev.nano.ndidisplays.client.ClientSetup.glowShader != null), "the glow shader did not load");
+            shots(e, "glow", new double[][]{{0, 2, 14, 0, 3.5, 0}, {-12, 3.5, 5, 0, 3.5, 1}, {-6, 4, 2.5, -6, 4.2, 0}, {7, 2, 9, 7, 3, 0}, {2, 1.5, 4, 0.5, 4, 0}});
+        } finally {
+            daylight(e, 6000);
+            Scenarios.home(e);
+        }
+    }
+
+    /** Every LED block from behind, then a wall big enough to notice what they cost. */
+    private static void cabinets(Engine e) {
+        Scenarios.home(e);
+        try {
+            e.server(() -> {
+                var level = Scenarios.level(e);
+                for (int y = 0; y < 3; y++) {
+                    for (int x = -3; x <= 3; x++) {
+                        level.setBlock(Scenarios.STAGE.offset(x, y, 0), NdiDisplays.LED_PANEL.get().defaultBlockState()
+                                .setValue(dev.nano.ndidisplays.block.LedPanelBlock.FACING, Direction.NORTH), 3);
+                    }
+                    int i = 0;
+                    for (BlockState state : block("led_corner").getStateDefinition().getPossibleStates()) {
+                        String id = state.toString();
+                        if (y == 0 && id.contains("diagonal=false")) {
+                            level.setBlock(Scenarios.STAGE.offset(-9 + 3 * (i % 4), 0, 6 + 3 * (i / 4)), state, 2);
+                            i++;
+                        }
+                    }
+                    int d = 0;
+                    for (Direction facing : Direction.Plane.HORIZONTAL) {
+                        level.setBlock(Scenarios.STAGE.offset(5 + 2 * d++, y, 6), NdiDisplays.LED_PANEL.get().defaultBlockState()
+                                .setValue(dev.nano.ndidisplays.block.LedPanelBlock.FACING, facing)
+                                .setValue(dev.nano.ndidisplays.block.LedPanelBlock.DIAGONAL, true), 2);
+                    }
+                }
+                level.setBlock(Scenarios.STAGE.offset(-8, 5, 0), block("kinetic_winch").defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH), 2);
+                level.setBlock(Scenarios.STAGE.offset(5, 2, 1), block("led_ceiling").defaultBlockState(), 2);
+                level.setBlock(Scenarios.STAGE.offset(7, 2, 1), block("led_floor").defaultBlockState(), 2);
+            });
+            shots(e, "cabinets", new double[][]{{1.8, 1.8, 2.6, 0, 1.3, 1}, {0.5, 1.5, 5, 0.5, 1.5, 0}, {-5, 4, 14, -4, 0, 7},
+                    {9, 2, 11, 8.5, 1, 6}, {6.5, 4.5, 3, 6, 2, 1}, {6.5, 0.2, 3.5, 7, 2, 1}, {-3, 2, -4, 0, 1, 0}, {-6, 5.5, 2.5, -7.5, 3.5, 0}});
+            Scenarios.home(e);
+            Scenarios.fill(e, Scenarios.STAGE.offset(-20, 0, 0), Scenarios.STAGE.offset(19, 19, 0), NdiDisplays.LED_PANEL.get().defaultBlockState()
+                    .setValue(dev.nano.ndidisplays.block.LedPanelBlock.FACING, Direction.NORTH));
+            shots(e, "cabinets-wall", new double[][]{{0, 9, 24, 0, 9, 0}});
+            e.client(() -> e.mc.getWindow().setFramerateLimit(260));
+            e.client(() -> e.mc.options.framerateLimit().set(260));
+            e.ticks(80);
+            Testkit.LOG.info("[testkit] 800 panels from behind: {} fps", e.client(() -> e.mc.getFps()));
+            e.client(() -> e.mc.options.framerateLimit().set(120));
+        } finally {
+            daylight(e, 6000);
             Scenarios.home(e);
         }
     }

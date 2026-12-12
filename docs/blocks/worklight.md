@@ -24,10 +24,10 @@ Place it against the underside of a truss or ceiling block. It aims **away from 
 
 ## Light
 
-Three layers, each present when its mod is:
+Three layers:
 
 - **Always**: block light level 15 while on, a warm emissive tube and an additive halo on the glass. The halo is drawn by the mod itself, no shader pack needed.
-- **With Theatrical Extra Lights**: a wide warm volumetric shaft through the same raymarch pipeline as Extra Lights' own fixtures, so the flood shows in stage haze like a real halogen.
+- **Always**: a soft warm glow in the air in front of the lamp, fading out within five blocks. It stops at the ceiling and at the wall the lamp points at. Not drawn under a shader pack.
 - **With Shimmer**: a coloured point light on the floor in front of the lamp.
 
 ## Groups
@@ -40,4 +40,4 @@ Switching and tilting are server actions synced to every client. The usual build
 
 ## Limits
 
-One tilt axis, no pan: turn the block to aim horizontally. Cone width is fixed at the widest angle the beam bridge offers.
+One tilt axis, no pan: turn the block to aim horizontally.

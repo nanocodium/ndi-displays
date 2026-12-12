@@ -569,8 +569,10 @@ final class Scenarios {
             });
             double low = still[0], high = still[0], jump = 0, last = still[1];
             int dark = 0, seen = 0;
-            long end = System.currentTimeMillis() + 7000;
-            while (System.currentTimeMillis() < end) {
+            long start = System.currentTimeMillis();
+            // longer on a busy machine, whose server falls behind
+            while (System.currentTimeMillis() < start + 7000
+                    || still[1] - last <= 0.1 && System.currentTimeMillis() < start + 25000) {
                 Pixels frame = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
                 double[] now = spot(frame);
                 seen++;

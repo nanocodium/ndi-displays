@@ -4,6 +4,8 @@
 
 Production monitor: a desk display that shows **one** NDI source on its panel — the [multiview](/blocks/multiview)'s single-feed sibling, for director's desks, green rooms, and gallery walls.
 
+It is one block wide and faces you when you place it, so a row of them makes a continuous strip.
+
 Pure receiver: source name and brightness. No LED pitch, no bezels.
 
 ## Hanging upside down

@@ -36,12 +36,12 @@ public class ProMonitorBlock extends HorizontalDirectionalBlock implements Entit
     /** Hung by its foot under a truss or a ceiling: base plate up, screen down. */
     public static final BooleanProperty INVERTED = BooleanProperty.create("inverted");
 
-    // Desk shape: foot on the floor, panel up to 15 px; z (x when turned east/west) 3..13.
-    private static final VoxelShape SHAPE_NS = Block.box(0, 0, 3, 16, 15, 13);
-    private static final VoxelShape SHAPE_EW = Block.box(3, 0, 0, 13, 15, 16);
+    // Desk shape: foot on the floor, panel up to 12.25 px; z (x when turned east/west) 5.5..10.5.
+    private static final VoxelShape SHAPE_NS = Block.box(0, 0, 5.5, 16, 12.25, 10.5);
+    private static final VoxelShape SHAPE_EW = Block.box(5.5, 0, 0, 10.5, 12.25, 16);
     // Hung: the same box from the top of the cell down (the mesh is symmetric about its depth).
-    private static final VoxelShape SHAPE_NS_INVERTED = Block.box(0, 1, 3, 16, 16, 13);
-    private static final VoxelShape SHAPE_EW_INVERTED = Block.box(3, 1, 0, 13, 16, 16);
+    private static final VoxelShape SHAPE_NS_INVERTED = Block.box(0, 3.75, 5.5, 16, 16, 10.5);
+    private static final VoxelShape SHAPE_EW_INVERTED = Block.box(5.5, 3.75, 0, 10.5, 16, 16);
 
     public ProMonitorBlock(Properties properties) {
         super(properties);
@@ -58,7 +58,9 @@ public class ProMonitorBlock extends HorizontalDirectionalBlock implements Entit
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
         // Clicking the underside of a block (a truss chord, a ceiling) hangs the monitor from it.
         return defaultBlockState()
-                .setValue(FACING, ctx.getHorizontalDirection().getOpposite())
+                // The mesh looks out of the side opposite FACING, so this turns the screen to the
+                // placer. Turning the mesh instead would spin every monitor already placed.
+                .setValue(FACING, ctx.getHorizontalDirection())
                 .setValue(INVERTED, ctx.getClickedFace() == Direction.DOWN);
     }
 

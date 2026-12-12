@@ -231,7 +231,7 @@ def main():
     p.add_argument("--seed", type=int, default=20261212)
     p.add_argument("--rounds", type=int, default=1, help="fuzz intensity")
     p.add_argument("--size", default="1280x720")
-    p.add_argument("--memory", default="3G")
+    p.add_argument("--memory", default="6G")
     p.add_argument("--minecraft", default="1.20.1")
     p.add_argument("--java")
     p.add_argument("--jvm", action="append", default=[], help="extra JVM argument, e.g. --jvm=-Dndidisplays.debugCapture=true")

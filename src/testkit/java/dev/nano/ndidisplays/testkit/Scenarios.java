@@ -629,17 +629,22 @@ final class Scenarios {
             e.ticks(20);
             String label = "foreign-" + from + "-" + name(batch.get(0)).replace(':', '.');
             // Film the same rigs from behind: every one of them is drawn in both passes.
-            e.frames(5);
-            Pixels a = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
-            e.frames(4);
-            Pixels b = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
-            double own = a.changed(b, 24);
+            // Lamps warm up, blink and go out by themselves, so watch for a while without filming first.
+            e.ticks(60);
+            List<Pixels> alone = new ArrayList<>();
+            double own = 0;
+            for (int i = 0; i < 8; i++) {
+                e.ticks(4);
+                alone.add(e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())));
+                own = Math.max(own, alone.get(0).changed(alone.get(i), 24));
+            }
+            Pixels b = alone.get(alone.size() - 1);
             double worst = 0;
             Pixels worstFrame = b;
             for (int i = 0; i < 10; i++) {
                 capture(e, view(0.5, HOME.getY() + 4, STAGE.getZ() + 18, 180, 5), 70);
                 Pixels now = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
-                double changed = Math.min(now.changed(a, 24), now.changed(b, 24));
+                double changed = alone.stream().mapToDouble(p -> now.changed(p, 24)).min().orElse(0);
                 if (changed > worst) {
                     worst = changed;
                     worstFrame = now;

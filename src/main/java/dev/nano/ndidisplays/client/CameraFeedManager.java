@@ -190,20 +190,6 @@ public final class CameraFeedManager {
     private static final Map<Long, Double> CAPTURE_TARGET_LAST_USED = new HashMap<>();
     private static double lastTargetSweep;
 
-    /**
-     * A 16x16 throwaway target for vanilla code paths that insist on clearing "their" Fabulous
-     * target mid-render (weather, clouds). Clearing this loses nothing; letting those clears hit
-     * the capture target wiped whole feeds to white. One per process, ~2 KB of VRAM.
-     */
-    private static RenderTarget sacrificial;
-
-    private static RenderTarget sacrificialTarget() {
-        if (sacrificial == null) {
-            sacrificial = new MainTarget(16, 16);
-        }
-        return sacrificial;
-    }
-
     /** Every capture goes through here so the pool knows what is still in use. */
     private static RenderTarget acquireCaptureTarget(int width, int height) {
         long key = ((long) width << 32) | height;
@@ -480,8 +466,11 @@ public final class CameraFeedManager {
         if (capturingSourceName == null || sourceName == null || sourceName.isBlank()) {
             return false;
         }
-        String wall = sourceName.trim();
+        String wall = dev.nano.ndidisplays.client.ndi.NdiNames.safe(sourceName).trim();
         String live = capturingSourceName.trim();
+        if (wall.isEmpty() || live.isEmpty()) {
+            return false;
+        }
         if (wall.equalsIgnoreCase(live)) {
             return true;
         }
@@ -491,7 +480,8 @@ public final class CameraFeedManager {
     }
 
     private static void beginCapturingSource(String sourceName) {
-        capturingSourceName = sourceName;
+        // As published: a wall showing this feed names it the way the network does.
+        capturingSourceName = dev.nano.ndidisplays.client.ndi.NdiNames.safe(sourceName);
     }
 
     private static void endCapturingSource() {
@@ -691,6 +681,12 @@ public final class CameraFeedManager {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null
                 || dev.nano.ndidisplays.client.render.ShaderPackCompat.shaderPackActive()) {
+            return;
+        }
+        // Only the player's own frame. Mods with in-world cameras (Concert Stage) post these same
+        // stages while drawing into a target of their own: "healing" that one moved the rest of
+        // their camera's picture, entities and the player's body included, onto the game window.
+        if (event.getCamera() != mc.gameRenderer.getMainCamera()) {
             return;
         }
         RenderTarget main = mc.getMainRenderTarget();
@@ -2071,7 +2067,8 @@ public final class CameraFeedManager {
      * and we only want to spend a world render on rigs that someone is actually watching
      * — so the sender exists first and captures follow demand.
      */
-    private static void ensureSender(Feed feed, String name, boolean ptz, int width, int height, int fps) {
+    private static void ensureSender(Feed feed, String wantedName, boolean ptz, int width, int height, int fps) {
+        String name = dev.nano.ndidisplays.client.ndi.NdiNames.publishable(wantedName, "MC Camera");
         if (feed.sender != null && name.equals(feed.senderName)) {
             return;
         }
@@ -2198,6 +2195,8 @@ public final class CameraFeedManager {
         float oldEyeHeight = camera.eyeHeight;
         float oldEyeHeightO = camera.eyeHeightOld;
         CameraType oldCameraType = mc.options.getCameraType();
+        boolean oldRenderHand = mc.gameRenderer.renderHand;
+        boolean oldRenderOutline = mc.gameRenderer.renderBlockOutline;
 
         Marker cameraEntity = new Marker(EntityType.MARKER, level);
         cameraEntity.setPos(view.pos());
@@ -2249,8 +2248,8 @@ public final class CameraFeedManager {
             mc.cameraEntity = oldCameraEntity;
             cameraEntity.discard();
             mc.options.setCameraType(oldCameraType);
-            mc.gameRenderer.setRenderBlockOutline(true);
-            mc.gameRenderer.setRenderHand(true);
+            mc.gameRenderer.setRenderBlockOutline(oldRenderOutline);
+            mc.gameRenderer.setRenderHand(oldRenderHand);
             camera.eyeHeight = oldEyeHeight;
             camera.eyeHeightOld = oldEyeHeightO;
             Entity restored = oldCameraEntity == null ? player : oldCameraEntity;
@@ -2374,6 +2373,8 @@ public final class CameraFeedManager {
         float oldEyeHeight = camera.eyeHeight;
         float oldEyeHeightO = camera.eyeHeightOld;
         CameraType oldCameraType = mc.options.getCameraType();
+        boolean oldRenderHand = mc.gameRenderer.renderHand;
+        boolean oldRenderOutline = mc.gameRenderer.renderBlockOutline;
         RenderTarget oldMainTarget = mc.mainRenderTarget;
         RenderTarget oldEntityOutline = lr.entityTarget;
         RenderTarget oldTranslucent = lr.translucentTarget;
@@ -2392,7 +2393,12 @@ public final class CameraFeedManager {
         double oldPrevCamY = lr.prevCamY;
         double oldPrevCamZ = lr.prevCamZ;
         boolean oldNeedsFullUpdate = lr.needsFullRenderChunkUpdate;
+        var oldGraphics = mc.options.graphicsMode().get();
+        settleChunkGraph(lr);
+        var oldViewArea = lr.viewArea;
+        long oldNextFullUpdate = lr.nextFullUpdateMillis.getAndSet(0L);
         LevelRenderer.RenderChunkStorage oldChunkStorage = lr.renderChunkStorage.get();
+        LevelRenderer.RenderChunkStorage cameraStorage = null;
         ObjectArrayList<LevelRenderer.RenderChunkInfo> oldVisible =
                 (ObjectArrayList<LevelRenderer.RenderChunkInfo>) lr.renderChunksInFrustum.clone();
 
@@ -2436,35 +2442,19 @@ public final class CameraFeedManager {
         // a window-sized viewport into the capture target: entities (and everything after
         // them) landed displaced and scaled by the window/capture size ratio.
         lr.entityTarget = null;
-        // The Fabulous target surgery must respect the graphics mode, because vanilla treats a
-        // non-null target as proof Fabulous is on:
-        //
-        // FANCY/FAST — all null, as vanilla leaves them. Redirecting cloudsTarget here made
-        // vanilla's `cloudsTarget != null` branch run mid-render and CLEAR the target — which was
-        // the capture — wiping every feed to a RenderTarget's default clear colour: solid white.
-        //
-        // FABULOUS — vanilla's output shards bind translucent/itemEntity/particles WITHOUT null
-        // checks (guarded only by useShaderTransparency()), so nulling them NPEs the first
-        // translucent terrain pass; they are redirected into the capture instead, drawing
-        // linearly since the chain is off. weather and clouds get a tiny sacrificial target:
-        // their code paths clear their target mid-render, and a clear must never hit the feed.
-        // The cost is clouds/rain missing from feeds on Fabulous clients only.
-        //
-        // entityTarget stays null everywhere: the outline path null-checks it.
+        // A capture renders as Fancy, whatever the player uses. Fabulous draws translucents, dropped
+        // items, particles and weather into targets of their own, which vanilla clears mid-render
+        // and then composites at window size; pointing those at the capture instead let the clears
+        // wipe the whole feed to solid white. The field is set directly: set() would run the
+        // option's listener and rebuild the world's chunks.
         if (Minecraft.useShaderTransparency()) {
-            lr.translucentTarget = captureTarget;
-            lr.itemEntityTarget = captureTarget;
-            lr.particlesTarget = captureTarget;
-            RenderTarget sacrificial = sacrificialTarget();
-            lr.weatherTarget = sacrificial;
-            lr.cloudsTarget = sacrificial;
-        } else {
-            lr.translucentTarget = null;
-            lr.itemEntityTarget = null;
-            lr.particlesTarget = null;
-            lr.weatherTarget = null;
-            lr.cloudsTarget = null;
+            mc.options.graphicsMode().value = net.minecraft.client.GraphicsStatus.FANCY;
         }
+        lr.translucentTarget = null;
+        lr.itemEntityTarget = null;
+        lr.particlesTarget = null;
+        lr.weatherTarget = null;
+        lr.cloudsTarget = null;
         lr.transparencyChain = null;
         // Do NOT touch lastCameraChunk* here. setupRender compares those against
         // minecraft.player's position, not the camera's, so writing the camera's section
@@ -2490,7 +2480,7 @@ public final class CameraFeedManager {
         lr.prevCamZ = Math.floor(view.pos().z / 8.0);
         lr.needsFullRenderChunkUpdate = false;
         lr.needsFrustumUpdate.set(true); // rebuild visible set for the camera frustum
-        LevelRenderer.RenderChunkStorage cameraStorage = cameraChunkStorage(lr, view.pos());
+        cameraStorage = cameraChunkStorage(lr, view.pos());
         if (cameraStorage != null) {
             lr.renderChunkStorage.set(cameraStorage);
         }
@@ -2587,10 +2577,11 @@ public final class CameraFeedManager {
             window.setWidth(oldWidth);
             window.setHeight(oldHeight);
             mc.options.setCameraType(oldCameraType);
-            mc.gameRenderer.setRenderBlockOutline(true);
-            mc.gameRenderer.setRenderHand(true);
+            mc.gameRenderer.setRenderBlockOutline(oldRenderOutline);
+            mc.gameRenderer.setRenderHand(oldRenderHand);
             camera.eyeHeight = oldEyeHeight;
             camera.eyeHeightOld = oldEyeHeightO;
+            mc.options.graphicsMode().value = oldGraphics;
             lr.entityTarget = oldEntityOutline;
             lr.translucentTarget = oldTranslucent;
             lr.itemEntityTarget = oldItemEntity;
@@ -2604,10 +2595,24 @@ public final class CameraFeedManager {
             lr.prevCamX = oldPrevCamX;
             lr.prevCamY = oldPrevCamY;
             lr.prevCamZ = oldPrevCamZ;
-            lr.needsFullRenderChunkUpdate = oldNeedsFullUpdate;
-            lr.renderChunkStorage.set(oldChunkStorage);
-            lr.renderChunksInFrustum.clear();
-            lr.renderChunksInFrustum.addAll(oldVisible);
+            lr.nextFullUpdateMillis.compareAndSet(0L, oldNextFullUpdate);
+            if (lr.viewArea == oldViewArea) {
+                lr.needsFullRenderChunkUpdate = oldNeedsFullUpdate;
+                // Only replace what this capture installed: a flood finishing on its worker
+                // thread meanwhile has published a newer set for the player.
+                lr.renderChunkStorage.compareAndSet(
+                        cameraStorage == null ? oldChunkStorage : cameraStorage, oldChunkStorage);
+                lr.renderChunksInFrustum.clear();
+                lr.renderChunksInFrustum.addAll(oldVisible);
+            } else {
+                // The render distance changed and this capture was the first to notice, so vanilla
+                // rebuilt the whole grid inside it. The saved sets belong to the old, differently
+                // sized one; putting them back is the ArrayIndexOutOfBoundsException in
+                // RenderInfoMap.put. Let the player's frame flood the new grid, and re-centre it:
+                // it was laid out around the camera.
+                lr.needsFullRenderChunkUpdate = true;
+                lr.lastCameraChunkX = Integer.MIN_VALUE;
+            }
             lr.needsFrustumUpdate.set(true); // next main frame re-applies the player frustum
             Entity restored = oldCameraEntity == null ? player : oldCameraEntity;
             camera.setup(level, restored, !mc.options.getCameraType().isFirstPerson(),
@@ -2618,6 +2623,45 @@ public final class CameraFeedManager {
             }
             mc.getMainRenderTarget().bindWrite(true);
 
+        }
+    }
+
+    /**
+     * Leaves the player's chunk graph in a state a capture can borrow.
+     *
+     * The flood that rebuilds it runs on a worker thread and reads the one shared {@link Camera};
+     * started for the player and still running when a capture moves that camera, it floods from the
+     * rig and the player's next frames miss whatever the rig could not reach. It takes a few
+     * milliseconds and only runs when the player crosses into a new cell, so wait it out.
+     */
+    private static void settleChunkGraph(LevelRenderer lr) {
+        if (!(lr.recentlyCompiledChunks instanceof PlayerOnlyQueue)) {
+            var queue = new PlayerOnlyQueue();
+            lr.recentlyCompiledChunks.drainTo(queue);
+            lr.recentlyCompiledChunks = queue;
+        }
+        var flood = lr.lastFullRenderChunkUpdate;
+        if (flood != null && !flood.isDone()) {
+            try {
+                flood.get(50, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+                // Vanilla reports a failed flood itself; a slow one is worth one odd frame.
+            }
+        }
+    }
+
+    /**
+     * Freshly built sections waiting to be linked into the player's graph. Reads as empty during a
+     * capture: setupRender drains it into whichever graph is installed, and the camera's is thrown
+     * away afterwards.
+     */
+    private static final class PlayerOnlyQueue extends java.util.concurrent.LinkedBlockingQueue<
+            net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk> {
+        @Override
+        public boolean isEmpty() {
+            return capturing || super.isEmpty();
         }
     }
 
@@ -2673,8 +2717,11 @@ public final class CameraFeedManager {
             if (chunk == null) {
                 continue;
             }
-            // Empty and not dirty: nothing to draw and nothing worth compiling.
-            if (chunk.getCompiledChunk().hasNoRenderableLayers() && !chunk.isDirty()) {
+            // Empty and not dirty: nothing to draw and nothing worth compiling. Block entities
+            // count as something: a screen hung in mid-air is alone in its section.
+            var compiled = chunk.getCompiledChunk();
+            if (compiled.hasNoRenderableLayers() && compiled.getRenderableBlockEntities().isEmpty()
+                    && !chunk.isDirty()) {
                 continue;
             }
             drawable.add(chunk);

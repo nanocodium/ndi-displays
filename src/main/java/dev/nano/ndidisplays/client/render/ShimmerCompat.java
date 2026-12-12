@@ -160,6 +160,19 @@ public final class ShimmerCompat {
         }
     }
 
+    /** Drops bloom another mod's camera pass queued before the player's frame began. */
+    static void discardQueuedBloom() {
+        try {
+            for (PostProcessing post : PostProcessing.values()) {
+                for (java.lang.reflect.Field field : bloomQueueFields()) {
+                    ((java.util.List<?>) field.get(post)).clear();
+                }
+            }
+        } catch (Throwable t) {
+            // Reported once by isolateBloomQueues, which reads the same fields.
+        }
+    }
+
     /** Puts the player's own bloom queues back; whatever the capture queued was never kept. */
     public static void restoreBloomQueues(Object savedState) {
         if (savedState == null) {
@@ -269,7 +282,8 @@ public final class ShimmerCompat {
                                      float u0, float u1, float vBottom, float vTop,
                                      ResourceLocation texture, float[] ledParams,
                                      boolean blowThrough) {
-        if (shader(blowThrough) == null) {
+        // Bloom is drained in the player's frame; a camera's would be drawn over their screen.
+        if (shader(blowThrough) == null || FrameGuard.isOffscreenPass()) {
             return;
         }
         // The consumer is drained later in the same frame's post pass; copy the
@@ -292,7 +306,8 @@ public final class ShimmerCompat {
     public static void submitBloomMesh(Matrix4f pose, ResourceLocation texture, float[] ledParams,
                                        boolean blowThrough,
                                        java.util.function.BiConsumer<Matrix4f, VertexConsumer> mesh) {
-        if (shader(blowThrough) == null) {
+        // Bloom is drained in the player's frame; a camera's would be drawn over their screen.
+        if (shader(blowThrough) == null || FrameGuard.isOffscreenPass()) {
             return;
         }
         Matrix4f mat = new Matrix4f(pose);

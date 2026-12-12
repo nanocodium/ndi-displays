@@ -57,10 +57,8 @@ public class ProjectorBlockEntity extends BlockEntity {
     // ------------------------------------------------------------------ client-only cache
     /** Bumped on every config change; the renderer rebuilds its surface mesh when it moves. */
     public transient int clientRevision;
-    /** Renderer-owned drape mesh; lives here so it dies with the block entity. */
-    public transient Object clientMesh;
-    public transient long clientMeshBuiltAt;
-    public transient int clientMeshRevision = -1;
+    /** Renderer-owned light of a projector that is drawn but not placed; dies with the block entity. */
+    public transient Object clientLight;
 
     public ProjectorBlockEntity(BlockPos pos, BlockState state) {
         super(NdiDisplays.PROJECTOR_BE.get(), pos, state);

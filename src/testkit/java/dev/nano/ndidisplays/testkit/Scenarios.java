@@ -82,6 +82,7 @@ final class Scenarios {
         all.add(new Engine.Scenario("capture.graphics-modes", Scenarios::captureGraphicsModes));
         all.add(new Engine.Scenario("capture.extreme-views", Scenarios::captureExtremeViews));
         all.add(new Engine.Scenario("compat.foreign-blocks", Scenarios::foreignBlocks));
+        all.add(new Engine.Scenario("compat.projector-on-moving-truss", Scenarios::projectorOnLift));
         all.add(new Engine.Scenario("blocks.every-state", Scenarios::everyBlock));
         all.add(new Engine.Scenario("blocks.screens-show-their-picture", Scenarios::screens));
         all.add(new Engine.Scenario("blocks.world-limits", Scenarios::worldLimits));
@@ -445,17 +446,9 @@ final class Scenarios {
         }
     }
 
-    /**
-     * Places each block with a screen the way a player does, gives it a picture, and looks at it.
-     * The picture has to be on the side the player placed it from, on the glass, and inside the block.
-     */
-    private static void screens(Engine e) {
-        if (!dev.nano.ndidisplays.client.ndi.NdiManager.isAvailable()) {
-            throw new Skip("no NDI runtime");
-        }
-        home(e);
-        java.util.concurrent.atomic.AtomicBoolean on = new java.util.concurrent.atomic.AtomicBoolean(true);
-        String source = "Testkit Magenta " + ProcessHandle.current().pid();
+    /** Puts a plain magenta picture on the network until {@code on} goes false. */
+    private static String magenta(java.util.concurrent.atomic.AtomicBoolean on) {
+        String source = "Testkit Magenta " + ProcessHandle.current().pid() + " " + System.nanoTime() % 100000;
         Thread pump = new Thread(() -> {
             java.nio.ByteBuffer data = java.nio.ByteBuffer.allocateDirect(320 * 180 * 4);
             while (data.hasRemaining()) {
@@ -478,6 +471,142 @@ final class Scenarios {
         }, "testkit-magenta");
         pump.setDaemon(true);
         pump.start();
+        return source;
+    }
+
+    /**
+     * A projector flown on a Concert Stage truss, behind the player, with live video on the wall in
+     * front of them. The truss goes up; in no frame may the picture vanish, double, or jump.
+     */
+    private static void projectorOnLift(Engine e) {
+        Block truss = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("concertstage", "truss_h1_l1"));
+        if (truss == null || truss == Blocks.AIR) {
+            throw new Skip("Concert Stage is not installed");
+        }
+        if (!dev.nano.ndidisplays.client.ndi.NdiManager.isAvailable()) {
+            throw new Skip("no NDI runtime");
+        }
+        home(e);
+        var on = new java.util.concurrent.atomic.AtomicBoolean(true);
+        String source = magenta(on);
+        BlockPos top = HOME.offset(0, 4, -5);
+        BlockPos head = top.below();
+        try {
+            e.server(() -> level(e).setDayTime(18000));
+            fill(e, STAGE.offset(-12, 0, 5), STAGE.offset(12, 14, 5), Blocks.WHITE_CONCRETE.defaultBlockState());
+            e.server(() -> {
+                level(e).setBlock(top, truss.defaultBlockState(), 3);
+                level(e).setBlock(head, NdiDisplays.PROJECTOR.get().defaultBlockState()
+                        .setValue(dev.nano.ndidisplays.block.ProjectorBlock.FACING, Direction.SOUTH)
+                        .setValue(dev.nano.ndidisplays.block.ProjectorBlock.HANGING, true), 3);
+                var be = (dev.nano.ndidisplays.block.ProjectorBlockEntity) level(e).getBlockEntity(head);
+                be.applyConfig(source, 0, 0, 0, 24, 16F / 9F, 1, 40, 0, 0, 0, 0, 1, 0, true, false);
+                level(e).sendBlockUpdated(head, be.getBlockState(), be.getBlockState(), 3);
+            });
+            e.ticks(160);
+            double[] still = spot(e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())));
+            if (still[0] < 0.02) {
+                e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("lift-before");
+                e.problem(String.format("the projector lights only %.1f%% of the screen before the lift", still[0] * 100));
+                return;
+            }
+            e.server(() -> {
+                lift(e, List.of(top, head), 4);
+                return null;
+            });
+            double low = still[0], high = still[0], jump = 0, last = still[1];
+            int dark = 0, seen = 0;
+            long end = System.currentTimeMillis() + 7000;
+            while (System.currentTimeMillis() < end) {
+                Pixels frame = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+                double[] now = spot(frame);
+                seen++;
+                if (now[0] < still[0] * 0.5) {
+                    if (dark++ == 0) {
+                        frame.save("lift-dark");
+                    }
+                    continue;
+                }
+                if (Math.abs(now[1] - last) > jump) {
+                    jump = Math.abs(now[1] - last);
+                    frame.save("lift-jump");
+                }
+                last = now[1];
+                low = Math.min(low, now[0]);
+                high = Math.max(high, now[0]);
+            }
+            Testkit.LOG.info("[testkit] lift: {} frames, {} dark, spot {}..{} of the screen, started at height {}, ended at {}, largest step {}",
+                    seen, dark, low, high, still[1], last, jump);
+            e.check(dark == 0, dark + " of " + seen + " frames lost the projected picture while the truss moved");
+            e.check(jump < 0.03, String.format("the picture jumped %.1f%% of the screen height in one frame", jump * 100));
+            e.check(still[1] - last > 0.1, "the picture did not go up with the truss");
+            e.server(() -> e.check(level(e).getBlockState(head.above(4)).is(NdiDisplays.PROJECTOR.get()),
+                    "the projector was not put back at the top"));
+            e.server(() -> player(e).teleportTo(level(e), 2.5, HOME.getY() + 3, -1.5, 155, -20));
+            e.ticks(30);
+            e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("lift-hung-projector");
+        } finally {
+            on.set(false);
+            e.server(() -> {
+                level(e).setDayTime(6000);
+                for (int y = 0; y < 8; y++) {
+                    level(e).setBlock(head.above(y), Blocks.AIR.defaultBlockState(), 3);
+                }
+            });
+        }
+    }
+
+    /** Share of the frame lit magenta, and the height (0 top, 1 bottom) of its middle. */
+    private static double[] spot(Pixels frame) {
+        long count = 0;
+        double sum = 0;
+        for (int i = 0; i < frame.abgr.length; i++) {
+            int p = frame.abgr[i];
+            int r = p & 0xFF, g = p >> 8 & 0xFF, b = p >> 16 & 0xFF;
+            if (r > 110 && b > 110 && g * 10 < r * 7) {
+                count++;
+                sum += i / frame.width;
+            }
+        }
+        return new double[]{count / (double) frame.abgr.length, count == 0 ? 0 : sum / count / frame.height};
+    }
+
+    /** Takes the blocks out of the world onto a Concert Stage lift, as its towers and hoists do. */
+    private static void lift(Engine e, List<BlockPos> blocks, int up) throws ReflectiveOperationException {
+        ServerLevel level = level(e);
+        Class<?> type = Class.forName("com.concertstage.lift.LiftStructureEntity");
+        Class<?> entry = Class.forName("com.concertstage.lift.LiftStructureEntity$Entry");
+        BlockPos anchor = blocks.get(0);
+        List<Object> entries = new ArrayList<>();
+        for (BlockPos pos : blocks) {
+            BlockEntity be = level.getBlockEntity(pos);
+            Object it = entry.getConstructor(BlockPos.class, BlockState.class, CompoundTag.class)
+                    .newInstance(pos.subtract(anchor), level.getBlockState(pos), be == null ? null : be.saveWithFullMetadata());
+            entry.getMethod("captureRenderData", BlockEntity.class).invoke(it, be);
+            entries.add(it);
+        }
+        for (BlockPos pos : blocks) {
+            level.removeBlockEntity(pos);
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        Entity rig = ((EntityType<?>) Class.forName("com.concertstage.StageContent").getField("LIFT_STRUCTURE")
+                .get(null)).create(level);
+        type.getMethod("setup", ServerLevel.class, BlockPos.class, List.class, int.class, long.class, int.class, int.class, List.class)
+                .invoke(rig, level, anchor, entries, 0, level.getGameTime(), 0, up * 20, List.of());
+        level.addFreshEntity(rig);
+    }
+
+    /**
+     * Places each block with a screen the way a player does, gives it a picture, and looks at it.
+     * The picture has to be on the side the player placed it from, on the glass, and inside the block.
+     */
+    private static void screens(Engine e) {
+        if (!dev.nano.ndidisplays.client.ndi.NdiManager.isAvailable()) {
+            throw new Skip("no NDI runtime");
+        }
+        home(e);
+        java.util.concurrent.atomic.AtomicBoolean on = new java.util.concurrent.atomic.AtomicBoolean(true);
+        String source = magenta(on);
         try {
             for (String id : List.of("pro_monitor", "computer", "web_terminal", "equipment_rack")) {
                 Block block = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation(

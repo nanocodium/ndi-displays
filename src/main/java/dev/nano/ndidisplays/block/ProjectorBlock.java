@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -32,22 +33,31 @@ import javax.annotation.Nullable;
  */
 public class ProjectorBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
-    private static final VoxelShape SHAPE = Block.box(2, 3, 2, 14, 13, 14);
+    /**
+     * Flown from the block above: in a fly frame, clamped to the chords of a truss. Concert Stage
+     * looks for a state of this name to tell gear that hangs on a rig from gear that stands under it.
+     */
+    public static final BooleanProperty HANGING = BooleanProperty.create("hanging");
+
+    private static final VoxelShape SHAPE = Block.box(0, 0, 0, 16, 11, 16);
+    private static final VoxelShape SHAPE_HANGING = Block.box(0, 0, 0, 16, 16, 16);
 
     public ProjectorBlock(Properties properties) {
         super(properties);
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH)
+                .setValue(HANGING, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, HANGING);
     }
 
     @Override
     @Nullable
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-        return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite());
+        return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite())
+                .setValue(HANGING, ctx.getClickedFace() == Direction.DOWN);
     }
 
     @Override
@@ -65,7 +75,7 @@ public class ProjectorBlock extends HorizontalDirectionalBlock implements Entity
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
-        return SHAPE;
+        return state.getValue(HANGING) ? SHAPE_HANGING : SHAPE;
     }
 
     @Override

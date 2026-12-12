@@ -15,9 +15,9 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.Iterator;
-import java.util.Map;
+import java.util.List;
 
 /**
  * Per-projector shadow maps: the world's depth rendered from the projector's own lens.
@@ -53,34 +53,37 @@ public final class ProjectorShadows {
 
     public static final class Shadow {
         public final RenderTarget target = new TextureTarget(MAP_SIZE, MAP_SIZE, true, Minecraft.ON_OSX);
-        /** World-space lookup matrix of the most recent pass (projection * view actually used). */
+        /** Lookup matrix of the most recent pass (projection * view actually used), relative to {@link #origin}. */
         public Matrix4f matrix = new Matrix4f();
         /** Far plane of the most recent pass, for linearizing depth in the shader. */
         public float farPlane = 256.0F;
         public boolean ready;
+        /** Where the most recent pass looked from. Kept out of the matrix: floats run out far from spawn. */
+        public Vec3 origin = Vec3.ZERO;
         long lastSeen;
         long lastPass;
-        ProjectorBlockEntity be;
+        ProjectorLight light;
     }
 
-    private static final Map<BlockPos, Shadow> SHADOWS = new HashMap<>();
+    private static final List<Shadow> SHADOWS = new ArrayList<>();
 
     private ProjectorShadows() {
     }
 
     /** Renderer check-in: this projector is on screen and wants shadows. */
-    public static Shadow register(ProjectorBlockEntity be) {
-        Shadow s = SHADOWS.get(be.getBlockPos());
+    static Shadow register(ProjectorLight light) {
+        Shadow s = light.shadow;
         if (s == null) {
             s = FrameGuard.keepingTarget(Shadow::new);
-            SHADOWS.put(be.getBlockPos(), s);
+            light.shadow = s;
+            SHADOWS.add(s);
             // keepingTarget, because this runs inside the block entity pass and creating a target
             // clears it: that binds it, sets the viewport to 2048², then unbinds to the window.
             // Everything drawn after this in the frame went to the wrong place. The target to
             // return to is not always main: another mod's camera may be what is drawing us.
         }
         s.lastSeen = System.currentTimeMillis();
-        s.be = be;
+        s.light = light;
         return s;
     }
 
@@ -97,10 +100,11 @@ public final class ProjectorShadows {
         long now = System.currentTimeMillis();
 
         // Expire maps for projectors no renderer has claimed recently.
-        Iterator<Map.Entry<BlockPos, Shadow>> it = SHADOWS.entrySet().iterator();
+        Iterator<Shadow> it = SHADOWS.iterator();
         while (it.hasNext()) {
-            Shadow s = it.next().getValue();
-            if (now - s.lastSeen > EXPIRE_MS || s.be == null || s.be.isRemoved()) {
+            Shadow s = it.next();
+            if (now - s.lastSeen > EXPIRE_MS) {
+                s.light.shadow = null;
                 s.target.destroyBuffers();
                 it.remove();
             }
@@ -108,7 +112,7 @@ public final class ProjectorShadows {
 
         // One depth pass per frame: the stalest live projector.
         Shadow due = null;
-        for (Shadow s : SHADOWS.values()) {
+        for (Shadow s : SHADOWS) {
             if (now - s.lastSeen > 250L) {
                 continue; // not currently rendered
             }
@@ -124,13 +128,13 @@ public final class ProjectorShadows {
     }
 
     private static void renderDepth(Minecraft mc, Shadow shadow) {
-        ProjectorBlockEntity be = shadow.be;
+        ProjectorBlockEntity be = shadow.light.be;
         // The shadow camera starts just past the head's own geometry. From the block's centre
         // the projector's own model is in shot — most of it backface-culls away from inside,
         // but the handle bar's underside faced the lens and stamped a clean dark square into
         // the middle of every beam: the projector shadowing itself.
         Vec3 dir = ProjectorRenderer.lensDirection(be);
-        Vec3 origin = Vec3.atCenterOf(be.getBlockPos()).add(dir.scale(0.85));
+        Vec3 origin = shadow.light.lens.add(dir.scale(0.85));
 
         // Symmetric square frustum wide enough to contain the (possibly shifted, keystoned,
         // wide) image frustum. Whatever the pad wastes in texels it buys in correctness.
@@ -163,12 +167,12 @@ public final class ProjectorShadows {
         }
 
         // The lookup matrix mirrors the pass EXACTLY. The view is built the way vanilla builds
-        // its camera matrix — rotX(pitch) · rotY(yaw+180) · translate(−eye) — not a lookAt
+        // its camera matrix — rotX(pitch) · rotY(yaw+180) · the eye is subtracted at lookup — not a lookAt
         // reconstruction, so the compare cannot drift from the render by a convention.
         Matrix4f view = new Matrix4f()
                 .rotationX((float) Math.toRadians(pitch))
-                .rotateY((float) Math.toRadians(yaw + 180.0F))
-                .translate((float) -origin.x, (float) -origin.y, (float) -origin.z);
+                .rotateY((float) Math.toRadians(yaw + 180.0F));
+        shadow.origin = origin;
         Matrix4f proj = new Matrix4f().perspective(
                 (float) Math.toRadians(fov), 1.0F, 0.05F, mc.gameRenderer.getDepthFar());
         shadow.matrix = proj.mul(view);
@@ -178,9 +182,11 @@ public final class ProjectorShadows {
 
     /** Dimension change / disconnect: all GPU targets go. */
     public static void clearAll() {
-        for (Shadow s : SHADOWS.values()) {
+        for (Shadow s : SHADOWS) {
             s.target.destroyBuffers();
+            s.light.shadow = null;
         }
         SHADOWS.clear();
+        ProjectorLight.clearAll();
     }
 }

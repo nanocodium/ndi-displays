@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Camera feeds no longer show only sky when the rig looks at terrain the operator's own view never reached. Captures used to render the player's occlusion-reached chunk set; they now build a set from the lens over everything the client has built, and still cull it with the camera frustum. Sections the player had never faced are also compiled for the feed. On Embeddium/Sodium the renderer now re-culls for the rig as well; `-Dndidisplays.embeddiumReuse=true` restores the old reuse of the player's section list at the cost of the same bug.
 - The Pro Monitor hitbox turns with the monitor when it faces east or west.
 
 ## [1.4.1-beta.1] - 2026-10-14

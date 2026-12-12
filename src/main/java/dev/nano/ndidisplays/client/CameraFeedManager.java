@@ -54,6 +54,8 @@ import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -67,8 +69,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * view, call {@code gameRenderer.renderLevel}, restore everything. On top of
  * that, the LevelRenderer's chunk-grid centre fields are pinned during the
  * capture so the view area is never re-centred on the camera — this avoids
- * chunk rebuild storms, at the cost of cameras only seeing what is inside the
- * player's built chunk area (fine for stage cameras near the action).
+ * chunk rebuild storms. The visible chunk set, however, is then built for the
+ * camera rather than taken from the player's occlusion graph, because a rig
+ * that reused the player's set rendered the sky whenever the shot covered
+ * terrain the operator's own view had never reached (see
+ * {@link #cameraChunkStorage}).
  */
 @Mod.EventBusSubscriber(modid = NdiDisplays.MODID, value = Dist.CLIENT)
 public final class CameraFeedManager {
@@ -2470,13 +2475,25 @@ public final class CameraFeedManager {
         // Instead pin the fields that actually gate a rebuild: claim the camera's own
         // cell as "already seen" and clear the pending flag, so our capture never
         // schedules a full render-chunk BFS or swaps the shared RenderChunkStorage out
-        // from under the player. The cost is that a camera only sees sections the
-        // player's graph already contains, which is the documented trade-off.
+        // from under the player.
+        //
+        // That pinned storage, however, is the PLAYER's: vanilla re-floods the graph from
+        // minecraft.player (setupRender reads player.getX/Y/Z), and applyFrustum only ever
+        // culls the node set that flood reached. A rig aimed at anything the operator's own
+        // view had not reached — the back of the stage, a truss over the booth, terrain behind
+        // a wall — therefore drew the sky and nothing else. The set is replaced below with one
+        // built from the camera before the capture renders, so the frustum cull that runs
+        // inside renderLevel still does the exact clipping, but over terrain the camera can
+        // see instead of terrain the player could.
         lr.prevCamX = Math.floor(view.pos().x / 8.0);
         lr.prevCamY = Math.floor(view.pos().y / 8.0);
         lr.prevCamZ = Math.floor(view.pos().z / 8.0);
         lr.needsFullRenderChunkUpdate = false;
         lr.needsFrustumUpdate.set(true); // rebuild visible set for the camera frustum
+        LevelRenderer.RenderChunkStorage cameraStorage = cameraChunkStorage(lr, view.pos());
+        if (cameraStorage != null) {
+            lr.renderChunkStorage.set(cameraStorage);
+        }
 
         capturing = true;
         captureFov = fov;
@@ -2602,6 +2619,121 @@ public final class CameraFeedManager {
             mc.getMainRenderTarget().bindWrite(true);
 
         }
+    }
+
+    /** Lazily resolved, see {@link #chunkInfoConstructor()}. */
+    private static java.lang.reflect.Constructor<LevelRenderer.RenderChunkInfo> chunkInfoCtor;
+    private static boolean chunkInfoCtorProbed;
+
+    /**
+     * One node per chunk, reused across captures. Building a few thousand nodes reflectively
+     * every captured frame would be pure garbage; the view area's chunk objects (and their
+     * indices) are stable until the area itself is replaced, which clears this.
+     */
+    private static Object chunkInfoCacheOwner;
+    private static final java.util.IdentityHashMap<
+            net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk,
+            LevelRenderer.RenderChunkInfo> CHUNK_INFO_CACHE = new java.util.IdentityHashMap<>();
+
+    /**
+     * The chunk set a capture renders from: everything already built in the view area, plus
+     * the sections still waiting to be built, ordered by distance from the camera.
+     *
+     * <p>Vanilla's visibility is the union of two things that are both rooted at the player:
+     * {@code setupRender} re-centres {@code viewArea} on {@code minecraft.player}, and the
+     * full-update flood ({@code initializeQueueForFullUpdate}) walks outward from the camera
+     * <em>of that pass</em> — the player on the player's own frame. The publish pass pinned
+     * the flood off, so the storage left in place was the player's reached set: sections the
+     * operator's view never reached were not in it, and — this is the part that bites — those
+     * sections were never compiled either, because {@code compileChunks} only walks the
+     * visible list. A rig pointing at the stage from a booth, or at anything behind a wall the
+     * player's cull had excluded, had no geometry to draw at all and put the sky on air.
+     *
+     * <p>So the capture hands {@code applyFrustum} a node set over the whole view area. Vanilla
+     * still culls it with the exact camera frustum inside {@code renderLevel}; the difference
+     * is that the candidates are now terrain the client owns rather than terrain the player
+     * happened to look at. Dirty sections are included on purpose: being in this list is what
+     * makes {@code compileChunks} build them for the camera, which is the other half of the
+     * bug (a section the player never faced had no mesh at all).
+     *
+     * <p>The trade is deliberate: a capture no longer gets occlusion culling for free from the
+     * player's graph, and the first frames after a camera turns somewhere new can schedule a
+     * batch of chunk builds. Both are bounded by the client's normal render distance and spend
+     * the work on what is actually on air.
+     */
+    private static LevelRenderer.RenderChunkStorage cameraChunkStorage(LevelRenderer lr, Vec3 eye) {
+        var area = lr.viewArea;
+        if (area == null) {
+            return null;
+        }
+        var chunks = area.chunks;
+        ArrayList<net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk> drawable =
+                new ArrayList<>(Math.min(chunks.length, 8192));
+        for (var chunk : chunks) {
+            if (chunk == null) {
+                continue;
+            }
+            // Empty and not dirty: nothing to draw and nothing worth compiling.
+            if (chunk.getCompiledChunk().hasNoRenderableLayers() && !chunk.isDirty()) {
+                continue;
+            }
+            drawable.add(chunk);
+        }
+        if (drawable.isEmpty()) {
+            return null;
+        }
+        // Vanilla's storage is ordered near to far; the translucent pass walks it backwards.
+        drawable.sort(Comparator.comparingDouble(c -> {
+            var o = c.getOrigin();
+            double dx = o.getX() + 8 - eye.x;
+            double dy = o.getY() + 8 - eye.y;
+            double dz = o.getZ() + 8 - eye.z;
+            return dx * dx + dy * dy + dz * dz;
+        }));
+        var ctor = chunkInfoConstructor();
+        if (ctor == null) {
+            return null;
+        }
+        if (area != chunkInfoCacheOwner) {
+            CHUNK_INFO_CACHE.clear();
+            chunkInfoCacheOwner = area;
+        }
+        LevelRenderer.RenderChunkStorage storage = new LevelRenderer.RenderChunkStorage(chunks.length);
+        try {
+            for (var chunk : drawable) {
+                var info = CHUNK_INFO_CACHE.get(chunk);
+                if (info == null) {
+                    info = ctor.newInstance(chunk, null, 0);
+                    CHUNK_INFO_CACHE.put(chunk, info);
+                }
+                storage.renderChunks.add(info);
+            }
+        } catch (Throwable t) {
+            LOGGER.warn("Could not build a camera chunk set; captures keep the player's visibility", t);
+            return null;
+        }
+        return storage;
+    }
+
+    /**
+     * {@code RenderChunkInfo}'s constructor is package-private inside {@code LevelRenderer} and
+     * an access transformer entry for a constructor does not apply reliably, so it is looked up
+     * reflectively once. Null (with a warning) leaves captures on the old, player-rooted path.
+     */
+    private static java.lang.reflect.Constructor<LevelRenderer.RenderChunkInfo> chunkInfoConstructor() {
+        if (!chunkInfoCtorProbed) {
+            chunkInfoCtorProbed = true;
+            try {
+                var ctor = LevelRenderer.RenderChunkInfo.class.getDeclaredConstructor(
+                        net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk.class,
+                        net.minecraft.core.Direction.class, int.class);
+                ctor.setAccessible(true);
+                chunkInfoCtor = ctor;
+            } catch (Throwable t) {
+                LOGGER.warn("Could not reach RenderChunkInfo's constructor; captures keep the player's visibility", t);
+            }
+        }
+        return chunkInfoCtor;
     }
 
     /**

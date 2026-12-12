@@ -80,6 +80,7 @@ Dev / operator overrides. Gradle `runClient` also accepts `-PdebugCapture` and `
 | `ndidisplays.noCapture` | `false` | Disable every rig capture (screens still receive) |
 | `ndidisplays.debugCapture` | `false` | Log each rig's capture geometry once |
 | `ndidisplays.perfLog` | `false` | Log capture cost and delivered feed rates |
+| `ndidisplays.embeddiumReuse` | `false` | Let captures reuse the player's Sodium section list (faster, but rigs can see only what the player's view reached) |
 | `ndidisplays.volumetricBeam` | `true` | Extra Lights volumetric beams on flown fixtures. Handshake: [Extra Lights](/stage/extra-lights). |
 
 # Server / common config

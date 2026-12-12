@@ -14,6 +14,7 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Fixed
 
+- Camera feeds no longer show only sky when a rig looks at terrain the operator's own view never reached. Captures build their visible chunk set from the lens over everything the client has built, still cull it with the camera frustum, and compile sections the player had never faced. On Embeddium/Sodium the renderer re-culls for the rig as well; `-Dndidisplays.embeddiumReuse=true` restores the old reuse of the player's list.
 - [Pro Monitor](/blocks/pro-monitor) hitbox turns with the monitor when it faces east or west.
 
 ## [1.4.1-beta.1] - 2026-10-14

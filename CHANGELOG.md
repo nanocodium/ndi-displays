@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **NDI 6 on Windows is found.** With only NDI 6 installed, the mod said the NDI runtime was missing, because the library it uses looks for NDI 5 alone. It now also finds NDI 6, the usual install folders, and a runtime installed while the launcher was open. When NDI does not start, the log gives the real reason.
 - Stage Tents curtains flickered on the player's screen while a camera filmed them, and a second camera did not see them at all.
 - Zooming with OK Zoomer no longer zooms the cameras' pictures.
 - Breaking an Active Cam desk, or losing its winches, while piloting left the player unable to walk.

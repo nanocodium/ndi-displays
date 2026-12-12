@@ -1,6 +1,7 @@
 package dev.nano.ndidisplays.relay;
 
 import com.mojang.logging.LogUtils;
+import dev.nano.ndidisplays.NdiRuntime;
 import me.walkerknapp.devolay.Devolay;
 import me.walkerknapp.devolay.DevolayFinder;
 import me.walkerknapp.devolay.DevolayFrameType;
@@ -53,7 +54,7 @@ final class ServerNdi {
         }
         started = true;
         try {
-            Devolay.loadLibraries();
+            NdiRuntime.load();
             finder = new DevolayFinder();
             available = true;
             Thread t = new Thread(ServerNdi::runFinder, "NDI-Relay-Finder");
@@ -63,7 +64,7 @@ final class ServerNdi {
         } catch (Throwable t) {
             available = false;
             LOGGER.info("[ndidisplays] relay: no NDI runtime on this server ({}); sources will be"
-                    + " relayed from players that share them", t.toString());
+                    + " relayed from players that share them", NdiRuntime.reason(t));
         }
     }
 

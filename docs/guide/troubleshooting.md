@@ -2,7 +2,11 @@
 
 ## Walls stuck on colour bars
 
-The mod loaded, NDI did not. Install the [Windows NDI Runtime](http://ndi.link/NDIRedistV6), restart, look for `NDI runtime initialised` in the log. Pattern is still **Colour bars** until you set **NDI Video** and Apply.
+The mod loaded, NDI did not. Install the [Windows NDI Runtime](http://ndi.link/NDIRedistV6), restart, look for `NDI runtime initialised` in the log. If it is not there, the line `Could not initialise NDI` gives the reason, and the line above it lists the folders that were searched.
+
+On version 1.4.1 and older, Windows PCs with only NDI 6 are not recognised. Update the mod, or run `setx NDI_RUNTIME_DIR_V5 "C:\Program Files\NDI\NDI 6 Runtime\v6"` in Command Prompt and fully quit and reopen the launcher.
+
+The pattern is still **Colour bars** until you set **NDI Video** and Apply.
 
 ## Empty source picker / “source not found”
 

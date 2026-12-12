@@ -1,6 +1,7 @@
 package dev.nano.ndidisplays.client.ndi;
 
 import com.mojang.logging.LogUtils;
+import dev.nano.ndidisplays.NdiRuntime;
 import me.walkerknapp.devolay.Devolay;
 import me.walkerknapp.devolay.DevolayFinder;
 import me.walkerknapp.devolay.DevolayReceiver;
@@ -80,7 +81,7 @@ public final class NdiManager {
         }
         initAttempted = true;
         try {
-            Devolay.loadLibraries();
+            NdiRuntime.load();
             finder = new DevolayFinder();
             available = true;
             status = "NDI runtime loaded";
@@ -95,7 +96,7 @@ public final class NdiManager {
         } catch (Throwable t) {
             available = false;
             status = "NDI runtime not found — install the NDI runtime (ndi.video/tools)";
-            LOGGER.warn("[ndidisplays] Could not initialise NDI: {}", t.toString());
+            LOGGER.warn("[ndidisplays] Could not initialise NDI: {}", NdiRuntime.reason(t));
         }
     }
 

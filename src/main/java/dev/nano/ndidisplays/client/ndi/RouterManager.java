@@ -116,7 +116,7 @@ public final class RouterManager {
         java.util.List<String> names = new java.util.ArrayList<>();
         for (Entry entry : ROUTERS.values()) {
             if (entry.router != null && !entry.be.isRemoved()) {
-                names.add(entry.be.getEffectiveOutputName());
+                names.add(entry.publishedName);
             }
         }
         names.sort(String::compareToIgnoreCase);
@@ -232,7 +232,8 @@ public final class RouterManager {
                 entry.close();
                 continue;
             }
-            String wantedName = be.getEffectiveOutputName();
+            String wantedName = NdiNames.publishable(be.getEffectiveOutputName(),
+                    "MC Router " + be.getBlockPos().toShortString());
             String wantedSource = be.getSourceName();
             try {
                 if (be.isGenerating()) {

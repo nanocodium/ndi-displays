@@ -34,6 +34,7 @@ public final class NdiManager {
 
     private static DevolayFinder finder;
     private static Thread finderThread;
+    private static volatile boolean exiting;
     private static final Map<String, NdiStream> streams = new ConcurrentHashMap<>();
 
     /** Kept short so a blocking discovery wait cannot stall receiver creation for long. */
@@ -81,6 +82,9 @@ public final class NdiManager {
             finderThread = new Thread(NdiManager::runFinderLoop, "NDI-Finder");
             finderThread.setDaemon(true);
             finderThread.start();
+            if (net.minecraft.Util.getPlatform() != net.minecraft.Util.OS.WINDOWS) {
+                Runtime.getRuntime().addShutdownHook(new Thread(NdiManager::closeForExit, "NDI-Exit"));
+            }
             LOGGER.info("[ndidisplays] NDI runtime initialised: {}", ndiVersion());
         } catch (Throwable t) {
             available = false;
@@ -89,8 +93,40 @@ public final class NdiManager {
         }
     }
 
+    /**
+     * Shutdown hook: takes the runtime down before the process's own teardown does it underneath
+     * NDI's threads (see {@link NdiStream#closeForExit}). A hook rather than a game event, because by
+     * now the render thread has stopped for good and nothing can open a new stream behind our back.
+     * The work is on a daemon thread so that a runtime that hangs cannot keep the game from closing.
+     */
+    private static void closeForExit() {
+        exiting = true;
+        available = false;
+        Thread worker = new Thread(() -> {
+            finderThread.interrupt();
+            if (!NdiStream.closeForExit()) {
+                return;
+            }
+            try {
+                finderThread.join(2000);
+            } catch (InterruptedException e) {
+                return;
+            }
+            if (!finderThread.isAlive()) {
+                finder.close();
+            }
+        }, "NDI-Exit-Worker");
+        worker.setDaemon(true);
+        worker.start();
+        try {
+            worker.join(6000);
+        } catch (InterruptedException ignored) {
+            // the JVM is going down either way
+        }
+    }
+
     private static void runFinderLoop() {
-        while (true) {
+        while (!exiting) {
             try {
                 // Only the names escape this block — they are copied into Java strings
                 // while the handles are still alive.
@@ -159,12 +195,16 @@ public final class NdiManager {
         if (name == null || name.isBlank() || !isAvailable()) {
             return false;
         }
-        String needle = name.toLowerCase(Locale.ROOT);
+        String wanted = NdiNames.safe(name);
+        if (wanted.isBlank()) {
+            return false;
+        }
+        String needle = wanted.toLowerCase(Locale.ROOT);
         synchronized (SOURCE_LOCK) {
             DevolaySource match = null;
             for (DevolaySource src : finder.getCurrentSources()) {
                 String sourceName = src.getSourceName();
-                if (sourceName.equals(name)) {
+                if (sourceName.equals(wanted)) {
                     match = src;
                     break;
                 }
@@ -196,12 +236,16 @@ public final class NdiManager {
             router.clearSource();
             return false;
         }
-        String needle = name.toLowerCase(Locale.ROOT);
+        String wanted = NdiNames.safe(name);
+        if (wanted.isBlank()) {
+            return false;
+        }
+        String needle = wanted.toLowerCase(Locale.ROOT);
         synchronized (SOURCE_LOCK) {
             DevolaySource match = null;
             for (DevolaySource src : finder.getCurrentSources()) {
                 String sourceName = src.getSourceName();
-                if (sourceName.equals(name)) {
+                if (sourceName.equals(wanted)) {
                     match = src;
                     break;
                 }

@@ -97,7 +97,7 @@ public final class RackRouters {
                 continue;
             }
             var cfg = rack.cfg(entry.slot);
-            String name = cfg.getString("Name");
+            String name = NdiNames.safe(cfg.getString("Name"));
             if (name.isBlank()) {
                 name = "MC Rack Router " + rack.getBlockPos().toShortString() + " U" + (entry.slot + 1);
             }

@@ -545,6 +545,11 @@ final class Scenarios {
         BlockPos top = HOME.offset(0, 4, -5);
         BlockPos head = top.below();
         try {
+            // the beam has the picture's colour, so it would be measured as part of the picture
+            e.atFrameEnd(() -> {
+                dev.nano.ndidisplays.ClientConfig.PROJECTOR_BEAM.set(false);
+                return null;
+            });
             e.server(() -> level(e).setDayTime(18000));
             fill(e, STAGE.offset(-12, 0, 5), STAGE.offset(12, 14, 5), Blocks.WHITE_CONCRETE.defaultBlockState());
             e.server(() -> {
@@ -607,6 +612,10 @@ final class Scenarios {
             e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("lift-hung-projector");
         } finally {
             on.set(false);
+            e.atFrameEnd(() -> {
+                dev.nano.ndidisplays.ClientConfig.PROJECTOR_BEAM.set(true);
+                return null;
+            });
             e.server(() -> {
                 level(e).setDayTime(6000);
                 player(e).getAbilities().flying = false;

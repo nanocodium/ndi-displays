@@ -67,7 +67,6 @@ export default defineConfig({
           { text: 'Vision Switcher', link: '/blocks/vision-switcher' },
           { text: 'Pro Monitor', link: '/blocks/pro-monitor' },
           { text: 'Computer', link: '/blocks/computer' },
-          { text: 'Equipment Rack', link: '/blocks/equipment-rack' },
           { text: 'Web Terminal', link: '/blocks/web-terminal' },
           { text: 'Halogen Work Light', link: '/blocks/worklight' }
         ]

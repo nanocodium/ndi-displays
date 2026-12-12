@@ -47,6 +47,13 @@ public final class ScreenVideo {
         return FallbackTextures.black();
     }
 
+    /** Width over height of the live picture, or {@code fallback} while there is none. */
+    public static float aspect(String sourceName, float fallback) {
+        NdiStream stream = suppressLive(sourceName) ? null : NdiManager.acquire(sourceName);
+        return stream == null || stream.getVideoWidth() <= 0 || stream.getVideoHeight() <= 0
+                ? fallback : stream.getVideoWidth() / (float) stream.getVideoHeight();
+    }
+
     /** Null when there is no frame (or the live source is suppressed). */
     public static ResourceLocation textureLocation(String sourceName) {
         if (suppressLive(sourceName)) {

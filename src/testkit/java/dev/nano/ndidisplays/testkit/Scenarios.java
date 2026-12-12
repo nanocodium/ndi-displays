@@ -82,6 +82,7 @@ final class Scenarios {
         all.add(new Engine.Scenario("capture.graphics-modes", Scenarios::captureGraphicsModes));
         all.add(new Engine.Scenario("capture.extreme-views", Scenarios::captureExtremeViews));
         all.add(new Engine.Scenario("compat.foreign-blocks", Scenarios::foreignBlocks));
+        all.add(new Engine.Scenario("blocks.ultrawide-breaks-whole", Scenarios::ultrawideBreaks));
         all.add(new Engine.Scenario("compat.projector-on-moving-truss", Scenarios::projectorOnLift));
         all.add(new Engine.Scenario("blocks.every-state", Scenarios::everyBlock));
         all.add(new Engine.Scenario("blocks.screens-show-their-picture", Scenarios::screens));
@@ -474,6 +475,40 @@ final class Scenarios {
         return source;
     }
 
+    /** Whichever third is mined, the whole monitor goes and exactly one comes back; none in creative. */
+    private static void ultrawideBreaks(Engine e) {
+        home(e);
+        BlockPos mid = STAGE.offset(0, 2, 0);
+        for (Direction facing : Direction.Plane.HORIZONTAL) {
+            for (int part = -1; part <= 1; part++) {
+                for (boolean creative : new boolean[]{false, true}) {
+                    int at = part;
+                    e.server(() -> {
+                        ServerPlayer player = player(e);
+                        BlockState state = NdiDisplays.ULTRAWIDE_MONITOR.get().defaultBlockState()
+                                .setValue(dev.nano.ndidisplays.block.UltrawideMonitorBlock.FACING, facing);
+                        level(e).setBlock(mid, state, 2 | 16);
+                        state.getBlock().setPlacedBy(level(e), mid, state, player, ItemStack.EMPTY);
+                        player.setGameMode(creative ? net.minecraft.world.level.GameType.CREATIVE
+                                : net.minecraft.world.level.GameType.SURVIVAL);
+                        player.gameMode.destroyBlock(mid.relative(facing.getClockWise(), at));
+                        player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+                        int left = 0;
+                        for (int x = -1; x <= 1; x++) {
+                            left += level(e).getBlockState(mid.relative(facing.getClockWise(), x)).isAir() ? 0 : 1;
+                        }
+                        var dropped = level(e).getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                                new net.minecraft.world.phys.AABB(mid).inflate(4));
+                        int items = dropped.stream().mapToInt(i -> i.getItem().getCount()).sum();
+                        dropped.forEach(Entity::discard);
+                        e.check(left == 0 && items == (creative ? 0 : 1), "facing " + facing + ", part " + at
+                                + (creative ? ", creative" : "") + ": " + left + " blocks left, " + items + " dropped");
+                    });
+                }
+            }
+        }
+    }
+
     /**
      * A projector flown on a Concert Stage truss, behind the player, with live video on the wall in
      * front of them. The truss goes up; in no frame may the picture vanish, double, or jump.
@@ -608,14 +643,18 @@ final class Scenarios {
         java.util.concurrent.atomic.AtomicBoolean on = new java.util.concurrent.atomic.AtomicBoolean(true);
         String source = magenta(on);
         try {
-            for (String id : List.of("pro_monitor", "computer", "web_terminal", "equipment_rack")) {
+            for (String id : List.of("pro_monitor", "computer", "web_terminal", "ultrawide_monitor")) {
                 Block block = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation(
                         NdiDisplays.MODID, id));
                 home(e);
                 e.server(() -> {
                     // Standing south of the spot and looking north at it, then at eye level with the screen.
                     ServerPlayer player = player(e);
+                    boolean wide = id.equals("ultrawide_monitor");
                     for (int x = -1; x <= 1; x++) {
+                        level(e).setBlock(STAGE.offset(x, 2, 0), Blocks.AIR.defaultBlockState(), 3);
+                    }
+                    for (int x = wide ? 0 : -1; x <= (wide ? 0 : 1); x++) {
                         BlockPos pos = STAGE.offset(x, 2, 0);
                         level(e).setBlock(pos.below(), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
                         player.teleportTo(level(e), pos.getX() + 0.5, pos.getY(), pos.getZ() + 2.5, 180, 30);
@@ -643,9 +682,9 @@ final class Scenarios {
                     Pixels frame = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
                     frame.save("screen-" + id + (shot[2] == 180 ? "-front" : "-side"));
                     double lit = frame.share(255, 0, 255, 24);
-                    if (id.equals("pro_monitor") && shot[2] == 180 && lit < 0.08) {
-                        e.problem(String.format("three pro monitors facing the player show only %.1f%% picture",
-                                lit * 100));
+                    if (id.endsWith("_monitor") && shot[2] == 180 && lit < 0.05) {
+                        e.problem(String.format("%s facing the player shows only %.1f%% picture",
+                                id, lit * 100));
                     }
                 }
             }

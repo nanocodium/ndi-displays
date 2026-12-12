@@ -22,10 +22,10 @@ import net.minecraftforge.fml.DistExecutor;
 
 import javax.annotation.Nullable;
 
-/** Rack-mount NDI router: one output bus whose source the operator repatches. */
+/** Desktop NDI router for a table or front-of-house desk: one output bus whose source the operator repatches. */
 public class NdiRouterBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
-    private static final VoxelShape SHAPE = Block.box(0, 0, 0, 16, 6, 16);
+    private static final VoxelShape SHAPE = Block.box(4, 0, 4, 12, 3.5, 12);
 
     public NdiRouterBlock(Properties properties) {
         super(properties);

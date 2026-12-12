@@ -150,7 +150,7 @@ First public CurseForge beta. Everything in this jar.
 - [Computer](/blocks/computer) — native OS, `MC Computer <name>`. Browser app needs [MCEF](/reference/integrations).
 - [Vision Switcher](/blocks/vision-switcher) — eight inputs, PGM / PVW, CUT / AUTO, `MC Switcher <name>`.
 - [Pro Monitor](/blocks/pro-monitor) — single-feed desk panel.
-- [Equipment Rack](/blocks/equipment-rack) — six 1U slots, PDU power, rack router / web module.
+- Equipment Rack — six 1U slots, PDU power, rack router / web module.
 - [NDI Router](/blocks/ndi-router), [Multiview](/blocks/multiview), [Winch Park Monitor](/blocks/winch-park-monitor), [Web Terminal](/blocks/web-terminal).
 - [NDI Configuration Card](/items/ndi-config-card).
 - [Cameras](/blocks/cameras) (`MC Cam|PTZ|Jib|Dolly`), [handheld](/items/handheld-camera), [shoulder](/items/shoulder-camera), [drone](/items/drone). Dolly column 0–3 m.

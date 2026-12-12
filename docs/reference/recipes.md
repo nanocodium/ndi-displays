@@ -23,7 +23,6 @@ Crafts from `src/main/resources/data/ndidisplays/recipes/`. This table is regene
 | `curved_screen` | shaped | L L /  R  / L L | L=`ndidisplays:led_panel`, R=`minecraft:redstone` | `ndidisplays:curved_screen` |
 | `drone_remote` | shaped |  I  / IRI /  B  | I=`minecraft:iron_ingot`, R=`minecraft:redstone`, B=`minecraft:stone_button` | `ndidisplays:drone_remote` |
 | `drone` | shaped | I I / IRI /  G  | I=`minecraft:iron_ingot`, R=`minecraft:redstone`, G=`minecraft:glass_pane` | `ndidisplays:drone` |
-| `equipment_rack` | shaped | IRI / I I / IRI | I=`minecraft:iron_ingot`, R=`minecraft:iron_bars` | `ndidisplays:equipment_rack` |
 | `handheld_camera` | shaped | III / IGR / III | I=`minecraft:iron_ingot`, G=`minecraft:glass_pane`, R=`minecraft:redstone` | `ndidisplays:handheld_camera` |
 | `hoist_remote` | shaped |  R  / IBI /  I  | R=`minecraft:redstone`, I=`minecraft:iron_nugget`, B=`minecraft:stone_button` | `ndidisplays:hoist_remote` |
 | `jib_camera` | shaped |   C / II  / RI  | I=`minecraft:iron_ingot`, C=`ndidisplays:broadcast_camera`, R=`minecraft:redstone` | `ndidisplays:jib_camera` |

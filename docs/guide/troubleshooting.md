@@ -19,13 +19,9 @@ A healthy receive thread is logged as `NDI-Receive-<name>`. `Unknown frame type 
 
 Several clients have `broadcast.mode = ALWAYS`. Leave everyone on `AUTO` except the operator machine. See [Multiplayer](/guide/multiplayer).
 
-## Web Terminal / Computer Browser / rack web module is a black panel
+## Web Terminal / Computer Browser is a black panel
 
 [MCEF](/reference/integrations) is not installed on the broadcasting client. The Computer OS (Notes, Paint, NDI Monitor, …) still runs without it.
-
-## Equipment rack is dark
-
-No [PDU](/blocks/equipment-rack) seated, or the breaker is off. Click the seated PDU to flip it. Decorative units do not power the frame.
 
 ## Vision switcher / computer / cameras missing on the LAN
 

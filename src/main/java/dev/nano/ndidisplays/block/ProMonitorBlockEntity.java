@@ -57,6 +57,13 @@ public class ProMonitorBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    /** The ultrawide's picture reaches a block to either side of its middle. */
+    @Override
+    public net.minecraft.world.phys.AABB getRenderBoundingBox() {
+        net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(worldPosition);
+        return getBlockState().getBlock() instanceof UltrawideMonitorBlock ? box.inflate(1.0, 0.0, 1.0) : box;
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);

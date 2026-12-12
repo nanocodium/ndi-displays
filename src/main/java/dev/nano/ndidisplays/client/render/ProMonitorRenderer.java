@@ -33,6 +33,10 @@ public class ProMonitorRenderer implements BlockEntityRenderer<ProMonitorBlockEn
     @Override
     public void render(ProMonitorBlockEntity be, float partialTick, PoseStack pose,
                        MultiBufferSource buffers, int packedLight, int packedOverlay) {
+        if (be.getBlockState().getBlock() instanceof dev.nano.ndidisplays.block.UltrawideMonitorBlock) {
+            UltrawideRenderer.render(be, pose);
+            return;
+        }
         String source = be.getSourceName();
         if (source.isBlank()) {
             return; // the mesh's own dark glass reads as a monitor that is off

@@ -47,11 +47,11 @@ public class ComputerRenderer implements BlockEntityRenderer<ComputerBlockEntity
 
     // The desk-pc mesh's screen_panel bounds, block-local (facing=north, unrotated). The panel
     // faces -z, so someone looking at it sees +x on their left: X0 is the picture's left edge.
-    private static final float SCR_X0 = 0.943F;
-    private static final float SCR_X1 = 0.387F;
-    private static final float SCR_Y0 = 0.182F;
-    private static final float SCR_Y1 = 0.418F;
-    private static final float SCR_Z = 0.650F - 0.001F;
+    private static final float SCR_X0 = 0.718750F;
+    private static final float SCR_X1 = 0.025000F;
+    private static final float SCR_Y0 = 0.183125F;
+    private static final float SCR_Y1 = 0.573359F;
+    private static final float SCR_Z = 0.62375F - 0.001F;
 
     @Override
     public void render(ComputerBlockEntity be, float partialTick, PoseStack pose,

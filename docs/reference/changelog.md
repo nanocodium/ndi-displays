@@ -25,6 +25,8 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 ### Changed
 
 - Client and server must both run this version.
+- LED panels, floors, ceilings and corners have a real 3D back: recessed frame, braces, power box, handles, sockets and cables.
+- Work lights have a soft glow of their own, with or without Theatrical Extra Lights, in place of the wide streaky beam.
 - Menus have a new look and a smooth, anti-aliased font.
 - The computer's desktop is redrawn, with new Prompter, Calculator and Timer apps.
 - A projector is placed level and square instead of at the angle you were looking.
@@ -42,8 +44,6 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Fixed
 
-- LED panels, floors, ceilings and corners have a real 3D back: recessed frame, braces, power box, handles, sockets and cables.
-- Work lights have a soft glow of their own, with or without Theatrical Extra Lights, in place of the wide streaky beam.
 - Stage Tents curtains flickered on the player's screen while a camera filmed them, and a second camera did not see them at all.
 - Zooming with OK Zoomer no longer zooms the cameras' pictures.
 - Breaking an Active Cam desk, or losing its winches, while piloting left the player unable to walk.

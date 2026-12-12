@@ -47,6 +47,11 @@ public class NdiStream {
     private static final java.util.concurrent.atomic.AtomicInteger ABANDONED_RECEIVERS =
             new java.util.concurrent.atomic.AtomicInteger();
 
+    /** Every stream whose thread may still be inside the NDI runtime. */
+    private static final java.util.Set<NdiStream> ALIVE = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Receivers nothing uses any more: kept, not destroyed, until the game exits. */
+    private static final java.util.Queue<DevolayReceiver> ABANDONED = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
     private final Object frameLock = new Object();
     private ByteBuffer frameData;
     private int frameWidth;
@@ -64,6 +69,7 @@ public class NdiStream {
         this.requestedName = requestedName;
         this.thread = new Thread(this::run, "NDI-Receive-" + requestedName);
         this.thread.setDaemon(true);
+        ALIVE.add(this);
         this.thread.start();
     }
 
@@ -117,10 +123,14 @@ public class NdiStream {
             // The frame must be released first — a captured frame's buffer is owned by the
             // receiver and DevolayVideoFrame.close() frees it *through* that receiver.
             closeQuietly(videoFrame);
+            if (receiver != null) {
+                ABANDONED.add(receiver);
+            }
+            ALIVE.remove(this);
             int abandoned = ABANDONED_RECEIVERS.incrementAndGet();
             if (abandoned % 8 == 0) {
                 LOGGER.info("[ndidisplays] {} NDI receivers abandoned this session (deliberate:"
-                        + " destroying one crashes the NDI 6 runtime); each keeps a few MB and"
+                        + " destroying one mid-game has crashed the NDI 6 runtime); each keeps a few MB and"
                         + " worker threads until the game closes", abandoned);
             }
             // The receiver is deliberately ABANDONED, never destroyed. Every JVM crash
@@ -129,7 +139,8 @@ public class NdiStream {
             // free — including on the very first, perfectly ordered destroy of an idle
             // receiver. Until Devolay ships natives built against NDI 5/6, leaking a
             // receiver (streams are evicted only after 15s unused, so a handful per
-            // session) is strictly better than a process crash.
+            // session) is strictly better than a process crash. They are destroyed in
+            // closeForExit(), because leaving them to the process teardown crashes too.
         }
     }
 
@@ -391,6 +402,42 @@ public class NdiStream {
     /** Source frame height in pixels, or 0 until the first frame has been uploaded. */
     public int getVideoHeight() {
         return Math.max(0, allocatedHeight);
+    }
+
+    /**
+     * Ends every receive thread and destroys every receiver, for a process that is exiting.
+     *
+     * A receiver owns threads inside libndi. On Linux and macOS {@code exit()} runs the library's
+     * destructors while those threads are still going, and they then read what was just destroyed:
+     * the game closed with a segmentation fault in libndi. Windows ends all other threads first, so
+     * there the old rule (never destroy one) stays.
+     *
+     * Not for use during play: it blocks until the threads have left the runtime.
+     *
+     * @return false when a thread did not finish in time, so the runtime must not be touched further
+     */
+    static boolean closeForExit() {
+        java.util.List<NdiStream> open = java.util.List.copyOf(ALIVE);
+        for (NdiStream stream : open) {
+            stream.running = false;
+            stream.thread.interrupt();
+        }
+        long deadline = System.currentTimeMillis() + 2000;
+        for (NdiStream stream : open) {
+            try {
+                stream.thread.join(Math.max(1, deadline - System.currentTimeMillis()));
+            } catch (InterruptedException e) {
+                return false;
+            }
+            if (stream.thread.isAlive()) {
+                return false;
+            }
+        }
+        DevolayReceiver receiver;
+        while ((receiver = ABANDONED.poll()) != null) {
+            closeQuietly(receiver);
+        }
+        return true;
     }
 
     void shutdown() {

@@ -85,6 +85,10 @@ public final class ActiveCamPose {
         return tag;
     }
 
+    private static float finite(float value, float fallback) {
+        return Float.isFinite(value) ? value : fallback;
+    }
+
     public static ActiveCamPose load(CompoundTag tag) {
         ActiveCamPose pose = new ActiveCamPose();
         pose.x = tag.getDouble("x");
@@ -93,10 +97,10 @@ public final class ActiveCamPose {
         pose.vx = tag.getDouble("vx");
         pose.vy = tag.getDouble("vy");
         pose.vz = tag.getDouble("vz");
-        pose.pan = tag.getFloat("pan");
-        pose.tilt = tag.getFloat("tilt");
-        pose.roll = tag.getFloat("roll");
-        pose.fov = tag.contains("fov") ? tag.getFloat("fov") : 60.0F;
+        pose.pan = finite(tag.getFloat("pan"), 0.0F);
+        pose.tilt = finite(tag.getFloat("tilt"), 0.0F);
+        pose.roll = finite(tag.getFloat("roll"), 0.0F);
+        pose.fov = finite(tag.contains("fov") ? tag.getFloat("fov") : 60.0F, 60.0F);
         return pose;
     }
 

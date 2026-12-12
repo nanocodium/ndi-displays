@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **LED Wall Bumper** (`ndidisplays:led_bumper`). The steel flying bar of an LED screen, as a detailed mesh: rounded square tube, pickup plate with five holes and gussets, galvanised bow shackle, cam-lock levers and locating pins, splice plates between neighbours, bolted end plates, WLL rating label. Placed on an LED panel it takes the panel's plane; side by side, bumpers join into one bar. Placed on LED ceiling tiles, it lies flat and flies an LED ceiling with its pixels facing down. Concert Stage Craft 1.1.1+ hoists lift it with the whole wall hanging under it, and draw their hook down onto the shackle. A hook one cell behind the screen line also takes it. Right under a truss, the shackle becomes a truss adapter with a half-coupler and the wall rides the truss. The block is in the `concertstage:hoist_load` tag.
+- **Pro Monitor hung upside down.** Click the underside of a block (a truss chord, a ceiling) and the monitor hangs from its foot, turned 180°. The picture is turned back so it reads upright, and the hitbox follows. Under a Concert Stage Craft truss it travels with the truss.
+
+### Fixed
+
+- A drone or camera whose save held a broken angle or position froze the whole game as soon as it filmed. Broken values are now replaced, and a camera outside the world is skipped.
+- Another mod's picture, or the player's own body, no longer appears over the game window or a camera feed. With mods that run cameras of their own (Concert Stage Craft) our render hook moved their drawing onto the player's screen halfway through. And when any mod left its framebuffer bound, the window was not cleared, so the previous image stayed on it.
+- The game no longer crashes (`ArrayIndexOutOfBoundsException` in `RenderInfoMap`) when the render distance changes, or chunks load, while a camera is filming.
+- Camera feeds are no longer white with Fabulous graphics.
+- Camera feeds show blocks that stand alone in the air, such as a flown screen.
+- Filming no longer switches the player's hand and block outline back on when another mod had hidden them.
+- The game no longer crashes inside the NDI runtime while closing on Linux.
+- An emoji in an NDI name no longer closes the game on Linux. NDI names are published without characters the runtime cannot carry.
+- Computers and web terminals show their live picture on the monitor. It was drawn inside the case, where nobody could see it.
+- The Pro Monitor's picture leans back with the panel instead of standing in front of it, and the monitor is exactly one block wide, so neighbours no longer overlap. It is about 20% smaller as a result. New monitors face the player who places them; monitors already placed do not turn.
+- The server ignores Active Cam commands for chunks that are not loaded, and imported drone waypoints that are not real positions.
+- Camera feeds no longer show only sky when the rig looks at terrain the operator's own view never reached. Captures used to render the player's occlusion-reached chunk set; they now build a set from the lens over everything the client has built, and still cull it with the camera frustum. Sections the player had never faced are also compiled for the feed. On Embeddium/Sodium the renderer now re-culls for the rig as well; `-Dndidisplays.embeddiumReuse=true` restores the old reuse of the player's section list at the cost of the same bug.
+- The Pro Monitor hitbox turns with the monitor when it faces east or west.
+
+## [1.4.1-beta.1] - 2026-10-14
+
+CurseForge beta. Ship **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`**.
+
+### Added
+
+- LED floor tiles hang from the ceiling. Click the underside of a block with the floor item and the slab sticks to the top of the cell, picture facing down into the room. Click the side of a tile already on the ceiling to continue it. Ceiling tiles stitch into one screen with each other, not with the floor. Breaking one gives the floor item back.
+
 ## [1.1.4] - 2026-10-12
 
 Fifth CurseForge release. Stable. Ship **`ndidisplays-1.20.1-1.1.4-all.jar`**.
@@ -155,7 +184,8 @@ First public CurseForge beta. Ship **`ndidisplays-1.20.1-1.1.0-beta.1-all.jar`**
 
 Upstream [nanocodium/ndi-displays](https://github.com/nanocodium/ndi-displays) `main` at `32d691b` before this beta. Notes for that tree now live under [1.1.0-beta.1].
 
-[Unreleased]: https://github.com/nanocodium/ndi-displays/compare/1.1.4...HEAD
+[Unreleased]: https://github.com/nanocodium/ndi-displays/compare/1.4.1-beta.1...HEAD
+[1.4.1-beta.1]: https://github.com/nanocodium/ndi-displays/compare/1.1.4...1.4.1-beta.1
 [1.1.4]: https://github.com/nanocodium/ndi-displays/compare/1.1.3...1.1.4
 [1.1.3]: https://github.com/nanocodium/ndi-displays/compare/1.1.2-beta.1...1.1.3
 [1.1.2-beta.1]: https://github.com/nanocodium/ndi-displays/compare/1.1.1-beta.1...1.1.2-beta.1

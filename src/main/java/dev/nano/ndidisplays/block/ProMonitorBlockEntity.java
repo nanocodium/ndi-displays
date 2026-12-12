@@ -39,6 +39,12 @@ public class ProMonitorBlockEntity extends BlockEntity {
         return getBlockState().getValue(ProMonitorBlock.FACING);
     }
 
+    /** Hung upside down by its foot (see {@link ProMonitorBlock#INVERTED}). */
+    public boolean isInverted() {
+        BlockState state = getBlockState();
+        return state.hasProperty(ProMonitorBlock.INVERTED) && state.getValue(ProMonitorBlock.INVERTED);
+    }
+
     public void applyConfig(String source, float brightness) {
         this.sourceName = Clamps.name(source, MAX_SOURCE);
         this.brightness = Clamps.f(brightness, 0.1F, 1.0F, 1.0F);

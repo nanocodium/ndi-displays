@@ -1,4 +1,5 @@
 {
+ "block.ndidisplays.led_bumper": "Bumper de mur LED",
  "gui.ndidisplays.options.title": "NDI Stage Displays",
  "gui.ndidisplays.options.range": "Portée des caméras : %s blocs",
  "gui.ndidisplays.options.range_unlimited": "Portée des caméras illimitée",

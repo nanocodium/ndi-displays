@@ -53,12 +53,13 @@ public class WebTerminalRenderer implements BlockEntityRenderer<WebTerminalBlock
     /** Panel inset from the bezel, blocks. */
     private static final float SCREEN_Z = 0.5F / 16.0F;
 
-    // The workstation mesh's screen_panel bounds, block-local (facing=north, unrotated).
-    private static final float SCR_X0 = 0.114F;
-    private static final float SCR_X1 = 0.586F;
+    // The workstation mesh's screen_panel bounds, block-local (facing=north, unrotated). The panel
+    // faces -z, so someone looking at it sees +x on their left: X0 is the picture's left edge.
+    private static final float SCR_X0 = 0.886F;
+    private static final float SCR_X1 = 0.414F;
     private static final float SCR_Y0 = 0.164F;
     private static final float SCR_Y1 = 0.436F;
-    private static final float SCR_Z = 0.6505F + 0.004F;
+    private static final float SCR_Z = 0.646F - 0.001F;
 
     @Override
     public void render(WebTerminalBlockEntity be, float partialTick, PoseStack pose,
@@ -102,7 +103,11 @@ public class WebTerminalRenderer implements BlockEntityRenderer<WebTerminalBlock
         vertex(b, mat, SCR_X1, SCR_Y0, SCR_Z, 1.0F, 1.0F);
         vertex(b, mat, SCR_X1, SCR_Y1, SCR_Z, 1.0F, 0.0F);
         vertex(b, mat, SCR_X0, SCR_Y1, SCR_Z, 0.0F, 0.0F);
+        RenderSystem.enablePolygonOffset();
+        RenderSystem.polygonOffset(-1.0F, -10.0F);
         BufferUploader.drawWithShader(b.end());
+        RenderSystem.polygonOffset(0.0F, 0.0F);
+        RenderSystem.disablePolygonOffset();
         RenderSystem.enableCull();
     }
 

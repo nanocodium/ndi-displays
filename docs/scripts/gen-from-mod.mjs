@@ -11,6 +11,7 @@ const PAGE_BY_ID = {
   led_corner: '/blocks/led-panel#90-turns',
   blow_through_panel: '/blocks/blow-through-panel',
   led_floor: '/blocks/led-floor',
+  led_bumper: '/blocks/led-bumper',
   kinetic_winch: '/blocks/kinetic-winch',
   chain_hoist: '/blocks/chain-hoist',
   round_screen: '/blocks/round-screen',

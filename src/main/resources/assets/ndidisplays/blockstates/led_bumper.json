@@ -1,0 +1,598 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "facing": "north",
+        "flat": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_bar_wall"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "false",
+        "joined_left": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_left_wall"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "false",
+        "joined_right": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_right_wall"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "false",
+        "joined_left": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_left_wall"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "false",
+        "joined_right": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_right_wall"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "false",
+        "clamped": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_shackle_wall"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "false",
+        "clamped": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_clamp_wall"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_bar_flat"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "true",
+        "joined_left": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_left_flat"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "true",
+        "joined_right": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_right_flat"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "true",
+        "joined_left": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_left_flat"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "true",
+        "joined_right": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_right_flat"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "true",
+        "clamped": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_shackle_flat"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "true",
+        "clamped": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_clamp_flat"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_bar_wall",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "false",
+        "joined_left": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_left_wall",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "false",
+        "joined_right": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_right_wall",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "false",
+        "joined_left": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_left_wall",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "false",
+        "joined_right": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_right_wall",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "false",
+        "clamped": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_shackle_wall",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "false",
+        "clamped": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_clamp_wall",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_bar_flat",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "true",
+        "joined_left": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_left_flat",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "true",
+        "joined_right": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_right_flat",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "true",
+        "joined_left": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_left_flat",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "true",
+        "joined_right": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_right_flat",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "true",
+        "clamped": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_shackle_flat",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "true",
+        "clamped": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_clamp_flat",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_bar_wall",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "false",
+        "joined_left": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_left_wall",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "false",
+        "joined_right": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_right_wall",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "false",
+        "joined_left": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_left_wall",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "false",
+        "joined_right": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_right_wall",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "false",
+        "clamped": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_shackle_wall",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "false",
+        "clamped": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_clamp_wall",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_bar_flat",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "true",
+        "joined_left": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_left_flat",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "true",
+        "joined_right": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_right_flat",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "true",
+        "joined_left": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_left_flat",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "true",
+        "joined_right": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_right_flat",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "true",
+        "clamped": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_shackle_flat",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "true",
+        "clamped": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_clamp_flat",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_bar_wall",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "false",
+        "joined_left": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_left_wall",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "false",
+        "joined_right": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_right_wall",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "false",
+        "joined_left": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_left_wall",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "false",
+        "joined_right": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_right_wall",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "false",
+        "clamped": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_shackle_wall",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "false",
+        "clamped": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_clamp_wall",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_bar_flat",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "true",
+        "joined_left": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_left_flat",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "true",
+        "joined_right": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_cap_right_flat",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "true",
+        "joined_left": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_left_flat",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "true",
+        "joined_right": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_splice_right_flat",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "true",
+        "clamped": "false"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_shackle_flat",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "true",
+        "clamped": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_clamp_flat",
+        "y": 270
+      }
+    }
+  ]
+}

@@ -30,7 +30,7 @@ public final class ClientHooks {
                 instanceof dev.nano.ndidisplays.block.LedFloorBlockEntity anchor)) {
             return;
         }
-        mc.setScreen(new dev.nano.ndidisplays.client.gui.FloorConfigScreen(anchor));
+        mc.setScreen(new dev.nano.ndidisplays.client.gui.FloorConfigScreen(anchor, clicked));
     }
 
     public static void openPanelConfig(BlockPos pos) {

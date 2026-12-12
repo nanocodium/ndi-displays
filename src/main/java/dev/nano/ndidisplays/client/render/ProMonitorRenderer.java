@@ -19,11 +19,16 @@ import org.joml.Matrix4f;
  */
 public class ProMonitorRenderer implements BlockEntityRenderer<ProMonitorBlockEntity> {
 
-    private static final float SCR_X0 = -0.1203F;
-    private static final float SCR_X1 = 1.1203F;
-    private static final float SCR_Y0 = 0.2402F;
-    private static final float SCR_Y1 = 0.9502F;
-    private static final float SCR_Z = 0.6256F + 0.004F;
+    // The "screen" part of meshes/pro_monitor.obj, front face. The panel leans back five degrees,
+    // so its top edge is further back than its bottom edge and the picture has to lean with it.
+    private static final float SCR_X0 = 0.004692F;
+    private static final float SCR_X1 = 0.995308F;
+    private static final float SCR_Y0 = 0.192103F;
+    private static final float SCR_Y1 = 0.758614F;
+    private static final float SCR_Z0 = 0.600262F;
+    private static final float SCR_Z1 = 0.550850F;
+    /** Clearance off the glass; polygon offset, not distance, is what keeps it in front. */
+    private static final float LIFT = 0.0008F;
 
     @Override
     public void render(ProMonitorBlockEntity be, float partialTick, PoseStack pose,
@@ -40,6 +45,19 @@ public class ProMonitorRenderer implements BlockEntityRenderer<ProMonitorBlockEn
         pose.translate(0.5, 0.0, 0.5);
         pose.mulPose(Axis.YP.rotationDegrees(-(be.getFacing().toYRot() + 180.0F)));
         pose.translate(-0.5, 0.0, -0.5);
+        boolean inverted = be.isInverted();
+        if (inverted) {
+            // Hung by its foot: the chassis is turned 180 degrees about the screen normal, the
+            // same turn as the blockstate (x 180 then y + 180) ...
+            pose.translate(0.5, 0.5, 0.0);
+            pose.mulPose(Axis.ZP.rotationDegrees(180.0F));
+            pose.translate(-0.5, -0.5, 0.0);
+        }
+        // ... and the picture is turned back, as a processor would flip it, so it reads upright.
+        float u0 = inverted ? 1.0F : 0.0F;
+        float u1 = 1.0F - u0;
+        float vTop = inverted ? 1.0F : 0.0F;
+        float vBottom = 1.0F - vTop;
 
         RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionTexShader);
         RenderSystem.setShaderTexture(0, tex);
@@ -49,14 +67,18 @@ public class ProMonitorRenderer implements BlockEntityRenderer<ProMonitorBlockEn
         RenderSystem.depthMask(true);
         RenderSystem.disableBlend();
         RenderSystem.disableCull();
+        RenderSystem.enablePolygonOffset();
+        RenderSystem.polygonOffset(-1.0F, -10.0F);
         Matrix4f mat = pose.last().pose();
         BufferBuilder builder = Tesselator.getInstance().getBuilder();
         builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        builder.vertex(mat, SCR_X0, SCR_Y0, SCR_Z).uv(0.0F, 1.0F).endVertex();
-        builder.vertex(mat, SCR_X1, SCR_Y0, SCR_Z).uv(1.0F, 1.0F).endVertex();
-        builder.vertex(mat, SCR_X1, SCR_Y1, SCR_Z).uv(1.0F, 0.0F).endVertex();
-        builder.vertex(mat, SCR_X0, SCR_Y1, SCR_Z).uv(0.0F, 0.0F).endVertex();
+        builder.vertex(mat, SCR_X0, SCR_Y0, SCR_Z0 + LIFT).uv(u0, vBottom).endVertex();
+        builder.vertex(mat, SCR_X1, SCR_Y0, SCR_Z0 + LIFT).uv(u1, vBottom).endVertex();
+        builder.vertex(mat, SCR_X1, SCR_Y1, SCR_Z1 + LIFT).uv(u1, vTop).endVertex();
+        builder.vertex(mat, SCR_X0, SCR_Y1, SCR_Z1 + LIFT).uv(u0, vTop).endVertex();
         BufferUploader.drawWithShader(builder.end());
+        RenderSystem.polygonOffset(0.0F, 0.0F);
+        RenderSystem.disablePolygonOffset();
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.enableCull();
         pose.popPose();

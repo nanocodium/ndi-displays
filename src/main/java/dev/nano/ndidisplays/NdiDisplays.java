@@ -97,12 +97,23 @@ public class NdiDisplays {
      * rectangle, like the walls, but drawn on the XZ plane so you can walk on it.
      */
     public static final RegistryObject<Block> LED_FLOOR = BLOCKS.register("led_floor",
-            () -> new dev.nano.ndidisplays.block.LedFloorBlock(BlockBehaviour.Properties.of()
-                    .mapColor(MapColor.COLOR_BLACK)
-                    .strength(1.5F)
-                    .sound(SoundType.METAL)
-                    .noOcclusion()
-                    .lightLevel(state -> 0)));
+            () -> new dev.nano.ndidisplays.block.LedFloorBlock(floorProperties()));
+
+    /**
+     * The floor tile hung from a ceiling. No item of its own: the floor item places it
+     * when the click is on the underside of a block. Breaking it gives the floor item back.
+     */
+    public static final RegistryObject<Block> LED_CEILING = BLOCKS.register("led_ceiling",
+            () -> new dev.nano.ndidisplays.block.LedFloorBlock(floorProperties(), true));
+
+    private static BlockBehaviour.Properties floorProperties() {
+        return BlockBehaviour.Properties.of()
+                .mapColor(MapColor.COLOR_BLACK)
+                .strength(1.5F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+                .lightLevel(state -> 0);
+    }
 
     public static final RegistryObject<Item> LED_FLOOR_ITEM = ITEMS.register("led_floor",
             () -> new BlockItem(LED_FLOOR.get(), new Item.Properties()));
@@ -110,7 +121,21 @@ public class NdiDisplays {
     public static final RegistryObject<BlockEntityType<dev.nano.ndidisplays.block.LedFloorBlockEntity>> LED_FLOOR_BE =
             BLOCK_ENTITIES.register("led_floor",
                     () -> BlockEntityType.Builder.of(dev.nano.ndidisplays.block.LedFloorBlockEntity::new,
-                            LED_FLOOR.get()).build(null));
+                            LED_FLOOR.get(), LED_CEILING.get()).build(null));
+
+    /**
+     * Flying bumper: the steel header bar on top of an LED wall, with the shackle a chain hoist
+     * hooks or the adapter a truss clamps. Concert Stage Craft lifts it with the wall under it.
+     */
+    public static final RegistryObject<Block> LED_BUMPER = BLOCKS.register("led_bumper",
+            () -> new dev.nano.ndidisplays.block.LedBumperBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLACK)
+                    .strength(2.0F)
+                    .sound(SoundType.METAL)
+                    .noOcclusion()));
+
+    public static final RegistryObject<Item> LED_BUMPER_ITEM = ITEMS.register("led_bumper",
+            () -> new BlockItem(LED_BUMPER.get(), new Item.Properties()));
 
     /**
      * Kinetic winch: flies an LED video tile below itself on rendered cables — the
@@ -554,6 +579,7 @@ public class NdiDisplays {
                         output.accept(LED_INNER_CORNER_ITEM.get());
                         output.accept(BLOW_THROUGH_PANEL_ITEM.get());
                         output.accept(LED_FLOOR_ITEM.get());
+                        output.accept(LED_BUMPER_ITEM.get());
                         output.accept(KINETIC_WINCH_ITEM.get());
                         output.accept(CAMERA_WINCH_ITEM.get());
                         output.accept(ACTIVE_CAM_CONTROLLER_ITEM.get());
@@ -659,6 +685,9 @@ public class NdiDisplays {
         CREATIVE_TABS.register(modBus);
         ENTITIES.register(modBus);
         NetworkHandler.init();
+        // Concert Stage Craft chain hoists draw their hook onto the LED bumper's shackle
+        modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent e) ->
+                e.enqueueWork(dev.nano.ndidisplays.compat.concertstage.CscHoists::init));
         net.minecraftforge.fml.ModLoadingContext.get().registerConfig(
                 net.minecraftforge.fml.config.ModConfig.Type.CLIENT, ClientConfig.SPEC);
         // Rigging limits are the server's call: a flown load has to obey the same caps for

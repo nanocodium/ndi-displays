@@ -3,9 +3,38 @@
 This page follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The same notes live in [`CHANGELOG.md`](https://github.com/nanocodium/ndi-displays/blob/main/CHANGELOG.md) at the repo root.
 
-Current artifact: **`ndidisplays-1.20.1-1.1.4-all.jar`** — Minecraft **1.20.1**, Forge **47.x**, Java 17.
+Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **1.20.1**, Forge **47.x**, Java 17.
 
 ## [Unreleased]
+
+### Added
+
+- [LED Wall Bumper](/blocks/led-bumper) (`led_bumper`): the flying bar on top of an LED wall, or lying flat on LED ceiling tiles for a screen facing down. Shackle for a Concert Stage Craft chain hoist, or a truss adapter under a truss. The hoist lifts the bumper and the wall under it; its hook is drawn onto the shackle.
+- [Pro Monitor](/blocks/pro-monitor#hanging-upside-down): click the underside of a block to hang it upside down by its foot. The picture stays upright, the hitbox follows, and it rides a lifted CSC truss.
+
+### Fixed
+
+- A drone or camera with a broken angle or position in its save no longer freezes the game.
+- Another mod's picture, or the player's own body, no longer appears over the game window or a camera feed. With mods that run cameras of their own (Concert Stage Craft) our render hook moved their drawing onto the player's screen halfway through. And when any mod left its framebuffer bound, the window was not cleared, so the previous image stayed on it.
+- The game no longer crashes (`ArrayIndexOutOfBoundsException` in `RenderInfoMap`) when the render distance changes, or chunks load, while a camera is filming.
+- Camera feeds are no longer white with Fabulous graphics.
+- Camera feeds show blocks that stand alone in the air, such as a flown screen.
+- Filming no longer switches the player's hand and block outline back on when another mod had hidden them.
+- The game no longer crashes inside the NDI runtime while closing on Linux.
+- An emoji in an NDI name no longer closes the game on Linux. NDI names are published without characters the runtime cannot carry.
+- Computers and web terminals show their live picture on the monitor. It was drawn inside the case, where nobody could see it.
+- The Pro Monitor's picture leans back with the panel instead of standing in front of it, and the monitor is exactly one block wide, so neighbours no longer overlap. It is about 20% smaller as a result. New monitors face the player who places them; monitors already placed do not turn.
+- The server ignores Active Cam commands for chunks that are not loaded, and imported drone waypoints that are not real positions.
+- Camera feeds no longer show only sky when a rig looks at terrain the operator's own view never reached. Captures build their visible chunk set from the lens over everything the client has built, still cull it with the camera frustum, and compile sections the player had never faced. On Embeddium/Sodium the renderer re-culls for the rig as well; `-Dndidisplays.embeddiumReuse=true` restores the old reuse of the player's list.
+- [Pro Monitor](/blocks/pro-monitor) hitbox turns with the monitor when it faces east or west.
+
+## [1.4.1-beta.1] - 2026-10-14
+
+CurseForge beta.
+
+### Added
+
+- [LED floor](/blocks/led-floor): click the underside of a block and the tile hangs on the ceiling, picture facing down. Side clicks on a ceiling tile continue it. Ceiling tiles stitch together, not with the floor. Breaking one returns the floor item.
 
 ## [1.1.4] - 2026-10-12
 
@@ -147,7 +176,8 @@ First public CurseForge beta. Everything in this jar.
 
 Upstream `main` at `32d691b` before this beta. Notes for that tree now live under [1.1.0-beta.1].
 
-[Unreleased]: https://github.com/nanocodium/ndi-displays/compare/1.1.4...HEAD
+[Unreleased]: https://github.com/nanocodium/ndi-displays/compare/1.4.1-beta.1...HEAD
+[1.4.1-beta.1]: https://github.com/nanocodium/ndi-displays/compare/1.1.4...1.4.1-beta.1
 [1.1.4]: https://github.com/nanocodium/ndi-displays/compare/1.1.3...1.1.4
 [1.1.3]: https://github.com/nanocodium/ndi-displays/compare/1.1.2-beta.1...1.1.3
 [1.1.2-beta.1]: https://github.com/nanocodium/ndi-displays/compare/1.1.1-beta.1...1.1.2-beta.1

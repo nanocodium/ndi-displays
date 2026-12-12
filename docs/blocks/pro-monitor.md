@@ -4,7 +4,13 @@
 
 Production monitor: a desk display that shows **one** NDI source on its panel — the [multiview](/blocks/multiview)'s single-feed sibling, for director's desks, green rooms, and gallery walls.
 
+It is one block wide and faces you when you place it, so a row of them makes a continuous strip.
+
 Pure receiver: source name and brightness. No LED pitch, no bezels.
+
+## Hanging upside down
+
+Click the **underside** of a block (a truss chord, a ceiling) and the monitor hangs from it by its foot, the way a monitor is flown under a truss: base plate up, screen down, turned 180°. The picture is turned back, so it still reads the right way up. The hitbox follows. Under a Concert Stage Craft truss it travels with the truss when the rig is lifted.
 
 ## Registry ID
 
@@ -34,4 +40,4 @@ One source per block. Use a [Multiview](/blocks/multiview) when you need 2×2 / 
 
 ## Integrations
 
-None required.
+None required. Hung under a [Concert Stage Craft](/reference/integrations) truss, it rides the truss.

@@ -9,7 +9,7 @@ outline: deep
 
 Registered in `NdiDisplays.java` via `BLOCKS.register("…")` (not `BLOCKS.register(modBus)`).
 
-**24** blocks in the current source.
+**25** blocks in the current source.
 
 | | Registry ID | Wiki |
 |---|-------------|------|
@@ -17,6 +17,7 @@ Registered in `NdiDisplays.java` via `BLOCKS.register("…")` (not `BLOCKS.regis
 | <img src="/img/blocks/blow_through_panel.png" alt="Blow Through Panel" width="96" /> | `ndidisplays:blow_through_panel` | [Blow Through Panel](/blocks/blow-through-panel) |
 | <img src="/img/blocks/led_corner.png" alt="Led Corner" width="96" /> | `ndidisplays:led_corner` | [Led Corner](/blocks/led-panel#90-turns) |
 | <img src="/img/blocks/led_floor.png" alt="Led Floor" width="96" /> | `ndidisplays:led_floor` | [Led Floor](/blocks/led-floor) |
+| — | `ndidisplays:led_bumper` | [Led Bumper](/blocks/led-bumper) |
 | <img src="/img/kinetics/led_tile.png" alt="Kinetic Winch" width="96" /> | `ndidisplays:kinetic_winch` | [Kinetic Winch](/blocks/kinetic-winch) |
 | — | `ndidisplays:camera_winch` | [Camera Winch](/blocks/camera-winch) |
 | — | `ndidisplays:active_cam_controller` | [Active Cam Controller](/blocks/active-cam-controller) |

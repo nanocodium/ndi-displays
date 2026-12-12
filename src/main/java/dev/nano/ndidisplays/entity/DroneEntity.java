@@ -207,8 +207,8 @@ public class DroneEntity extends Entity {
     }
 
     public void setGimbal(float heading, float pitch) {
-        entityData.set(HEADING, Mth.wrapDegrees(heading));
-        entityData.set(GIMBAL_PITCH, Mth.clamp(pitch, MIN_PITCH, MAX_PITCH));
+        entityData.set(HEADING, Float.isFinite(heading) ? Mth.wrapDegrees(heading) : 0.0F);
+        entityData.set(GIMBAL_PITCH, Clamps.f(pitch, MIN_PITCH, MAX_PITCH, 0.0F));
     }
 
     public NdiCameraBlockEntity.ViewState viewState(float partialTick) {
@@ -551,8 +551,7 @@ public class DroneEntity extends Entity {
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
-        entityData.set(HEADING, tag.getFloat("heading"));
-        entityData.set(GIMBAL_PITCH, tag.getFloat("pitch"));
+        setGimbal(tag.getFloat("heading"), tag.getFloat("pitch"));
         entityData.set(FLYING, tag.getBoolean("flying"));
         entityData.set(LIVE, !tag.contains("live") || tag.getBoolean("live"));
         if (tag.contains("source")) {

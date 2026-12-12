@@ -45,10 +45,24 @@ public class FloorConfigScreen extends Screen {
 
     private EditBox sourceBox;
     private NdiSourcePicker picker;
+    private CycleButton<Integer> patternButton;
+
+    /**
+     * The tile the player clicked. Settings are read from the anchor ({@link #floor}), but every
+     * change is sent for this tile: the server applies it to the whole floor from any of its
+     * tiles, and only accepts a position within reach. On a long floor or ceiling the anchor
+     * is a far corner, often past that reach, and the change was silently dropped.
+     */
+    private final LedFloorBlockEntity target;
 
     public FloorConfigScreen(LedFloorBlockEntity floor) {
+        this(floor, floor);
+    }
+
+    public FloorConfigScreen(LedFloorBlockEntity floor, LedFloorBlockEntity clicked) {
         super(Component.translatable("gui.ndidisplays.floor.title"));
         this.floor = floor;
+        this.target = clicked;
         this.source = floor.getSourceName();
         this.pxPerBlock = closestPreset(floor.getPixelsPerBlock());
         this.brightness = floor.getBrightness();
@@ -65,13 +79,23 @@ public class FloorConfigScreen extends Screen {
         sourceBox = new EditBox(font, left, y, 264, 18, Component.translatable("gui.ndidisplays.source"));
         sourceBox.setMaxLength(LedFloorBlockEntity.MAX_SOURCE_NAME);
         sourceBox.setValue(source);
-        sourceBox.setResponder(value -> source = value);
+        sourceBox.setResponder(value -> {
+            // A new NDI source means video: a test pattern left on would keep hiding it.
+            if (!value.isBlank() && !value.trim().equals(source.trim()) && patternButton != null) {
+                pattern = 0;
+                patternButton.setValue(0);
+            }
+            source = value;
+        });
         addRenderableWidget(sourceBox);
         y += 22;
 
         picker = new NdiSourcePicker(3, this::addRenderableWidget, this::removeWidget, name -> {
-            source = name;
             sourceBox.setValue(name);
+            pattern = 0;                       // picking a source always shows it, never a test pattern
+            if (patternButton != null) {
+                patternButton.setValue(0);
+            }
         });
         picker.init(left, y);
         y += picker.height() + 12;
@@ -82,7 +106,7 @@ public class FloorConfigScreen extends Screen {
                 .displayOnlyValue()
                 .create(left, y, 130, 18, Component.translatable("gui.ndidisplays.pitch"),
                         (btn, val) -> pxPerBlock = val));
-        addRenderableWidget(CycleButton.<Integer>builder(idx -> PATTERN_NAMES[idx])
+        patternButton = addRenderableWidget(CycleButton.<Integer>builder(idx -> PATTERN_NAMES[idx])
                 .withValues(range(PATTERN_NAMES.length))
                 .withInitialValue(pattern)
                 .displayOnlyValue()
@@ -104,7 +128,7 @@ public class FloorConfigScreen extends Screen {
                 .bounds(left, y, 130, 18).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.processor.open"), b ->
                         net.minecraft.client.Minecraft.getInstance().setScreen(
-                                new VideoProcessorScreen(this, floor.getBlockPos(),
+                                new VideoProcessorScreen(this, target.getBlockPos(),
                                         source.trim(), floor.crop())))
                 .bounds(left + 134, y, 130, 18).build());
         y += 26;
@@ -117,7 +141,7 @@ public class FloorConfigScreen extends Screen {
 
     private void apply() {
         NetworkHandler.CHANNEL.sendToServer(new UpdateFloorConfigPacket(
-                floor.getBlockPos(), sourceBox.getValue().trim(), pxPerBlock, brightness, gamma, pattern));
+                target.getBlockPos(), sourceBox.getValue().trim(), pxPerBlock, brightness, gamma, pattern));
         onClose();
     }
 

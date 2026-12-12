@@ -72,12 +72,12 @@ public final class ProjectorShadows {
     public static Shadow register(ProjectorBlockEntity be) {
         Shadow s = SHADOWS.get(be.getBlockPos());
         if (s == null) {
-            s = new Shadow();
+            s = FrameGuard.keepingTarget(Shadow::new);
             SHADOWS.put(be.getBlockPos(), s);
-            // This runs inside the block entity pass, and creating a target clears it — which
-            // binds it and sets the viewport to 2048², then unbinds to the window rather than to
-            // main. Everything drawn after this in the player's frame went to the wrong place.
-            Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
+            // keepingTarget, because this runs inside the block entity pass and creating a target
+            // clears it: that binds it, sets the viewport to 2048², then unbinds to the window.
+            // Everything drawn after this in the frame went to the wrong place. The target to
+            // return to is not always main: another mod's camera may be what is drawing us.
         }
         s.lastSeen = System.currentTimeMillis();
         s.be = be;

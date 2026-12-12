@@ -52,6 +52,9 @@ public record DroneImportWaypointsPacket(UUID droneId, List<Vec3> points) {
                 if (path.size() >= DronePath.MAX_WAYPOINTS) {
                     break;
                 }
+                if (!Double.isFinite(pos.x) || !Double.isFinite(pos.y) || !Double.isFinite(pos.z)) {
+                    continue;
+                }
                 path.add(new DronePath.Waypoint(pos, drone.heading(), drone.gimbalPitch(), speed, 0));
             }
             drone.syncPath();

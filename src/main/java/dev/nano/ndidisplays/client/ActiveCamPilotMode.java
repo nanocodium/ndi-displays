@@ -237,6 +237,11 @@ public final class ActiveCamPilotMode {
         }
         ActiveCamControllerBlockEntity ctrl = mc.level.getBlockEntity(controlling)
                 instanceof ActiveCamControllerBlockEntity be ? be : null;
+        // The desk was broken, or lost its winches: give the player their own legs back.
+        if (ridden() == null && leaveGrace <= 0 && (ctrl == null || !ctrl.isBound())) {
+            release();
+            return;
+        }
         if (mc.screen != null) {
             return;
         }

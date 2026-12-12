@@ -22,8 +22,14 @@ public final class ScreenVideo {
         return CameraFeedManager.isCapturingOwnSource(sourceName);
     }
 
-    /** LED bezel gap: none during a capture so the lattice is not filmed. */
+    /**
+     * LED bezel gap: none during a capture so the lattice is not filmed, negative (which the wall
+     * shaders take as "just the picture") when the player has switched the pixels off.
+     */
     public static float ledGap(float gap) {
+        if (!dev.nano.ndidisplays.ClientConfig.LED_PIXELS.get()) {
+            return -1.0F;
+        }
         return CameraFeedManager.isCapturing() ? 0.0F : gap;
     }
 

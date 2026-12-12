@@ -41,6 +41,7 @@ public final class MountedCameraScreen extends Screen {
 
     @Override
     protected void init() {
+        font = SmoothFont.menus();
         if (eye == null && minecraft.level != null) {
             previousCamera = minecraft.getCameraEntity();
             savedEyeHeight = minecraft.gameRenderer.getMainCamera().eyeHeight;

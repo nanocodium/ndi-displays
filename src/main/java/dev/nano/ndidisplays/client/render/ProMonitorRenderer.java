@@ -33,6 +33,9 @@ public class ProMonitorRenderer implements BlockEntityRenderer<ProMonitorBlockEn
     @Override
     public void render(ProMonitorBlockEntity be, float partialTick, PoseStack pose,
                        MultiBufferSource buffers, int packedLight, int packedOverlay) {
+        if (be.sockets() != null) {
+            be.sockets().draw(pose, buffers);
+        }
         if (be.getBlockState().getBlock() instanceof dev.nano.ndidisplays.block.UltrawideMonitorBlock) {
             UltrawideRenderer.render(be, pose);
             return;

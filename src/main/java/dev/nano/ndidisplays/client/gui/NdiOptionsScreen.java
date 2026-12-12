@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -14,10 +15,11 @@ import net.minecraft.util.Mth;
  * off altogether, and the way through to the drone controller bindings. Every change is written
  * to the client config at once, so it survives a relaunch without a save button.
  */
-public class NdiOptionsScreen extends Screen {
+public class NdiOptionsScreen extends NdiScreen {
 
     private final Screen parent;
     private RangeSlider rangeSlider;
+    private ClientConfig.ModelQuality quality = ClientConfig.modelQuality();
 
     public NdiOptionsScreen(Screen parent) {
         super(Component.translatable("gui.ndidisplays.options.title"));
@@ -42,6 +44,30 @@ public class NdiOptionsScreen extends Screen {
                         }));
         y += 36;
 
+        addRenderableWidget(CycleButton.<ClientConfig.ModelQuality>builder(q -> Component.translatable(
+                        "gui.ndidisplays.options.quality." + q.name().toLowerCase(java.util.Locale.ROOT)))
+                .withValues(ClientConfig.ModelQuality.values())
+                .withInitialValue(quality)
+                .withTooltip(q -> Tooltip.create(Component.translatable("gui.ndidisplays.options.quality.tip")))
+                .create(left, y, 158, 20, Component.translatable("gui.ndidisplays.options.quality"),
+                        (b, q) -> quality = q));
+        addRenderableWidget(CycleButton.onOffBuilder(ClientConfig.LED_PIXELS.get())
+                .withTooltip(on -> Tooltip.create(Component.translatable("gui.ndidisplays.options.pixels.tip")))
+                .create(left + 162, y, 158, 20, Component.translatable("gui.ndidisplays.options.pixels"),
+                        (b, on) -> {
+                            ClientConfig.LED_PIXELS.set(on);
+                            ClientConfig.SPEC.save();
+                        }));
+        y += 24;
+        addRenderableWidget(CycleButton.onOffBuilder(ClientConfig.PROJECTOR_BEAM.get())
+                .withTooltip(on -> Tooltip.create(Component.translatable("gui.ndidisplays.options.beam.tip")))
+                .create(left, y, 320, 20, Component.translatable("gui.ndidisplays.options.beam"),
+                        (b, on) -> {
+                            ClientConfig.PROJECTOR_BEAM.set(on);
+                            ClientConfig.SPEC.save();
+                        }));
+        y += 26;
+
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.pad.open"),
                 b -> {
                     if (minecraft != null) {
@@ -58,9 +84,8 @@ public class NdiOptionsScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
-        graphics.drawCenteredString(font, title, width / 2, 14, 0xFFFFFF);
-        graphics.drawCenteredString(font, Component.translatable("gui.ndidisplays.options.range_hint"),
-                width / 2, 104, 0xA0A0A0);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
+        centredToFit(graphics, Component.translatable("gui.ndidisplays.options.range_hint"), 88, 296, 0xFFA0A0A0);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
@@ -68,6 +93,12 @@ public class NdiOptionsScreen extends Screen {
     public void onClose() {
         if (minecraft != null) {
             minecraft.setScreen(parent);
+            // Textures are only shrunk while they load, so a new quality means loading them again.
+            if (quality != ClientConfig.modelQuality()) {
+                ClientConfig.MODEL_QUALITY.set(quality);
+                ClientConfig.SPEC.save();
+                minecraft.reloadResourcePacks();
+            }
         }
     }
 

@@ -109,6 +109,10 @@ public final class ShoulderRigFeed {
 
     @SubscribeEvent
     public static void onRenderHand(RenderHandEvent event) {
+        HandheldView.onRenderHand(event);
+        if (event.isCanceled()) {
+            return;
+        }
         if (event.getHand() != InteractionHand.MAIN_HAND || CameraFeedManager.isCapturing()
                 || ShoulderOperatorMode.active()) {
             return;

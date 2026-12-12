@@ -43,14 +43,9 @@ def router():
     # front
     m.slab("plastic", "z", (8, 1.55), 6.7, 1.95, 0.16, 3.84, 4.1, 0.05)
     m.slab("gloss", "z", (9.75, 1.6), 2.6, 1.35, 0.1, 3.78, 3.9, 0.03)
-    m.text("glow_cyan", "IN 3", (9.75, 1.82, 3.78), 0.72, "north")
-    with m.details():
-        for k in range(14):
-            m.box("glow_green" if k < 9 else "glow_amber" if k < 11 else "print_dim", 10.8 - k * 0.16 - 0.11, 1.12, 3.775, 10.8 - k * 0.16, 1.32, 3.79, 0)
     for k in range(8):
         x, y = 7.95 - k % 4 * 0.62, 1.98 - k // 4 * 0.72
-        lit = {2: "glow_green", 5: "glow_amber"}.get(k, "plastic_white")
-        m.box(lit, x - 0.24, y - 0.24, 3.70, x + 0.24, y + 0.24, 3.9, 0.06)
+        m.box("plastic_white", x - 0.24, y - 0.24, 3.70, x + 0.24, y + 0.24, 3.9, 0.06)
         m.text("void", str(k + 1), (x, y, 3.70), 0.3, "north")
     m.lathe("alu", "z", (5.3, 1.6, 0), [(0.62, 3.9), (0.60, 3.5), (0.54, 3.36), (0.0001, 3.36)], 36, False)
     with m.details():
@@ -243,18 +238,21 @@ def switcher():
         if word:
             m.text("void", word, (x, top + h, z), min(w, d) * 0.55, "up")
     # the user stands at -z: program and preview rows nearest, +x on their left
-    for row, (z, lit, colour) in enumerate(((5.75, 2, "glow_green"), (6.45, 1, "glow_red"))):
+    # what is lit and shown is drawn live by ControlFaces.java, which knows these places too
+    for z in (5.75, 6.45):
         for k in range(10):
-            key(13.75 - k * 0.66, z, 0.56, 0.56, colour if k == lit else "plastic_white", str((k + 1) % 10))
-    for row in range(2):
-        for k in range(10):
-            key(13.75 - k * 0.66, 7.45 + row * 0.62, 0.56, 0.5, "glow_amber" if (row, k) in ((0, 4), (1, 7)) else "plastic_grey")
-    for k, (word, colour) in enumerate((("CUT", "plastic_white"), ("AUTO", "glow_red"), ("FTB", "plastic_white"))):
+            key(13.75 - k * 0.66, z, 0.56, 0.56, "plastic_white", ("1", "2", "3", "4", "5", "6", "7", "8", None, "BK")[k])
+    for k, word in enumerate(("MIX", "DIP", "WIPE", None, "0.5", "1.0", "2.0", None, None, "AIR")):
+        key(13.75 - k * 0.66, 7.45, 0.56, 0.5, "plastic_white" if word else "plastic_grey")
+        if word:
+            m.text("void", word, (13.75 - k * 0.66, top + 0.16, 7.45), 0.2, "up")
+        key(13.75 - k * 0.66, 8.07, 0.56, 0.5, "plastic_grey")
+    for k, (word, colour) in enumerate((("CUT", "plastic_white"), ("AUTO", "plastic_white"), ("FTB", "plastic_white"))):
         key(6.35 - k * 0.0, 5.75 + k * 0.72, 0.95, 0.58, colour, None)
         m.text("void", word, (6.35, top + 0.16, 5.75 + k * 0.72), 0.3, "up")
     for k in range(3):
         for j in range(2):
-            key(6.6 - j * 0.6, 8.0 + k * 0.6, 0.5, 0.48, "glow_blue" if (k, j) == (0, 1) else "plastic_white")
+            key(6.6 - j * 0.6, 8.0 + k * 0.6, 0.5, 0.48, "plastic_grey")
     # T-bar in its slot
     m.slab("plastic", "y", (4.45, 7.0), 1.3, 3.2, 0.12, top - 0.04, top + 0.08, 0.04)
     with m.details():
@@ -280,11 +278,6 @@ def switcher():
             x = 13.75 - k * 2.0
             face = [(top + 0.185, 9.46), (top + 0.205, 9.45), (top + 0.715, 10.10), (top + 0.695, 10.11)]
             m.prism("screen", "x", face, x - 1.7, x, 0)
-            glow = ("glow_cyan", "glow_green", "glow_red", "glow_amber", "glow_cyan", "glow_violet")[k]
-            m.prism(glow, "x", [(top + 0.2, 9.46), (top + 0.225, 9.45), (top + 0.28, 9.52), (top + 0.255, 9.53)], x - 1.5, x - 0.2, 0)
-            for j in range(5):
-                a = 0.15 + 0.07 * ((k * 3 + j * 5) % 7)
-                m.prism("print", "x", [(top + 0.34, 9.63), (top + 0.36, 9.62), (top + 0.36 + a * 0.62, 9.62 + a * 0.8), (top + 0.34 + a * 0.62, 9.63 + a * 0.8)], x - 0.42 - j * 0.27, x - 0.25 - j * 0.27, 0)
     m.text("print", "VISION 10", (13.1, top, 8.9), 0.36, "up")
     for k in range(8):
         m.ring("gold", "z", (13.2 - k * 0.8, 0.6, 0), 0.12, 0.2, 10.9, 11.25, 14, 0.02)
@@ -329,6 +322,8 @@ def pro_monitor():
     for x in (7.1, 8.9):
         for y in (5.7, 7.5):
             m.screw((x, y, 7.0), "z", -1, 0.15)
+    m.ring("gold", "z", (5.28, 3.52, 0), 0.14, 0.3, 7.44, 7.8, 20, 0.02)
+    m.box("plastic", 4.6, 3.0, 7.74, 5.96, 4.04, 9.0, 0.08)
     m.tube("rubber", [(6.2, 4.0, 7.6), (6.0, 2.3, 6.6), (6.9, 0.8, 6.1), (7.4, 0.15, 5.3)], 0.11, 8)
     m.finish()
     model_json("pro_monitor", gui=0.75, lift=1.0, rotation=(25, 25, 0))
@@ -384,5 +379,50 @@ def ultrawide():
         model_json("ultrawide_monitor" + part, atlas="ultrawide_monitor_atlas", gui=0.85)
 
 
-MODELS = {"ndi_router": router, "computer": computer, "web_terminal": web_terminal, "vision_switcher": switcher,
+def rack_router():
+    """The router as a RackWorks 1U rack unit (RackRouters.java has the same numbers, from RackWorks' own units):
+    the panel 0.2784..15.7216 wide and 1.3968 tall from y 0, its ears' backs on the rails at z 3.31, the front at -z,
+    and powerCON in and thru with the SDI sockets on the rear at z 13."""
+    m = Model("ndi_router_1u")
+    m.slab("powder", "z", (8, 0.6984), 15.4432, 1.3968, 0.06, 3.182, 3.31, 0.03)
+    m.slab("powder", "z", (8, 0.6984), 13.9, 1.32, 0.05, 3.3, 12.87, 0.04)
+    for s in (-1, 1):
+        for y in (0.19, 1.206):
+            m.screw((8 + s * 7.44, y, 3.182), "z", -1, 0.14)
+        m.tube("alu", [(8 + s * 6.75, 0.25, 3.2), (8 + s * 6.75, 0.25, 2.8), (8 + s * 6.75, 1.15, 2.8), (8 + s * 6.75, 1.15, 3.2)], 0.07, 10, 3)
+    m.text("print", "NDI ROUTER", (12.9, 0.86, 3.182), 0.36, "north")
+    m.text("print_dim", "1U SOURCE BRIDGE", (12.9, 0.45, 3.182), 0.22, "north")
+    m.slab("plastic", "z", (9.5, 0.70), 3.3, 1.04, 0.08, 3.08, 3.2, 0.03)
+    m.slab("gloss", "z", (9.5, 0.70), 3.1, 0.86, 0.05, 3.04, 3.1, 0.02)
+    for k in range(8):
+        x = 7.2 - k * 0.56
+        m.box("plastic_white", x - 0.22, 0.48, 2.98, x + 0.22, 0.92, 3.2, 0.05)
+        m.text("void", str(k + 1), (x, 0.70, 2.98), 0.26, "north")
+    m.lathe("alu", "z", (2.25, 0.70, 0), [(0.40, 3.18), (0.38, 2.86), (0.34, 2.8), (0.0001, 2.8)], 32, False)
+    with m.details():
+        m.box("orange", 2.22, 0.8, 2.79, 2.28, 1.04, 2.81, 0)
+        for side in (-1, 1):
+            for k in range(14):
+                m.box("void", 8 + side * 6.95 - 0.01, 0.35, 4.6 + k * 0.5, 8 + side * 6.95 + 0.01, 1.05, 4.8 + k * 0.5, 0)
+    # the rear: SDI, network, mains
+    for x, words in ((1.824, "IN 1"), (2.592, "IN 2"), (3.744, "OUT")):
+        m.ring("gold", "z", (x, 0.6984, 0), 0.13, 0.22, 12.6, 13.0, 24, 0.02)
+        m.cyl("gold", "z", (x, 0.6984, 0), 0.035, 12.6, 12.9, 10, 0.005)
+        m.text("print", words, (x, 1.14, 12.87), 0.2, "south")
+    m.text("print_dim", "SDI", (2.79, 0.24, 12.87), 0.2, "south")
+    for x in (6.4, 7.8):
+        m.box("steel", x - 0.5, 0.25, 12.84, x + 0.5, 1.15, 12.92, 0.03)
+        with m.details():
+            m.box("void", x - 0.36, 0.34, 12.91, x + 0.36, 0.95, 12.93, 0)
+    m.text("print_dim", "NETWORK", (9.5, 0.6984, 12.87), 0.2, "south")
+    for x, mat in ((13.088, "blue"), (13.952, "plastic_white")):
+        m.slab("plastic", "z", (x, 0.6984), 0.78, 0.94, 0.12, 12.8, 12.95, 0.03)
+        m.ring(mat, "z", (x, 0.6984, 0), 0.24, 0.33, 12.85, 13.0, 28, 0.02)
+        m.cyl("void", "z", (x, 0.6984, 0), 0.24, 12.86, 12.9, 24, 0)
+    m.text("print_dim", "AC IN", (12.2, 0.6984, 12.87), 0.2, "south")
+    m.finish()
+    model_json("ndi_router_1u", gui=0.95, rotation=(20, 205, 0))
+
+
+MODELS = {"ndi_router": router, "ndi_router_1u": rack_router, "computer": computer, "web_terminal": web_terminal, "vision_switcher": switcher,
           "pro_monitor": pro_monitor, "ultrawide_monitor": ultrawide}

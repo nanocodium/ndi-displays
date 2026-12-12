@@ -74,6 +74,7 @@ public class ChainHoistRenderer implements BlockEntityRenderer<ChainHoistBlockEn
         if (level == null) {
             return;
         }
+        dev.nano.ndidisplays.client.face.ControlFaces.hoist(be, partialTick, poseStack, buffers);
         float chain = visualChain(be, partialTick);
         if (chain <= 0.01F) {
             return;

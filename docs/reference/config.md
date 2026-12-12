@@ -10,12 +10,25 @@ Values below are the **defaults** from `ClientConfig.java`.
 |-----|---------|---------|
 | `mode` | `AUTO` | `AUTO` — broadcast in singleplayer / LAN host only. `ALWAYS` — operator machine on a dedicated server. `NEVER` — receive only. |
 | `handheld` | `true` | Publish `MC Handheld <player>` while the item is held. Several players can each carry one. |
+| `handheldResolution` | `1` | Handheld output: `0` 540p, `1` 720p, `2` 1080p, `3` 2560x720, `4` 5120x1440. |
+| `handheldFps` | `30` | Handheld frame rate, 1–60. |
+| `handheldLens` | `60.0` | Handheld lens angle in degrees, 5–100. |
 | `cameraRange` | `96` | Blocks from the player beyond which a camera stops sending. Its NDI source goes idle and resumes when you come back. Cameras only see what your render distance has loaded. |
 | `cameraRangeUnlimited` | `false` | Ignore `cameraRange`; every active camera in the loaded world keeps sending. |
 
-Both range settings are also on the mod's options page: Mods, NDI Stage Displays, Config.
+The range settings are also on the mod's options page: Mods, NDI Stage Displays, Config.
 
 See [Multiplayer](/guide/multiplayer).
+
+## `[graphics]`
+
+For slower machines. All three are also on the options page.
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `modelQuality` | `HIGH` | Texture detail of the mod's models. `MEDIUM` needs a quarter of the video memory, `LOW` a sixteenth. |
+| `ledPixels` | `true` | Draw every single LED of walls, floors and tiles. Off shows the plain picture, which is much lighter. |
+| `projectorBeam` | `true` | Show a projector's light in the air. |
 
 ## `[drone_pad]`
 

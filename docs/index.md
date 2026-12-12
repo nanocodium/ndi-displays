@@ -18,7 +18,7 @@ features:
   - title: In
     details: Live NDI from OBS, a media server, or another machine on the LAN.
   - title: Through
-    details: Walls, floors, curves, projectors, kinetic tiles, chain hoists, switchers, racks, and a processor GUI.
+    details: Walls, floors, curves, projectors, kinetic tiles, chain hoists, switchers, and a processor GUI.
   - title: Out
     details: Broadcast, PTZ, jib, dolly, handheld, drone, computer, and switcher program as real NDI sources.
 ---

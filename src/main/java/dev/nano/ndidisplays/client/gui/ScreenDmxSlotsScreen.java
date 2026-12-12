@@ -22,7 +22,7 @@ import java.util.List;
  * current patch for reference. Patching itself goes through Theatrical's
  * configuration card, like the fixtures.
  */
-public class ScreenDmxSlotsScreen extends Screen {
+public class ScreenDmxSlotsScreen extends NdiScreen {
 
     private final BlockEntity target;
     private final ScreenDmxState dmx;
@@ -84,7 +84,7 @@ public class ScreenDmxSlotsScreen extends Screen {
         super.render(graphics, mouseX, mouseY, partialTick);
         int cx = width / 2;
         int left = cx - 132;
-        graphics.drawCenteredString(font, title, cx, 12, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, cx, 8, 0xFFFFFF);
         graphics.drawCenteredString(font,
                 Component.translatable("gui.ndidisplays.screen_dmx.patch",
                         dmx.getUniverse(), dmx.getAddress()),

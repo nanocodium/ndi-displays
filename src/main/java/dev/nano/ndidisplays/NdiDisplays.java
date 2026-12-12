@@ -366,11 +366,11 @@ public class NdiDisplays {
 
     /**
      * ENG shoulder camera carried in hand: while held, the client broadcasts the player's
-     * own view as the NDI source "MC Handheld &lt;player&gt;". Pure marker item — the
-     * behaviour lives in the client's CameraFeedManager.
+     * own view as the NDI source "MC Handheld &lt;player&gt;". The
+     * filming itself lives in the client's CameraFeedManager.
      */
     public static final RegistryObject<Item> HANDHELD_CAMERA_ITEM = ITEMS.register("handheld_camera",
-            () -> new Item(new Item.Properties().stacksTo(1)));
+            () -> new dev.nano.ndidisplays.item.HandheldCameraItem(new Item.Properties().stacksTo(1)));
 
     /**
      * Shoulder-mounted cine rig, worn in the chest slot: broadcasts the operator's view as
@@ -582,6 +582,7 @@ public class NdiDisplays {
                         output.accept(WORKLIGHT_ITEM.get());
                         output.accept(WORKLIGHT_REMOTE_ITEM.get());
                         output.accept(NDI_ROUTER_ITEM.get());
+                        dev.nano.ndidisplays.compat.rackworks.RackworksCompat.addItems(output::accept);
                         output.accept(WEB_TERMINAL_ITEM.get());
                         output.accept(COMPUTER_ITEM.get());
                         output.accept(VISION_SWITCHER_ITEM.get());
@@ -655,6 +656,7 @@ public class NdiDisplays {
 
     public NdiDisplays() {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        dev.nano.ndidisplays.compat.rackworks.RackworksCompat.registerGear(BLOCKS, ITEMS);
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
@@ -664,6 +666,9 @@ public class NdiDisplays {
         // Concert Stage Craft chain hoists draw their hook onto the LED bumper's shackle
         modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent e) ->
                 e.enqueueWork(dev.nano.ndidisplays.compat.concertstage.CscHoists::init));
+        modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent e) ->
+                e.enqueueWork(() -> dev.nano.ndidisplays.compat.rackworks.RackworksCompat.register(
+                        java.util.List.of(CAMERA_BE, ROUTER_BE, SWITCHER_BE, PRO_MONITOR_BE, PROJECTOR_BE))));
         net.minecraftforge.fml.ModLoadingContext.get().registerConfig(
                 net.minecraftforge.fml.config.ModConfig.Type.CLIENT, ClientConfig.SPEC);
         // Rigging limits are the server's call: a flown load has to obey the same caps for

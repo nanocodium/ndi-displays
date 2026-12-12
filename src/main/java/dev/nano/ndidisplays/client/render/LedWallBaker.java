@@ -51,6 +51,7 @@ public final class LedWallBaker {
     /** Texels rendered per LED cell — 6 resolves the R|G|B stripes; capped by texture size. */
     private static final int MAX_TEXELS_PER_LED = 6;
     private static final int MAX_TEXTURE_SIZE = 4096;
+    private static final int PLAIN_TEXTURE_SIZE = 1920;
     private static final long IDLE_EVICT_MS = 5_000;
 
     private static final class Baked {
@@ -149,6 +150,12 @@ public final class LedWallBaker {
                 (int) Math.floor(MAX_TEXTURE_SIZE / Math.max(gridW, gridH))));
         int width = Math.min(MAX_TEXTURE_SIZE, Math.max(16, (int) gridW * perLed));
         int height = Math.min(MAX_TEXTURE_SIZE, Math.max(16, (int) gridH * perLed));
+        if (!dev.nano.ndidisplays.ClientConfig.LED_PIXELS.get()) {
+            // Only the picture is baked, so the texture need not be finer than a picture.
+            float shrink = Math.min(1.0F, PLAIN_TEXTURE_SIZE / (float) Math.max(width, height));
+            width = Math.max(16, Math.round(width * shrink));
+            height = Math.max(16, Math.round(height * shrink));
+        }
 
         Baked baked = BAKED.computeIfAbsent(be.getBlockPos(), pos -> new Baked());
         baked.lastUsed = System.currentTimeMillis();
@@ -161,7 +168,7 @@ public final class LedWallBaker {
         GlStateManager._clearColor(0.0F, 0.0F, 0.0F, 0.0F);
         GlStateManager._clear(GL11C.GL_COLOR_BUFFER_BIT, Minecraft.ON_OSX);
 
-        shader.safeGetUniform("LedParams").set(gridW, gridH, 0.15F, be.getEffectiveBrightness());
+        shader.safeGetUniform("LedParams").set(gridW, gridH, ScreenVideo.ledGap(0.15F), be.getEffectiveBrightness());
         shader.safeGetUniform("LedParams2").set(be.getGamma(), (float) mode, (float) pxPerBlock, 0.06F);
         dev.nano.ndidisplays.block.CropWindow crop = be.crop();
         shader.safeGetUniform("UvRegion").set(crop.u0(), crop.v0(), crop.du(), crop.dv());

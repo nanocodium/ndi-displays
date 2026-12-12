@@ -94,7 +94,8 @@ export default defineConfig({
         text: 'On the same stage',
         items: [
           { text: 'Overview', link: '/stage/' },
-          { text: 'Extra Lights', link: '/stage/extra-lights' }
+          { text: 'Extra Lights', link: '/stage/extra-lights' },
+          { text: 'RackWorks', link: '/stage/rackworks' }
         ]
       },
       {

@@ -17,7 +17,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 /**
- * Adds a Drone controller button to vanilla Options / Controls, and registers the mod's
+ * Adds a button for this mod's options to vanilla Options and one for the drone controller to Controls, and registers the mod's
  * options page (camera range, drone controller) as its config screen.
  */
 public final class DroneOptionsHooks {
@@ -55,8 +55,12 @@ public final class DroneOptionsHooks {
             }
             int x = screen instanceof OptionsScreen ? 5 : screen.width / 2 + 5;
             int y = screen instanceof OptionsScreen ? 5 : 8;
-            event.addListener(Button.builder(Component.translatable("gui.ndidisplays.pad.open"),
-                    b -> Minecraft.getInstance().setScreen(new DronePadOptionsScreen(screen)))
+            boolean all = screen instanceof OptionsScreen;
+            event.addListener(Button.builder(Component.translatable(
+                            all ? "gui.ndidisplays.options.open" : "gui.ndidisplays.pad.open"),
+                    b -> Minecraft.getInstance().setScreen(all
+                            ? new dev.nano.ndidisplays.client.gui.NdiOptionsScreen(screen)
+                            : new DronePadOptionsScreen(screen)))
                     .bounds(x, y, 150, 20).build());
         }
     }

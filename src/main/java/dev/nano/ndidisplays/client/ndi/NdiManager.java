@@ -220,25 +220,38 @@ public final class NdiManager {
         if (wanted.isBlank()) {
             return false;
         }
-        String needle = wanted.toLowerCase(Locale.ROOT);
         synchronized (SOURCE_LOCK) {
-            DevolaySource match = null;
-            for (DevolaySource src : finder.getCurrentSources()) {
-                String sourceName = src.getSourceName();
-                if (sourceName.equals(wanted)) {
-                    match = src;
-                    break;
-                }
-                if (match == null && sourceName.toLowerCase(Locale.ROOT).contains(needle)) {
-                    match = src;
-                }
-            }
+            DevolaySource match = find(wanted);
             if (match == null) {
                 return false;
             }
             receiver.connect(match);
             return true;
         }
+    }
+
+    /**
+     * The source called {@code wanted}: its full name, else the sender's own name after the machine's,
+     * else whatever contains it. Without the middle step the camera at 1,-60,1 could find the one at
+     * 1,-60,10. Only inside {@link #SOURCE_LOCK}.
+     */
+    private static DevolaySource find(String wanted) {
+        String needle = wanted.toLowerCase(Locale.ROOT);
+        DevolaySource sender = null;
+        DevolaySource part = null;
+        for (DevolaySource src : finder.getCurrentSources()) {
+            String name = src.getSourceName();
+            if (name.equals(wanted)) {
+                return src;
+            }
+            if (sender == null && name.endsWith(" (" + wanted + ")")) {
+                sender = src;
+            }
+            if (part == null && name.toLowerCase(Locale.ROOT).contains(needle)) {
+                part = src;
+            }
+        }
+        return sender != null ? sender : part;
     }
 
     /**
@@ -261,19 +274,8 @@ public final class NdiManager {
         if (wanted.isBlank()) {
             return false;
         }
-        String needle = wanted.toLowerCase(Locale.ROOT);
         synchronized (SOURCE_LOCK) {
-            DevolaySource match = null;
-            for (DevolaySource src : finder.getCurrentSources()) {
-                String sourceName = src.getSourceName();
-                if (sourceName.equals(wanted)) {
-                    match = src;
-                    break;
-                }
-                if (match == null && sourceName.toLowerCase(Locale.ROOT).contains(needle)) {
-                    match = src;
-                }
-            }
+            DevolaySource match = find(wanted);
             if (match == null) {
                 router.clearSource();
                 return false;

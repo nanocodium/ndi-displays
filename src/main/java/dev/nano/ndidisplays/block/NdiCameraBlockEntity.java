@@ -1,25 +1,28 @@
 package dev.nano.ndidisplays.block;
 
 import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.compat.rackworks.Jack;
+import dev.nano.ndidisplays.compat.rackworks.VideoBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 
+import java.util.List;
+
 /**
  * Shared block entity for all camera rigs. Stores the NDI/output config
  * (server-authoritative, synced to clients) and computes the camera's view
  * position/rotation over time, including the jib sweep and track dolly motion.
  */
-public class NdiCameraBlockEntity extends BlockEntity {
+public class NdiCameraBlockEntity extends VideoBlockEntity {
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
@@ -27,8 +30,14 @@ public class NdiCameraBlockEntity extends BlockEntity {
     public record ViewState(Vec3 pos, float yaw, float pitch) {
     }
 
-    public static final int[] RES_W = {960, 1280, 1920};
-    public static final int[] RES_H = {540, 720, 1080};
+    /** The last two are 32:9, the shape of the ultrawide monitor. */
+    public static final int[] RES_W = {960, 1280, 1920, 2560, 5120};
+    public static final int[] RES_H = {540, 720, 1080, 720, 1440};
+
+    /** "1080p", or "1440p 32:9" for the wide ones. */
+    public static String resolutionName(int index) {
+        return RES_H[index] + "p" + (RES_W[index] > RES_H[index] * 2 ? " 32:9" : "");
+    }
 
     /** Matches the wire limit in {@code UpdateCameraConfigPacket} and the GUI edit box. */
     public static final int MAX_SOURCE_NAME = 128;
@@ -91,7 +100,7 @@ public class NdiCameraBlockEntity extends BlockEntity {
     private long trackCacheTime = Long.MIN_VALUE;
 
     public NdiCameraBlockEntity(BlockPos pos, BlockState state) {
-        super(NdiDisplays.CAMERA_BE.get(), pos, state);
+        super(NdiDisplays.CAMERA_BE.get(), pos, state, 0);
         tilt = defaultTilt();
     }
 
@@ -215,6 +224,7 @@ public class NdiCameraBlockEntity extends BlockEntity {
             }
         }
         setChanged();
+        videoOutChanged();
     }
 
     /** Live lens controls, independent of output and motion configuration. */
@@ -478,6 +488,35 @@ public class NdiCameraBlockEntity extends BlockEntity {
 
     // --- NBT / sync -------------------------------------------------------
 
+    // ------------------------------------------------------------------ SDI out (RackWorks' cables)
+
+    // Places from tools/models/cameras.py. None of them is on a part that moves.
+    private static final List<Jack> PTZ_JACK = List.of(Jack.camera(-6.4, 8.2, -22.8, 1.6));
+    private static final List<Jack> TRIPOD_JACK = List.of(Jack.camera(0.0, 75.0, -13.0, 1.6));
+    private static final List<Jack> JIB_JACK = List.of(Jack.camera(0.0, 44.0, -12.5, 1.6));
+    private static final List<Jack> TRACK_JACK = List.of(Jack.camera(0.0, 3.0, -19.0, 1.6));
+
+    @Override
+    public List<Jack> jacks() {
+        return switch (getKind()) {
+            case BROADCAST -> TRIPOD_JACK;
+            case PTZ -> PTZ_JACK;
+            case JIB -> JIB_JACK;
+            case TRACK -> TRACK_JACK;
+        };
+    }
+
+    /** The dolly's station is drawn the same way round whichever way the rig faces. */
+    @Override
+    public Direction jackFacing() {
+        return getKind() == CameraKind.TRACK ? Direction.SOUTH : getFacing();
+    }
+
+    @Override
+    public String videoOut() {
+        return getEffectiveSourceName();
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
@@ -566,7 +605,7 @@ public class NdiCameraBlockEntity extends BlockEntity {
                 box = box.minmax(trackPath.bounds().inflate(2.0));
             }
         }
-        return box;
+        return withCables(box);
     }
 
     @Override

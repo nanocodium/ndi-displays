@@ -268,7 +268,7 @@ public class DroneEntity extends Entity {
     public void applyConfig(String source, boolean live, int resolution, int fps, float fov, float maxSpeed) {
         entityData.set(SOURCE_NAME, Clamps.name(source, MAX_SOURCE_NAME));
         entityData.set(LIVE, live);
-        entityData.set(RESOLUTION, Clamps.i(resolution, 0, 2));
+        entityData.set(RESOLUTION, Clamps.i(resolution, 0, NdiCameraBlockEntity.RES_W.length - 1));
         int snapped = fps <= 24 ? 24 : fps <= 30 ? 30 : 60;
         entityData.set(FPS, snapped);
         entityData.set(FOV, Clamps.f(fov, 15.0F, 110.0F, 70.0F));

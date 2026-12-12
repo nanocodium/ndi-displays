@@ -70,6 +70,7 @@ public class KineticPanelRenderer implements BlockEntityRenderer<KineticWinchBlo
         if (be.getLevel() == null) {
             return;
         }
+        dev.nano.ndidisplays.client.face.ControlFaces.winch(be, partialTick, poseStack, buffers);
 
         // Slat / curtain blade: a thin vertical LED strip on one cable.
         if (be.getPayload() == KineticWinchBlockEntity.PAYLOAD_SLAT) {

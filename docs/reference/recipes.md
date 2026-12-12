@@ -9,7 +9,7 @@ outline: deep
 
 Crafts from `src/main/resources/data/ndidisplays/recipes/`. This table is regenerated on every `npm run docs:gen` / `docs:build`.
 
-**36** recipe files.
+**37** recipe files.
 
 | File | Type | Pattern | Keys / ingredients | Result |
 |------|------|---------|--------------------|--------|
@@ -35,6 +35,7 @@ Crafts from `src/main/resources/data/ndidisplays/recipes/`. This table is regene
 | `led_panel` | shaped | III / GRG / III | I=`minecraft:iron_ingot`, G=`minecraft:glowstone_dust`, R=`minecraft:redstone_block` | `ndidisplays:led_panel ×8` |
 | `multiview` | shaped | GGG / GRG / GGG | G=`minecraft:glass_pane`, R=`ndidisplays:led_panel` | `ndidisplays:multiview` |
 | `ndi_config_card` | shapeless | — | `minecraft:paper`, `minecraft:redstone`, `minecraft:iron_nugget` | `ndidisplays:ndi_config_card` |
+| `ndi_router_1u` | shaped | IRI | I=`minecraft:iron_ingot`, R=`ndidisplays:ndi_router` | `ndidisplays:ndi_router_1u` |
 | `ndi_router` | shaped | III / RCR / III | I=`minecraft:iron_ingot`, R=`minecraft:redstone`, C=`minecraft:comparator` | `ndidisplays:ndi_router` |
 | `pro_monitor` | shaped | GGG / IPI | G=`minecraft:glass`, I=`minecraft:iron_ingot`, P=`ndidisplays:led_panel` | `ndidisplays:pro_monitor` |
 | `projector` | shaped | III / GPI / III | I=`minecraft:iron_ingot`, G=`minecraft:glass`, P=`ndidisplays:led_panel` | `ndidisplays:projector` |

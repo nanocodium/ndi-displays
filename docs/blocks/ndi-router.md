@@ -16,7 +16,7 @@ See [Recipes](/reference/recipes) (`ndi_router.json`).
 
 ## Configuration
 
-Right-click → output name, patched source, optional resolution metadata (`1280` / `1920` / `2560` width presets in code).
+Press the numbered keys on the front to pick a source; the small screen shows what is patched. Right-click anywhere else for the settings: output name, patched source and test pattern.
 
 ## NDI behavior
 
@@ -32,4 +32,4 @@ Routing still needs the Runtime. No LED simulation on the block itself.
 
 ## Integrations
 
-None required.
+Optional: [RackWorks](/stage/rackworks) adds two BNC inputs, one output, and a 1U version for racks.

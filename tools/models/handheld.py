@@ -266,16 +266,22 @@ def handheld():
         m.slab("plastic", "z", (0, 12.2), 4.0, 3.0, 1.0, -13.4, -6.0, 0.4)
         m.ring("rubber", "z", (0, 12.2, 0), 0.9, 1.5, -14.6, -13.2, 24, 0.2)
         m.cyl("red", "z", (2.4, 10.0, 0), 0.6, -9.5, -8.8, 18, 0.1)
-        with m.at((4.0, 0, 3.6), "y", -78):
-            m.slab("plastic", "x", (7.4, -4.6), 6.0, 9.2, 0.6, -0.3, 0.4, 0.15)
-            m.slab("screen", "x", (7.4, -4.6), 5.0, 8.2, 0.2, 0.34, 0.46, 0)
+        # the monitor, folded out to the left and turned back to the operator; the live picture is put
+        # over the glass by HandheldView.java
+        with m.at((4.0, 0, 3.6), "y", 78):
+            m.slab("plastic", "x", (7.4, 4.6), 6.0, 9.2, 0.6, -0.3, 0.4, 0.15)
+            m.slab("screen", "x", (7.4, 4.6), 5.0, 8.2, 0.2, 0.34, 0.46, 0)
             with m.details():
-                m.box("blue", 0.44, 7.4, -8.4, 0.48, 9.6, -0.8, 0)
+                m.box("blue", 0.44, 7.4, 0.8, 0.48, 9.6, 8.4, 0)
                 for k, g in enumerate(("glow_violet", "glow_cyan", "glow_pink")):
-                    m.prism(g, "x", [(9.5, -2.2 - k * 2.3), (9.5, -2.5 - k * 2.3), (5.6, -3.3 - k * 2.3), (5.6, -1.4 - k * 2.3)], 0.46, 0.5, 0)
+                    m.prism(g, "x", [(9.5, 2.2 + k * 2.3), (9.5, 2.5 + k * 2.3), (5.6, 3.3 + k * 2.3), (5.6, 1.4 + k * 2.3)], 0.46, 0.5, 0)
         m.text("print", "4K", (-3.75, 8.8, -6.6), 1.6, "west")
     m.finish(outputs={"handheld_camera_item": held(3.2, 9)})
-    model_json("handheld_camera", "handheld_camera_item", "handheld_camera_atlas", gui=0.95, folder="item")
+    # level and facing ahead; where it hangs in its holder's own view is up to HandheldView.java
+    model_json("handheld_camera", "handheld_camera_item", "handheld_camera_atlas", gui=0.95, folder="item", display={
+        "thirdperson_righthand": {"rotation": [0, 0, 0], "translation": [0, 2.0, -1.0], "scale": [0.6] * 3},
+        "firstperson_righthand": {"rotation": [0, 0, 0], "scale": [0.9] * 3},
+        "firstperson_lefthand": {"rotation": [0, 0, 0], "scale": [0.9] * 3}})
 
 
 def controller(name, words, accent, keys):

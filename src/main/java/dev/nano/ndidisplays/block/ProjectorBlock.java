@@ -56,19 +56,22 @@ public class ProjectorBlock extends HorizontalDirectionalBlock implements Entity
     @Override
     @Nullable
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-        return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite())
+        return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection())
                 .setValue(HANGING, ctx.getClickedFace() == Direction.DOWN);
+    }
+
+    /** The pan that points the lens straight out of the block's front. */
+    public static float straightYaw(BlockState state) {
+        return state.getValue(FACING).toYRot();
     }
 
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity by,
                             ItemStack stack) {
         super.setPlacedBy(level, pos, state, by, stack);
-        // Aim along the placer's line of sight, so the projector starts pointing at what the
-        // rigger was looking at — like hanging a fixture roughly aimed, then trimming in the GUI.
-        if (!level.isClientSide && by != null
-                && level.getBlockEntity(pos) instanceof ProjectorBlockEntity projector) {
-            projector.initAim(by.getYRot() + 180.0F, -by.getXRot());
+        // Always level and square to the grid, pointing the way the placer faces; it is trimmed from there.
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof ProjectorBlockEntity projector) {
+            projector.initAim(straightYaw(state), 0.0F);
             level.sendBlockUpdated(pos, state, state, 3);
         }
     }

@@ -57,8 +57,12 @@ public class SwitcherBlock extends HorizontalDirectionalBlock implements EntityB
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
         if (level.isClientSide) {
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
-                    dev.nano.ndidisplays.client.ClientHooks.openSwitcher(pos));
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+                // the keys on it work by themselves; anywhere else opens the menu
+                if (player.isShiftKeyDown() || !dev.nano.ndidisplays.client.face.ControlFaces.press(pos)) {
+                    dev.nano.ndidisplays.client.ClientHooks.openSwitcher(pos);
+                }
+            });
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

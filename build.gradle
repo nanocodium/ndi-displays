@@ -121,6 +121,8 @@ logger.lifecycle("[ndidisplays] NDI runtime dir: ${ndiRuntimeDir}" +
 //   ./gradlew runTestkit          run it in the dev client
 // tools/testkit.py runs it against whole modpacks; see docs/devs/testing.md.
 sourceSets {
+    // RackWorks' add-on API as bare signatures (see its README): compiled against, never shipped
+    rackworksApi
     testkit {
         compileClasspath += main.output
         runtimeClasspath += main.output
@@ -128,6 +130,7 @@ sourceSets {
 }
 
 configurations {
+    rackworksApiCompileOnly.extendsFrom implementation
     testkitImplementation.extendsFrom implementation
     testkitCompileOnly.extendsFrom compileOnly
     testkitRuntimeOnly.extendsFrom runtimeOnly
@@ -238,6 +241,7 @@ repositories {
 jarJar.enable()
 
 dependencies {
+    compileOnly sourceSets.rackworksApi.output
     minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
 
     minecraftLibrary "me.walkerknapp:devolay:${devolayVersion}"

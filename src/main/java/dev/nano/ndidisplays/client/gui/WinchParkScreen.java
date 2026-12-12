@@ -43,6 +43,7 @@ public class WinchParkScreen extends Screen {
 
     @Override
     protected void init() {
+        font = SmoothFont.menus();
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
                 .bounds(width - 80, 5, 68, 18).build());
     }

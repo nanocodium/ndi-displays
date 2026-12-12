@@ -79,13 +79,20 @@ public final class RouterManager {
         }
     }
 
-    private static final Map<BlockPos, Entry> ROUTERS = new ConcurrentHashMap<>();
+    private static final Map<Key, Entry> ROUTERS = new ConcurrentHashMap<>();
+
+    /** A block, or a unit in the rack at {@code pos}. */
+    private record Key(BlockPos pos, int slot) {
+        static Key of(NdiRouterBlockEntity be) {
+            return new Key(be.getBlockPos(), be.rackSlot());
+        }
+    }
 
     private RouterManager() {
     }
 
     public static void register(NdiRouterBlockEntity be) {
-        ROUTERS.compute(be.getBlockPos(), (pos, old) -> {
+        ROUTERS.compute(Key.of(be), (key, old) -> {
             if (old != null) {
                 old.be = be;
                 old.dirty = true;
@@ -96,16 +103,16 @@ public final class RouterManager {
     }
 
     public static void unregister(NdiRouterBlockEntity be) {
-        Entry entry = ROUTERS.get(be.getBlockPos());
+        Entry entry = ROUTERS.get(Key.of(be));
         if (entry != null && entry.be == be) {
-            ROUTERS.remove(be.getBlockPos());
+            ROUTERS.remove(Key.of(be));
             entry.close();
         }
     }
 
     /** Called when a config sync lands, so the repatch happens immediately. */
-    public static void markDirty(BlockPos pos) {
-        Entry entry = ROUTERS.get(pos);
+    public static void markDirty(NdiRouterBlockEntity be) {
+        Entry entry = ROUTERS.get(Key.of(be));
         if (entry != null) {
             entry.dirty = true;
         }

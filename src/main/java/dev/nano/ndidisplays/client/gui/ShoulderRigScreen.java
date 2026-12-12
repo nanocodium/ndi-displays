@@ -10,7 +10,6 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -25,10 +24,8 @@ import java.util.function.DoubleConsumer;
  * Zoom applies live so the framing can be judged against the feed while dragging; everything
  * else is sent on Apply. The server owns the values and stores them on the stack.
  */
-public class ShoulderRigScreen extends Screen {
+public class ShoulderRigScreen extends NdiScreen {
 
-    private static final Component[] RES_NAMES = {
-            Component.literal("540p"), Component.literal("720p"), Component.literal("1080p")};
     private static final int[] FPS_PRESETS = {24, 30, 60};
 
     private final ItemStack rig;
@@ -69,8 +66,9 @@ public class ShoulderRigScreen extends Screen {
         addRenderableWidget(CycleButton.onOffBuilder(live)
                 .create(left, y, 128, 20, Component.translatable("gui.ndidisplays.camera.live"),
                         (btn, val) -> live = val));
-        addRenderableWidget(CycleButton.<Integer>builder(idx -> RES_NAMES[idx])
-                .withValues(0, 1, 2)
+        addRenderableWidget(CycleButton.<Integer>builder(idx -> Component.literal(
+                        dev.nano.ndidisplays.block.NdiCameraBlockEntity.resolutionName(idx)))
+                .withValues(0, 1, 2, 3, 4)
                 .withInitialValue(resolution)
                 .create(left + 132, y, 128, 20,
                         Component.translatable("gui.ndidisplays.camera.resolution"),
@@ -103,7 +101,7 @@ public class ShoulderRigScreen extends Screen {
         }).bounds(left, y, 260, 20).build());
         y += 26;
 
-        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.apply"),
+        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.winch.apply"),
                         b -> apply())
                 .bounds(cx - 130, y, 128, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
@@ -149,7 +147,7 @@ public class ShoulderRigScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(font, title, width / 2, 14, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         String custom = sourceBox.getValue().trim();
         String status = NdiManager.isAvailable()
                 ? "NDI output: " + (custom.isEmpty() ? defaultSourceName() : custom)

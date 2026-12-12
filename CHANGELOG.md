@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **RackWorks support, optional.** With [RackWorks](https://github.com/G0TH-mmy/Rackworks) 4.4 or newer, its BNC cables carry pictures from our cameras to the NDI router, switcher, projector and monitors. A **1U NDI Router** mounts in its racks with mains, SDI sockets, working front keys and a screen. Its laptop and tablet get an NDI Monitor app. Without RackWorks nothing else is missing.
+- **Keys you can press.** The router, vision switcher, Active Cam desk and chain hoist work from the buttons on the block itself, and their small screens show what they are doing. The camera winch and the handheld camera have menus.
+- **Handheld camera: V** looks through it while you keep walking. The wheel zooms. It can send up to 5120x1440.
+- **Settings for slower machines**: model texture quality, single LEDs on or off, projector beam on or off.
+- **Straighten** button in the projector menu.
+- Cameras can send 2560x720 and 5120x1440, the shape of the ultrawide monitor.
 - **LED Wall Bumper** (`ndidisplays:led_bumper`). The steel flying bar of an LED screen, as a detailed mesh: rounded square tube, pickup plate with five holes and gussets, galvanised bow shackle, cam-lock levers and locating pins, splice plates between neighbours, bolted end plates, WLL rating label. Placed on an LED panel it takes the panel's plane; side by side, bumpers join into one bar. Placed on LED ceiling tiles, it lies flat and flies an LED ceiling with its pixels facing down. Concert Stage Craft 1.1.1+ hoists lift it with the whole wall hanging under it, and draw their hook down onto the shackle. A hook one cell behind the screen line also takes it. Right under a truss, the shackle becomes a truss adapter with a half-coupler and the wall rides the truss. The block is in the `concertstage:hoist_load` tag.
 - **Pro Monitor hung upside down.** Click the underside of a block (a truss chord, a ceiling) and the monitor hangs from its foot, turned 180°. The picture is turned back so it reads upright, and the hitbox follows. Under a Concert Stage Craft truss it travels with the truss.
 - **Ultrawide Monitor** (`ndidisplays:ultrawide_monitor`). A curved 32:9 desk monitor, three blocks wide, showing one NDI source at its own resolution.
@@ -17,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Menus have a new look and a smooth, anti-aliased font.
+- The computer's desktop is redrawn, with new Prompter, Calculator and Timer apps.
+- A projector is placed level and square instead of at the angle you were looking.
+- The projector beam shows the picture's colours and fades with distance.
+- The ultrawide monitor is screen from edge to edge. **Picture** sets how other shapes fit: Fill, Stretch or Whole.
 - The **NDI Router** is a small square box for a table or front-of-house desk. Placed routers keep their place and settings.
 - The track dolly's camera is drawn where its picture is taken. It was drawn 60 cm too low.
 - The PTZ camera's picture is taken at its lens, 8 cm lower than before.
@@ -29,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Breaking an Active Cam desk, or losing its winches, while piloting left the player unable to walk.
+- Text no longer overlaps or runs out of its box in the menus.
+- A screen set to `MC Cam 1,-60,1` could pick up `MC Cam 1,-60,10`. The exact name now wins.
 - A drone or camera whose save held a broken angle or position froze the whole game as soon as it filmed. Broken values are now replaced, and a camera outside the world is skipped.
 - Another mod's picture, or the player's own body, no longer appears over the game window or a camera feed. With mods that run cameras of their own (Concert Stage Craft) our render hook moved their drawing onto the player's screen halfway through. And when any mod left its framebuffer bound, the window was not cleared, so the previous image stayed on it.
 - The game no longer crashes (`ArrayIndexOutOfBoundsException` in `RenderInfoMap`) when the render distance changes, or chunks load, while a camera is filming.

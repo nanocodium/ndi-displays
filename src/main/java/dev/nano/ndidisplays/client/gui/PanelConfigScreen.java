@@ -10,7 +10,6 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -20,7 +19,7 @@ import java.util.List;
  * Wall configuration screen ("LED processor"). Opened by right-clicking any panel;
  * edits and applies settings to the whole detected wall.
  */
-public class PanelConfigScreen extends Screen {
+public class PanelConfigScreen extends NdiScreen {
 
     /** Common rental-wall pixel pitches, stored as pixels per metre (block = 1 m). */
     private static final int[] PX_PER_BLOCK_PRESETS = {512, 384, 256, 208, 170, 128, 96, 64, 48, 32};
@@ -222,15 +221,15 @@ public class PanelConfigScreen extends Screen {
         renderBackground(graphics);
         drawNativeResolution(graphics,
                 dev.nano.ndidisplays.block.NativeResolution.of(anchor),
-                sourceBox == null ? source : sourceBox.getValue(), height - 44);
+                sourceBox == null ? source : sourceBox.getValue(), height - 48);
         super.render(graphics, mouseX, mouseY, partialTick);
 
         WallScanner.WallInfo wall = anchor.getWallInfo();
         String header = wall == null ? "" : String.format("%d×%d m wall — %d×%d px",
                 wall.width(), wall.height(), wall.width() * pxPerBlock, wall.height() * pxPerBlock);
-        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         graphics.drawCenteredString(font, header, width / 2, 26, 0xA0A0A0);
-        graphics.drawString(font, NdiManager.getStatus(), width / 2 - 130, height - 20,
+        graphics.drawString(font, NdiManager.getStatus(), width / 2 - 130, height - 16,
                 NdiManager.isAvailable() ? 0x60D060 : 0xE06060);
 
         // Scrollbar for the source picker, shown when the list overflows its rows.

@@ -14,7 +14,7 @@ import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 
 /**
- * Operator mode for the shoulder rig: the screen shows the lens's own framing, with viewfinder
+ * Operator mode for the shoulder rig and the handheld camera: the screen shows the lens's own framing, with viewfinder
  * markings over it, while the player still walks and turns normally.
  *
  * It does not take over the camera position — the rig already aims where the operator looks, so
@@ -30,7 +30,18 @@ public final class ShoulderOperatorMode {
     }
 
     public static boolean active() {
-        return active && wearing();
+        return active && (wearing() || holding());
+    }
+
+    /** Looking through the camera in the player's hands, which the worn rig goes before. */
+    public static boolean throughHandheld() {
+        return active() && !wearing();
+    }
+
+    private static boolean holding() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.player != null && (mc.player.getMainHandItem().is(NdiDisplays.HANDHELD_CAMERA_ITEM.get())
+                || mc.player.getOffhandItem().is(NdiDisplays.HANDHELD_CAMERA_ITEM.get()));
     }
 
     /**
@@ -39,7 +50,7 @@ public final class ShoulderOperatorMode {
      * so the caller can tell the player the rig has to be worn.
      */
     public static boolean setActive(boolean on) {
-        if (on && !wearing()) {
+        if (on && !wearing() && !holding()) {
             return false;
         }
         active = on;
@@ -94,9 +105,13 @@ public final class ShoulderOperatorMode {
                 return;
             }
             flushZoom();
+            if (active && !wearing() && !holding()) {
+                active = false; // put away
+                saveLens();
+            }
             while (Keys.TOGGLE.consumeClick()) {
                 Minecraft mc = Minecraft.getInstance();
-                if (!wearing()) {
+                if (!wearing() && !holding()) {
                     if (mc.player != null) {
                         mc.player.displayClientMessage(Component.translatable(
                                 "gui.ndidisplays.shoulder.not_worn"), true);
@@ -104,6 +119,9 @@ public final class ShoulderOperatorMode {
                     continue;
                 }
                 active = !active;
+                if (!active) {
+                    saveLens();
+                }
                 if (mc.player != null) {
                     mc.player.displayClientMessage(Component.translatable(active
                             ? "gui.ndidisplays.shoulder.operator_on"
@@ -126,9 +144,21 @@ public final class ShoulderOperatorMode {
             }
             Minecraft mc = Minecraft.getInstance();
             GuiGraphics g = event.getGuiGraphics();
-            drawLensView(mc, g);
             int w = mc.getWindow().getGuiScaledWidth();
             int h = mc.getWindow().getGuiScaledHeight();
+            boolean handheld = throughHandheld();
+            if (handheld) {
+                // The player's own view already has this lens and stands where the camera does, at
+                // full frame rate; only the shape of the frame is missing.
+                int frame = dev.nano.ndidisplays.ClientConfig.HANDHELD_RESOLUTION.get();
+                float aspect = dev.nano.ndidisplays.block.NdiCameraBlockEntity.RES_W[frame]
+                        / (float) dev.nano.ndidisplays.block.NdiCameraBlockEntity.RES_H[frame];
+                int side = Math.max(0, Math.round((w - h * aspect) / 2));
+                g.fill(0, 0, side, h, 0xFF000000);
+                g.fill(w - side, 0, w, h, 0xFF000000);
+            } else {
+                drawLensView(mc, g);
+            }
 
             // Safe area at 90%, the convention for framing action that must survive a crop.
             int mx = Math.round(w * 0.05F);
@@ -148,10 +178,14 @@ public final class ShoulderOperatorMode {
             ItemStack rig = mc.player == null
                     ? ItemStack.EMPTY
                     : mc.player.getItemBySlot(EquipmentSlot.CHEST);
-            String lens = String.format("%.0f°", ShoulderCameraItem.fov(rig));
-            g.drawString(mc.font, "● REC", mx + 2, my + 4, 0xFFE04A3A, true);
+            String lens = String.format("%.0f°", handheld
+                    ? dev.nano.ndidisplays.ClientConfig.HANDHELD_LENS.get() : ShoulderCameraItem.fov(rig));
+            boolean sending = handheld ? dev.nano.ndidisplays.client.ndi.NdiHost.shouldBroadcastHandheld()
+                    : ShoulderCameraItem.live(rig);
+            g.drawString(mc.font, sending ? "● REC" : "STANDBY", mx + 2, my + 4, sending ? 0xFFE04A3A : 0xFFB0B4BA, true);
             g.drawString(mc.font, lens, w - mx - 24, my + 4, 0xFFFFFFFF, true);
-            g.drawString(mc.font, Component.translatable("gui.ndidisplays.shoulder.operator_hud")
+            g.drawString(mc.font, Component.translatable(handheld
+                            ? "gui.ndidisplays.handheld.operator_hud" : "gui.ndidisplays.shoulder.operator_hud")
                     .getString(), mx + 2, h - my - 12, 0xC0C0C0C0, true);
         }
 
@@ -217,12 +251,28 @@ public final class ShoulderOperatorMode {
             if (!active() || mc.screen != null || delta == 0.0) {
                 return false;
             }
+            if (throughHandheld()) {
+                double lens = dev.nano.ndidisplays.ClientConfig.HANDHELD_LENS.get() * (delta > 0 ? ZOOM_STEP : 1.0F / ZOOM_STEP);
+                dev.nano.ndidisplays.ClientConfig.HANDHELD_LENS.set(Math.max(5.0, Math.min(100.0, lens)));
+                lensChanged = true;
+                return true;
+            }
             ItemStack rig = mc.player.getItemBySlot(EquipmentSlot.CHEST);
             float fov = ShoulderCameraItem.fov(rig) * (delta > 0 ? ZOOM_STEP : 1.0F / ZOOM_STEP);
             // Local first, so the view and the feed respond this frame.
             ShoulderCameraItem.setAim(rig, 0.0F, 0.0F, fov);
             zoomDirty = true;
             return true;
+        }
+
+        private static boolean lensChanged;
+
+        /** The handheld's lens is in the config file, which is not written on every notch. */
+        static void saveLens() {
+            if (lensChanged) {
+                lensChanged = false;
+                dev.nano.ndidisplays.ClientConfig.SPEC.save();
+            }
         }
 
         /** Scroll notches arrive faster than it is worth telling the server; one update a tick. */

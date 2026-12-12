@@ -22,7 +22,7 @@ import net.minecraft.resources.ResourceLocation;
  * Interactions: drag inside the window to move it, drag a corner or an edge to
  * resize, drag on empty preview to draw a fresh window. Full Frame resets.
  */
-public class VideoProcessorScreen extends Screen {
+public class VideoProcessorScreen extends NdiScreen {
 
     /** Hit radius for corner/edge handles, gui px. */
     private static final int HANDLE = 5;
@@ -112,7 +112,7 @@ public class VideoProcessorScreen extends Screen {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
 
-        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
 
         // Preview backdrop + live video.
         graphics.fill(pvX - 1, pvY - 1, pvX + pvW + 1, pvY + pvH + 1, 0xFF3C3C3C);

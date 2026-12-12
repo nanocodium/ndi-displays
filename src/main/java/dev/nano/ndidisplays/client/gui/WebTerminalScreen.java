@@ -30,7 +30,7 @@ import org.joml.Matrix4f;
  * Everything typed into the page is forwarded to Chromium; everything typed into the URL bar is
  * not, which is why the bar tracks focus explicitly rather than relying on where the mouse is.
  */
-public class WebTerminalScreen extends Screen {
+public class WebTerminalScreen extends NdiScreen {
 
     /** Fraction of the window height given to the page; the rest is the toolbar. */
     private static final float PAGE_FRACTION = 0.84F;
@@ -58,6 +58,11 @@ public class WebTerminalScreen extends Screen {
         this.resolution = terminal.getResolution();
         this.fps = terminal.getFps();
         this.broadcast = terminal.isBroadcasting();
+    }
+
+    @Override
+    protected boolean hasPanel() {
+        return false;
     }
 
     @Override

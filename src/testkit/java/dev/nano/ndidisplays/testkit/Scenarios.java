@@ -64,9 +64,9 @@ final class Scenarios {
     }
 
     /** Where the player stands; the superflat surface is one below. */
-    private static final BlockPos HOME = new BlockPos(0, -60, 0);
+    static final BlockPos HOME = new BlockPos(0, -60, 0);
     /** Centre of the area scenarios build in, in front of the player (south). */
-    private static final BlockPos STAGE = HOME.offset(0, 0, 8);
+    static final BlockPos STAGE = HOME.offset(0, 0, 8);
 
     private Scenarios() {
     }
@@ -93,6 +93,10 @@ final class Scenarios {
         all.add(new Engine.Scenario("blocks.pistons-and-explosions", Scenarios::violence));
         all.add(new Engine.Scenario("items.use-everything", Scenarios::everyItem));
         all.add(new Engine.Scenario("entities.lifecycle", Scenarios::entities));
+        all.add(new Engine.Scenario("compat.rackworks-cables", Cables::run));
+        all.add(new Engine.Scenario("compat.rackworks-rack", Rack::run));
+        all.add(new Engine.Scenario("compat.rackworks-app", Rack::app));
+        Interface.register(all);
         all.add(new Engine.Scenario("gui.monkey", Scenarios::guiMonkey));
         all.add(new Engine.Scenario("net.fuzz-packets", Scenarios::fuzzPackets));
         all.add(new Engine.Scenario("net.unloaded-positions", Scenarios::unloadedPositions));
@@ -127,16 +131,16 @@ final class Scenarios {
         e.ticks(60);
     }
 
-    private static ServerLevel level(Engine e) {
+    static ServerLevel level(Engine e) {
         return e.mc.getSingleplayerServer().overworld();
     }
 
-    private static ServerPlayer player(Engine e) {
+    static ServerPlayer player(Engine e) {
         return e.mc.getSingleplayerServer().getPlayerList().getPlayers().get(0);
     }
 
     /** Back to the spot every scenario starts from, looking at an empty stage. */
-    private static void home(Engine e) {
+    static void home(Engine e) {
         e.client(() -> e.mc.setScreen(null));
         e.server(() -> {
             ServerPlayer player = player(e);
@@ -156,7 +160,7 @@ final class Scenarios {
         e.ticks(4);
     }
 
-    private static void clear(Engine e) {
+    static void clear(Engine e) {
         e.server(() -> {
             for (BlockPos pos : BlockPos.betweenClosed(STAGE.offset(-12, 0, -6), STAGE.offset(12, 14, 14))) {
                 if (!level(e).getBlockState(pos).isAir()) {
@@ -167,18 +171,18 @@ final class Scenarios {
         });
     }
 
-    private static void fill(Engine e, BlockPos from, BlockPos to, BlockState state) {
+    static void fill(Engine e, BlockPos from, BlockPos to, BlockState state) {
         e.server(() -> BlockPos.betweenClosed(from, to).forEach(pos -> level(e).setBlock(pos, state, 3)));
     }
 
-    private static List<Block> blocks(String namespace) {
+    static List<Block> blocks(String namespace) {
         return ForgeRegistries.BLOCKS.getEntries().stream()
                 .filter(entry -> entry.getKey().location().getNamespace().equals(namespace))
                 .sorted(Comparator.comparing(entry -> entry.getKey().location().toString()))
                 .map(java.util.Map.Entry::getValue).toList();
     }
 
-    private static String name(Block block) {
+    static String name(Block block) {
         return String.valueOf(ForgeRegistries.BLOCKS.getKey(block));
     }
 
@@ -1055,7 +1059,7 @@ final class Scenarios {
                 .forEach(p -> level(e).setBlock(p, Blocks.GRASS_BLOCK.defaultBlockState(), 2)));
     }
 
-    private static List<Item> items() {
+    static List<Item> items() {
         return ForgeRegistries.ITEMS.getEntries().stream()
                 .filter(entry -> entry.getKey().location().getNamespace().equals(NdiDisplays.MODID))
                 .map(java.util.Map.Entry::getValue).toList();
@@ -1216,7 +1220,7 @@ final class Scenarios {
         e.check(opened >= 10, "only " + opened + " screens opened; the interaction path is broken");
     }
 
-    private static boolean ours(Screen screen) {
+    static boolean ours(Screen screen) {
         return screen != null && screen.getClass().getName().startsWith("dev.nano.ndidisplays");
     }
 

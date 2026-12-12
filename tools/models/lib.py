@@ -595,7 +595,7 @@ def write_obj(ob, names, path, move, turn, only, aside):
     return sum(len(by[k]) for k in by if names[k] in only)
 
 
-def model_json(name, mesh=None, atlas=None, gui=0.62, rotation=(25, 205, 0), lift=0, folder="block"):
+def model_json(name, mesh=None, atlas=None, gui=0.62, rotation=(25, 205, 0), lift=0, folder="block", display=None):
     data = {
         "parent": "minecraft:block/block", "loader": "forge:obj",
         "model": "ndidisplays:meshes/%s.obj" % (mesh or name), "flip_v": True, "automatic_culling": False,
@@ -605,6 +605,7 @@ def model_json(name, mesh=None, atlas=None, gui=0.62, rotation=(25, 205, 0), lif
             "fixed": {"rotation": [0, 180, 0], "scale": [0.8] * 3}, "head": {"scale": [0.6] * 3},
             "thirdperson_righthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.375] * 3},
             "firstperson_righthand": {"rotation": [0, 45, 0], "scale": [0.4] * 3}}}
+    data["display"].update(display or {})
     with open(os.path.join(ROOT, "models", folder, name + ".json"), "w", newline="\n") as fh:
         json.dump(data, fh, indent=2)
         fh.write("\n")

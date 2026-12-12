@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.nano.ndidisplays.ClientConfig;
 import dev.nano.ndidisplays.block.ProjectorBlockEntity;
 import dev.nano.ndidisplays.client.ClientSetup;
 import net.minecraft.client.Minecraft;
@@ -84,6 +85,9 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         if (ProjectorShadows.inDepthPass) {
             return; // the beam must not paint or line its own shadow map
         }
+        if (be.sockets() != null) {
+            be.sockets().draw(poseStack, buffers);
+        }
         ProjectorLight light = ProjectorLight.of(be);
         if (light == null) {
             if (dev.nano.ndidisplays.compat.concertstage.CscLifts.available()) {
@@ -153,10 +157,6 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
             texId = FallbackTextures.white();
         }
 
-        // The light itself: a faint additive cone out of the lens — the haze a projector cuts
-        // through a room. Short and tighter than the frustum, brightest at the lens.
-        drawBeam(be, lens, poseStack);
-
         shader.safeGetUniform("ProjParams").set(be.getBrightness(), be.getFeather(),
                 (float) mode, be.isAdditive() ? 1.0F : 0.0F);
         // The whole optical model, in the mesh's local space and from the lens's exact position:
@@ -167,16 +167,9 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         // inverts that to recover block-local positions before projecting them.
         shader.safeGetUniform("InvPoseMat").set(
                 new Matrix4f(poseStack.last().pose()).invert());
-        boolean shadowed = shadow.ready;
-        if (shadowed) {
-            Vec3 off = Vec3.atLowerCornerOf(mesh.anchor()).subtract(shadow.origin);
-            Matrix4f shadowMat = new Matrix4f(shadow.matrix)
-                    .translate((float) off.x, (float) off.y, (float) off.z);
-            shader.safeGetUniform("ShadowMat").set(shadowMat);
-            RenderSystem.setShaderTexture(1, shadow.target.getDepthTextureId());
-        }
-        shader.safeGetUniform("ShadowParams").set(ProjectorShadows.BIAS,
-                1.0F / ProjectorShadows.MAP_SIZE, shadowed ? 1.0F : 0.0F, shadow.farPlane);
+        java.util.function.Consumer<ShaderInstance> shadowUniforms = program -> shadow(program, mesh, shadow);
+        shadowUniforms.accept(shader);
+        drawBeam(be, lens, mesh.anchor(), texId, shadowUniforms, poseStack);
         shader.safeGetUniform("LensPos").set((float) lens.x, (float) lens.y, (float) lens.z, 0.0F);
 
         RenderSystem.setShader(() -> shader);
@@ -579,67 +572,137 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
 
     // ------------------------------------------------------------------ the visible beam
 
-    private static void drawBeam(ProjectorBlockEntity be, Vec3 lens, PoseStack poseStack) {
-        // Start at the chassis lens (a little below block centre, where the mesh's glass is),
-        // and open at the frustum's own angles so the haze IS the light cone, just shorter.
-        Vec3 origin = lens.add(0.0, -0.12, 0.0);
+    /** The shadow map and how to look things up in it, the same for the picture and the beam. */
+    private static void shadow(ShaderInstance program, Mesh mesh, ProjectorShadows.Shadow shadow) {
+        boolean shadowed = shadow.ready;
+        if (shadowed) {
+            Vec3 off = Vec3.atLowerCornerOf(mesh.anchor()).subtract(shadow.origin);
+            program.safeGetUniform("ShadowMat").set(new Matrix4f(shadow.matrix)
+                    .translate((float) off.x, (float) off.y, (float) off.z));
+            RenderSystem.setShaderTexture(1, shadow.target.getDepthTextureId());
+        }
+        program.safeGetUniform("ShadowParams").set(ProjectorShadows.BIAS,
+                1.0F / ProjectorShadows.MAP_SIZE, shadowed ? 1.0F : 0.0F, shadow.farPlane);
+    }
+
+    private static final int[][] FRUSTUM_EDGES = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7},
+            {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+
+    /**
+     * The light in the air between the lens and the wall: the frustum cut into slices facing the
+     * viewer, added up back to front or any other way, since light only adds. The shader colours
+     * them from the picture and cuts out what the shadow map says is behind something. Depth
+     * testing each slice hides what the room hides.
+     */
+    private static void drawBeam(ProjectorBlockEntity be, Vec3 lens, BlockPos anchor, int texture,
+                                 java.util.function.Consumer<ShaderInstance> shadowUniforms, PoseStack poseStack) {
+        ShaderInstance beam = ClientSetup.beamShader;
+        if (beam == null || be.getLevel() == null || !ClientConfig.PROJECTOR_BEAM.get()) {
+            return;
+        }
         Vec3 dir = lensDirection(be);
         Vec3 up = Math.abs(dir.y) > 0.999 ? new Vec3(0, 0, 1) : new Vec3(0, 1, 0);
         Vec3 right = dir.cross(up).normalize();
         Vec3 upv = right.cross(dir).normalize();
-
-        double len = Math.min(7.0, be.getFar() * 0.45);
         double tanV = Math.tan(Math.toRadians(be.getFov() * 0.5));
         double tanH = tanV * be.getAspect();
-        float alpha = 0.10F * be.getBrightness();
 
-        double near = 0.25;
-        Vec3 nearC = origin.add(dir.scale(near));
-        Vec3 farC = origin.add(dir.scale(len));
-        Vec3 nr = right.scale(tanH * near);
-        Vec3 nu = upv.scale(tanV * near);
-        Vec3[] nearR = {nearC.subtract(nr).subtract(nu), nearC.add(nr).subtract(nu),
-                nearC.add(nr).add(nu), nearC.subtract(nr).add(nu)};
-        Vec3 r = right.scale(tanH * len);
-        Vec3 u = upv.scale(tanV * len);
-        Vec3[] farR = {farC.subtract(r).subtract(u), farC.add(r).subtract(u),
-                farC.add(r).add(u), farC.subtract(r).add(u)};
-
-        // Not vanilla's position_color: its JSON declares alpha blending, which drawWithShader
-        // re-applies over the ONE/ONE below whenever the previously applied blend mode differed.
-        // With alpha 1 on every vertex the haze then drew as an opaque dark-grey cone, and it
-        // flickered with the order the block entities happened to render in. Our own program
-        // carries the additive blend in its JSON, so both agree.
-        ShaderInstance beam = ClientSetup.beamShader;
-        if (beam == null) {
-            return;
+        // No further than the light goes, so the slices are spent where there is something to see.
+        double reach = Math.min(be.getFar(), 48.0);
+        double hit = 1.0;
+        Vec3 world = Vec3.atLowerCornerOf(anchor).add(lens);
+        Vec3[] ends = frustumRect(world, dir, right, upv, tanH * 0.9, tanV * 0.9, reach, be.getShiftH(), be.getShiftV());
+        for (int i = 0; i < 5 && hit < reach; i++) {
+            Vec3 end = i == 4 ? world.add(dir.scale(reach)) : ends[i];
+            Vec3 start = world.add(end.subtract(world).normalize().scale(0.6));
+            var ray = be.getLevel().clip(new net.minecraft.world.level.ClipContext(start, end,
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE, null));
+            hit = Math.max(hit, ray.getLocation().subtract(world).dot(dir) + 1.5);
         }
+        double far = Math.min(reach, hit);
+
+        // keystone bends the frustum; a margin takes the bend in and the shader trims to the frame
+        double margin = 1.0 + 1.5 * (Math.abs(be.getKeystoneH()) + Math.abs(be.getKeystoneV()));
+        Matrix4f pose = poseStack.last().pose();
+        Vector4f[] corners = new Vector4f[8];
+        float nearest = Float.MAX_VALUE;
+        float farthest = -Float.MAX_VALUE;
+        for (int i = 0; i < 8; i++) {
+            double at = i < 4 ? 0.12 : far;
+            Vec3 c = frustumRect(lens, dir, right, upv, tanH * margin, tanV * margin, at,
+                    (float) (be.getShiftH() / margin), (float) (be.getShiftV() / margin))[i % 4];
+            corners[i] = pose.transform(new Vector4f((float) c.x, (float) c.y, (float) c.z, 1.0F));
+            nearest = Math.min(nearest, -corners[i].z);
+            farthest = Math.max(farthest, -corners[i].z);
+        }
+        nearest = Math.max(nearest, 0.06F);
+        if (farthest <= nearest) {
+            return; // all of it behind the viewer
+        }
+        int slices = 64 / ClientConfig.modelQuality().divisor;
+        float step = (farthest - nearest) / slices;
+
+        BufferBuilder builder = Tesselator.getInstance().getBuilder();
+        builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION);
+        float[][] cut = new float[12][];
+        for (int s = 0; s < slices; s++) {
+            float z = -(farthest - (s + 0.5F) * step);
+            int n = 0;
+            float mx = 0;
+            float my = 0;
+            for (int[] e : FRUSTUM_EDGES) {
+                Vector4f a = corners[e[0]];
+                Vector4f b = corners[e[1]];
+                if (a.z < z == b.z < z) {
+                    continue;
+                }
+                float t = (z - a.z) / (b.z - a.z);
+                cut[n] = new float[]{Mth.lerp(t, a.x, b.x), Mth.lerp(t, a.y, b.y), 0};
+                mx += cut[n][0];
+                my += cut[n][1];
+                n++;
+            }
+            if (n < 3) {
+                continue;
+            }
+            mx /= n;
+            my /= n;
+            for (int i = 0; i < n; i++) {
+                cut[i][2] = (float) Math.atan2(cut[i][1] - my, cut[i][0] - mx);
+            }
+            java.util.Arrays.sort(cut, 0, n, java.util.Comparator.comparingDouble(c -> c[2]));
+            for (int i = 2; i < n; i++) {
+                builder.vertex(cut[0][0], cut[0][1], z).endVertex();
+                builder.vertex(cut[i - 1][0], cut[i - 1][1], z).endVertex();
+                builder.vertex(cut[i][0], cut[i][1], z).endVertex();
+            }
+        }
+
+        Matrix4f toLocal = new Matrix4f(pose).invert();
+        Vector4f eye = toLocal.transform(new Vector4f(0, 0, 0, 1));
+        beam.safeGetUniform("InvPoseMat").set(toLocal);
+        beam.safeGetUniform("ProjectorMat").set(projectorMatrix(be, lens));
+        beam.safeGetUniform("ProjParams").set(be.getBrightness(), be.getFeather(), (float) be.getTestPattern(), 1.0F);
+        beam.safeGetUniform("LensPos").set((float) lens.x, (float) lens.y, (float) lens.z, 0.0F);
+        beam.safeGetUniform("EyePos").set(eye.x, eye.y, eye.z, 0.0F);
+        beam.safeGetUniform("BeamParams").set(step,
+                (float) (net.minecraft.Util.getMillis() % 3_600_000L) / 1000.0F, (float) reach, 0.0F);
+        shadowUniforms.accept(beam);
+
         RenderSystem.setShader(() -> beam);
+        RenderSystem.setShaderTexture(0, texture);
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,
                 com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE);
         RenderSystem.disableCull();
-        Matrix4f mat = poseStack.last().pose();
-        BufferBuilder builder = Tesselator.getInstance().getBuilder();
-        builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        for (int i = 0; i < 4; i++) {
-            int j = (i + 1) % 4;
-            beamVertex(builder, mat, nearR[i], alpha);
-            beamVertex(builder, mat, nearR[j], alpha);
-            beamVertex(builder, mat, farR[j], 0.0F);
-            beamVertex(builder, mat, farR[i], 0.0F);
-        }
         BufferUploader.drawWithShader(builder.end());
+        RenderSystem.enableCull();
         RenderSystem.depthMask(true);
         RenderSystem.disableBlend();
-    }
-
-    private static void beamVertex(BufferBuilder b, Matrix4f mat, Vec3 v, float alpha) {
-        b.vertex(mat, (float) v.x, (float) v.y, (float) v.z)
-                .color(alpha, alpha, alpha * 1.06F, 1.0F)
-                .endVertex();
+        RenderSystem.defaultBlendFunc();
     }
 
     // ------------------------------------------------------------------ calibration frustum

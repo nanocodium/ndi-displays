@@ -18,11 +18,17 @@ See [Recipes](/reference/recipes) (`ultrawide_monitor.json`).
 
 Right-click any part: pick the source, set brightness. The [NDI Configuration Card](/items/ndi-config-card) writes its stored name onto it.
 
-A 32:9 source fills the panel. A narrower one, such as a 16:9 program feed, is shown whole in the middle with black at the sides.
+The whole panel is screen: 32:9, the shape of a real 5120x1440 monitor. A camera set to **5120x1440** or **2560x720** fits it exactly. For any other shape, **Picture** picks what happens:
+
+| Picture | Result for a 16:9 feed |
+|---------|------------------------|
+| Fill (default) | Edge to edge, top and bottom cut off |
+| Stretch | Edge to edge, pulled wide |
+| Whole | All of it, dark at the sides |
 
 ## NDI behavior
 
-**Receive.** Direct video, like the [Pro Monitor](/blocks/pro-monitor).
+**Receive.** Direct video, like the [Pro Monitor](/blocks/pro-monitor). With [RackWorks](/stage/rackworks), a BNC cable patches it directly.
 
 ## Limits
 

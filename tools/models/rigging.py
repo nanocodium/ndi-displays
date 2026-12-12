@@ -156,9 +156,6 @@ def winch():
     m.slab("plastic", "z", (6.0, 12.2), 2.9, 1.5, 0.14, 5.46, 5.7, 0.05)
     with m.details():
         m.slab("screen", "z", (6.3, 12.2), 1.8, 1.0, 0.08, 5.44, 5.47, 0)
-        for k in range(2):
-            m.cyl("glow_green" if k else "glow_amber", "z", (5.0, 12.5 - k * 0.6, 0), 0.16, 5.43, 5.47, 16, 0)
-    m.text("glow_cyan", "4.35m", (6.3, 12.2, 5.44), 0.6, "north")
     m.text("print", "WINCH 250", (9.6, 12.6, 5.65), 0.62, "north")
     m.text("print_dim", "SWL 250 kg", (9.6, 11.9, 5.65), 0.44, "north")
     m.text("print", "WINCH 250", (8.0, 12.4, 10.35), 0.7, "south")
@@ -222,7 +219,7 @@ def chain_hoist():
         m.ring("steel", "z", (x, 9.9, 0), 0.36, 0.48, 3.92, 4.1, 24, 0.02)
         m.cyl(c, "z", (x, 9.9, 0), 0.37, 3.84, 4.1, 24, 0.06)
         m.text("print", w, (x, 9.15, 4.05), 0.34, "north")
-    m.text("print", "1000 kg", (8, 8.45, 4.05), 0.55, "north")
+    m.slab("gloss", "z", (8, 8.42), 3.6, 0.86, 0.1, 3.98, 4.1, 0.03)                  # shows the chain out, live
     # hazard band, load chain guide, chain bag
     m.slab("steel", "y", (8, 8), 1.9, 1.9, 0.4, 5.2, 6.0, 0.10)
     m.lathe("steel", "y", (8, 0, 8), [(0.72, 5.3), (0.85, 4.9), (0.62, 4.8)], 24)

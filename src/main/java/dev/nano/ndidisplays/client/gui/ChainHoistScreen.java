@@ -10,7 +10,6 @@ import dev.nano.ndidisplays.net.NetworkHandler;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.Locale;
@@ -24,7 +23,7 @@ import java.util.Locale;
  * cannot be hit by accident. Group commands are separated from the single-motor ones,
  * because "up" and "up, all four of them" are not the same button anywhere in a venue.
  */
-public class ChainHoistScreen extends Screen {
+public class ChainHoistScreen extends NdiScreen {
 
     /**
      * Row origins, measured from the top of the pendant panel rather than the top of the
@@ -182,7 +181,7 @@ public class ChainHoistScreen extends Screen {
 
         int left = width / 2 - 110;
         int top = top();
-        graphics.drawCenteredString(font, title, width / 2, top + ROW_TITLE, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, ROW_TITLE, 0xFFFFFF);
 
         // --- Status lamp -----------------------------------------------------
         HoistStatus status = hoist.getStatus();

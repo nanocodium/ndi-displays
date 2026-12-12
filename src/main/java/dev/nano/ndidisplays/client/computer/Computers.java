@@ -36,7 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Mod.EventBusSubscriber(modid = NdiDisplays.MODID, value = Dist.CLIENT)
 public final class Computers {
 
-    /** A machine goes to sleep when nothing has drawn or used it for this long. */
+    /** A machine stops painting when nothing has drawn or used it for this long. */
     private static final long IDLE_MS = 10_000L;
 
     public static final class Entry {
@@ -111,9 +111,15 @@ public final class Computers {
         Iterator<Map.Entry<BlockPos, Entry>> it = COMPUTERS.entrySet().iterator();
         while (it.hasNext()) {
             Entry e = it.next().getValue();
-            if (now - e.lastSeen > IDLE_MS || e.be == null || e.be.isRemoved()) {
+            if (e.be == null || e.be.isRemoved()) {
                 shutdownEntry(e);
                 it.remove();
+                continue;
+            }
+            // Out of sight it only keeps painting for whoever receives it over NDI. What is open
+            // on it stays open, so a timer is still right when someone comes back.
+            if (now - e.lastSeen > IDLE_MS
+                    && !dev.nano.ndidisplays.client.CameraFeedManager.computerWatched(e.be.getBlockPos())) {
                 continue;
             }
             if (now < e.nextFrame) {
@@ -132,14 +138,18 @@ public final class Computers {
                 e.target.destroyBuffers();
             }
             e.target = new TextureTarget(w, h, false, Minecraft.ON_OSX);
+            // shown at any size but its own, unfiltered letters come out ragged
+            e.target.setFilterMode(org.lwjgl.opengl.GL11.GL_LINEAR);
         }
         String name = e.be.getEffectiveSourceName();
-        if (e.os == null || !e.os.name.equals(name)) {
+        if (e.os == null || !e.os.name.equals(name) && !e.os.rename(name)) {
             if (e.os != null) {
                 e.os.shutdown();
             }
             e.os = new ComputerOS(name, e.be.getBlockPos());
         }
+
+        e.os.machine = e.be;
 
         // Logical layout size: the OS thinks in points, the GPU scales them to the output.
         int scale = Math.max(1, h / ComputerOS.LOGICAL_H);
@@ -166,7 +176,14 @@ public final class Computers {
             GuiGraphics g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
             e.os.render(g, lw, lh);
             g.flush();
+            // Blending leaves holes in the alpha; a screen has none.
+            com.mojang.blaze3d.platform.GlStateManager._disableScissorTest();
+            com.mojang.blaze3d.platform.GlStateManager._colorMask(false, false, false, true);
+            com.mojang.blaze3d.platform.GlStateManager._clearColor(0.0F, 0.0F, 0.0F, 1.0F);
+            com.mojang.blaze3d.platform.GlStateManager._clear(org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT, Minecraft.ON_OSX);
         } finally {
+            com.mojang.blaze3d.platform.GlStateManager._disableScissorTest();
+            com.mojang.blaze3d.platform.GlStateManager._colorMask(true, true, true, true);
             RenderSystem.setProjectionMatrix(oldProjection, oldSorting);
             modelView.popPose();
             RenderSystem.applyModelViewMatrix();

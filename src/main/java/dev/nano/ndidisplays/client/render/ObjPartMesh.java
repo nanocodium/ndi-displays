@@ -43,12 +43,13 @@ public final class ObjPartMesh {
         return CACHE.computeIfAbsent(name, ObjPartMesh::load);
     }
 
-    /** Where the lighter version of a mesh takes over, blocks from the camera. */
+    /** Where the lighter version of a mesh takes over at full quality, blocks from the camera. */
     private static final double FAR = 22.0;
 
     /** The mesh as seen from that far off: {@code name_far} stands in at a distance. */
     public static ObjPartMesh get(String name, double distanceSq) {
-        return get(distanceSq > FAR * FAR ? name + "_far" : name);
+        double far = FAR / dev.nano.ndidisplays.ClientConfig.modelQuality().divisor;
+        return get(distanceSq > far * far ? name + "_far" : name);
     }
 
     /** How far the camera drawing block entities (the player's, or a capture's) is from a block. */

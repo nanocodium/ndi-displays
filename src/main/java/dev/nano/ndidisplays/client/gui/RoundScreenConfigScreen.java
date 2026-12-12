@@ -9,7 +9,6 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -19,7 +18,7 @@ import java.util.List;
  * Circular screen configuration: NDI source, pixel pitch, brightness, test pattern —
  * and the disc radius, which is what makes this screen a circle of any size.
  */
-public class RoundScreenConfigScreen extends Screen {
+public class RoundScreenConfigScreen extends NdiScreen {
 
     private static final int[] PX_PER_BLOCK_PRESETS = {512, 384, 256, 208, 170, 128, 96, 64, 48, 32};
 
@@ -148,10 +147,10 @@ public class RoundScreenConfigScreen extends Screen {
         renderBackground(graphics);
         drawNativeResolution(graphics,
                 dev.nano.ndidisplays.block.NativeResolution.of(screen),
-                sourceBox == null ? source : sourceBox.getValue(), height - 44);
+                sourceBox == null ? source : sourceBox.getValue(), height - 48);
         super.render(graphics, mouseX, mouseY, partialTick);
         int left = width / 2 - 132;
-        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         graphics.drawString(font, NdiManager.getStatus(), left, height - 16,
                 NdiManager.isAvailable() ? 0x60D060 : 0xE06060);
         if (picker != null) {

@@ -36,9 +36,24 @@ final class UltrawideRenderer {
         if (tex == 0) {
             return;
         }
-        // Shown whole and undistorted: anything narrower than 32:9 gets dark sides, as on the real thing.
-        float shown = Math.min(1.0F, ScreenVideo.aspect(source, ASPECT) / ASPECT);
-        float tall = Math.min(1.0F, ASPECT / ScreenVideo.aspect(source, ASPECT));
+        // How much of the glass the picture covers, and how much of the picture is used.
+        float wide = ScreenVideo.aspect(source, ASPECT) / ASPECT;
+        float shown = 1.0F;
+        float tall = 1.0F;
+        float du = 1.0F;
+        float dv = 1.0F;
+        switch (be.getFit()) {
+            case WHOLE -> {
+                shown = Math.min(1.0F, wide);
+                tall = Math.min(1.0F, 1.0F / wide);
+            }
+            case FILL -> {
+                du = Math.min(1.0F, 1.0F / wide);
+                dv = Math.min(1.0F, wide);
+            }
+            default -> {
+            }
+        }
         float middle = (Y0 + Y1) / 2.0F;
         float y0 = middle - (Y1 - Y0) / 2.0F * tall;
         float y1 = middle + (Y1 - Y0) / 2.0F * tall;
@@ -66,8 +81,8 @@ final class UltrawideRenderer {
             float r = RADIUS - LIFT;
             float x = 0.5F + r * (float) Math.sin(angle);
             float z = MIDDLE_Z - RADIUS + r * (float) Math.cos(angle);
-            b.vertex(mat, x, y1, z).uv(u, 0.0F).endVertex();
-            b.vertex(mat, x, y0, z).uv(u, 1.0F).endVertex();
+            b.vertex(mat, x, y1, z).uv(0.5F + (u - 0.5F) * du, 0.5F - dv / 2.0F).endVertex();
+            b.vertex(mat, x, y0, z).uv(0.5F + (u - 0.5F) * du, 0.5F + dv / 2.0F).endVertex();
         }
         BufferUploader.drawWithShader(b.end());
         RenderSystem.polygonOffset(0.0F, 0.0F);

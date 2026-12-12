@@ -1,0 +1,511 @@
+package dev.nano.ndidisplays.testkit;
+
+import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.block.ProjectorBlockEntity;
+import dev.nano.ndidisplays.client.ShoulderOperatorMode;
+import dev.nano.ndidisplays.client.computer.ComputerOS;
+import dev.nano.ndidisplays.client.computer.Computers;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.registries.ForgeRegistries;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Does everything open, look right, and do something when it is pressed? */
+final class Interface {
+
+    /** Blocks that rightly open nothing when used bare-handed. */
+    private static final List<String> NO_MENU = List.of("worklight", "camera_track", "led_bumper", "winch_park_monitor");
+
+    private static final BlockPos SPOT = Scenarios.STAGE.above().north(5);
+
+    private Interface() {
+    }
+
+    static void register(List<Engine.Scenario> all) {
+        all.add(new Engine.Scenario("ui.menus", Interface::menus));
+        all.add(new Engine.Scenario("ui.buttons", Interface::buttons));
+        all.add(new Engine.Scenario("ui.keys-on-the-gear", Interface::keys));
+        all.add(new Engine.Scenario("ui.computer", Interface::computer));
+        all.add(new Engine.Scenario("ui.handheld", Interface::handheld));
+        all.add(new Engine.Scenario("ui.beam", Interface::beam));
+    }
+
+    private static Block block(String id) {
+        return ForgeRegistries.BLOCKS.getValue(new ResourceLocation(NdiDisplays.MODID, id));
+    }
+
+    private static void photo(Engine e, String name) {
+        e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save(name);
+    }
+
+    private static void scale(Engine e, int scale) {
+        e.client(() -> {
+            e.mc.options.guiScale().set(scale);
+            e.mc.resizeDisplay();
+        });
+    }
+
+    /** Places it the way a player standing south of it would, facing them. */
+    private static void place(Engine e, Block block, BlockPos pos) {
+        e.server(() -> {
+            ServerPlayer player = Scenarios.player(e);
+            Scenarios.level(e).setBlock(pos.below(), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+            player.teleportTo(Scenarios.level(e), pos.getX() + 0.5, pos.getY(), pos.getZ() + 2.5, 180, 30);
+            ItemStack stack = new ItemStack(block);
+            player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+            player.gameMode.useItemOn(player, Scenarios.level(e), stack, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(Vec3.atBottomCenterOf(pos), Direction.UP, pos.below(), false));
+            player.getInventory().clearContent();
+        });
+        e.ticks(6);
+    }
+
+    private static void use(Engine e, BlockPos pos) {
+        e.client(() -> {
+            // not looking at it, so a key on it cannot take the press
+            e.mc.player.setXRot(-90);
+            e.mc.gameMode.useItemOn(e.mc.player, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(Vec3.atCenterOf(pos), Direction.SOUTH, pos, false));
+        });
+        e.ticks(4);
+    }
+
+    private static void menus(Engine e) {
+        int before = e.client(() -> e.mc.options.guiScale().get());
+        try {
+            scale(e, 2);
+            for (Block block : Scenarios.blocks(NdiDisplays.MODID)) {
+                Scenarios.home(e);
+                place(e, block, SPOT);
+                use(e, SPOT);
+                String id = ForgeRegistries.BLOCKS.getKey(block).getPath();
+                if (e.client(() -> Scenarios.ours(e.mc.screen))) {
+                    e.ticks(10);
+                    photo(e, "menu-" + id);
+                    overlaps(e, id);
+                } else {
+                    Testkit.LOG.info("[testkit] no menu: {}", id);
+                    e.check(NO_MENU.contains(id) || block.asItem() == net.minecraft.world.item.Items.AIR, id + " opens no menu");
+                }
+            }
+            for (Item item : Scenarios.items()) {
+                if (item instanceof net.minecraft.world.item.BlockItem) {
+                    continue;
+                }
+                Scenarios.home(e);
+                e.server(() -> Scenarios.player(e).setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item)));
+                e.ticks(3);
+                e.client(() -> e.mc.gameMode.useItem(e.mc.player, InteractionHand.MAIN_HAND));
+                e.ticks(8);
+                String id = ForgeRegistries.ITEMS.getKey(item).getPath();
+                if (e.client(() -> Scenarios.ours(e.mc.screen))) {
+                    photo(e, "menu-item-" + id);
+                    overlaps(e, id);
+                } else {
+                    Testkit.LOG.info("[testkit] no menu: item {}", id);
+                }
+            }
+            Scenarios.home(e);
+            sub(e, "options", () -> new dev.nano.ndidisplays.client.gui.NdiOptionsScreen(null));
+            sub(e, "drone-pad", () -> new dev.nano.ndidisplays.client.gui.DronePadOptionsScreen(null));
+            sub(e, "drone-sticks", () -> new dev.nano.ndidisplays.client.gui.DroneStickCalibrateScreen(null));
+            sub(e, "card", () -> new dev.nano.ndidisplays.client.gui.NdiCardScreen(InteractionHand.MAIN_HAND, ""));
+            sub(e, "shoulder", () -> new dev.nano.ndidisplays.client.gui.ShoulderRigScreen(
+                    new ItemStack(ForgeRegistries.ITEMS.getValue(new ResourceLocation(NdiDisplays.MODID, "shoulder_camera")))));
+            place(e, block("led_panel"), SPOT);
+            sub(e, "dmx-slots", () -> new dev.nano.ndidisplays.client.gui.ScreenDmxSlotsScreen(e.mc.level.getBlockEntity(SPOT), null));
+            sub(e, "video-processor", () -> new dev.nano.ndidisplays.client.gui.VideoProcessorScreen(null, SPOT, "",
+                    new dev.nano.ndidisplays.block.CropWindow()));
+            // what "Auto" makes of an ordinary window: the menus have to find the room themselves
+            scale(e, 3);
+            for (String id : List.of("kinetic_winch", "projector", "curved_screen", "chain_hoist", "vision_switcher", "led_panel", "computer")) {
+                Scenarios.home(e);
+                place(e, block(id), SPOT);
+                use(e, SPOT);
+                e.ticks(4);
+                photo(e, "small-" + id);
+                overlaps(e, id + " in a small window");
+            }
+        } finally {
+            scale(e, before);
+            Scenarios.home(e);
+        }
+    }
+
+    private static void sub(Engine e, String name, java.util.function.Supplier<Screen> menu) {
+        e.client(() -> e.mc.setScreen(menu.get()));
+        e.ticks(4);
+        photo(e, "menu-" + name);
+        overlaps(e, name);
+        e.client(() -> e.mc.setScreen(null));
+    }
+
+    private static List<AbstractWidget> widgets(Screen screen) {
+        List<AbstractWidget> all = new ArrayList<>();
+        for (var child : screen.children()) {
+            if (child instanceof AbstractWidget w && w.visible) {
+                all.add(w);
+            }
+        }
+        return all;
+    }
+
+    /** Two controls on the same spot, or one off the edge, cannot both be pressed. */
+    private static void overlaps(Engine e, String id) {
+        for (String hit : e.atFrameEnd(() -> TextProbe.collisions(e.mc.screen))) {
+            e.problem(id + ": " + hit);
+        }
+        e.client(() -> {
+            List<AbstractWidget> all = widgets(e.mc.screen);
+            for (int i = 0; i < all.size(); i++) {
+                AbstractWidget a = all.get(i);
+                if (a.getX() < 0 || a.getY() < 0 || a.getX() + a.getWidth() > e.mc.screen.width
+                        || a.getY() + a.getHeight() > e.mc.screen.height) {
+                    e.problem(id + ": '" + a.getMessage().getString() + "' sticks out of the window");
+                }
+                for (int j = i + 1; j < all.size(); j++) {
+                    AbstractWidget b = all.get(j);
+                    if (a.getX() < b.getX() + b.getWidth() && b.getX() < a.getX() + a.getWidth()
+                            && a.getY() < b.getY() + b.getHeight() && b.getY() < a.getY() + a.getHeight()) {
+                        e.problem(id + ": '" + a.getMessage().getString() + "' overlaps '" + b.getMessage().getString() + "'");
+                    }
+                }
+            }
+        });
+    }
+
+    private static String labels(Engine e) {
+        return e.client(() -> {
+            StringBuilder all = new StringBuilder(String.valueOf(e.mc.screen == null ? null : e.mc.screen.getClass()));
+            if (e.mc.screen != null) {
+                for (AbstractWidget w : widgets(e.mc.screen)) {
+                    all.append('|').append(w.getMessage().getString()).append(w.active).append(w.getX()).append(',').append(w.getY());
+                }
+            }
+            return all.toString();
+        });
+    }
+
+    private static String saved(Engine e, BlockPos pos) {
+        return e.server(() -> {
+            BlockEntity be = Scenarios.level(e).getBlockEntity(pos);
+            return be == null ? "" : String.valueOf(be.saveWithoutMetadata());
+        });
+    }
+
+    /** Presses each control of each menu once on a fresh block; something has to come of it. */
+    private static void buttons(Engine e) {
+        for (Block block : Scenarios.blocks(NdiDisplays.MODID)) {
+            if (block.asItem() == net.minecraft.world.item.Items.AIR) {
+                continue;
+            }
+            String id = ForgeRegistries.BLOCKS.getKey(block).getPath();
+            int count = 1;
+            for (int i = 0; i < count; i++) {
+                Scenarios.home(e);
+                place(e, block, SPOT);
+                use(e, SPOT);
+                if (!e.client(() -> Scenarios.ours(e.mc.screen))) {
+                    break;
+                }
+                count = e.client(() -> widgets(e.mc.screen).size());
+                int n = i;
+                String before = labels(e) + saved(e, SPOT);
+                String label = e.client(() -> {
+                    List<AbstractWidget> all = widgets(e.mc.screen);
+                    if (n >= all.size() || !all.get(n).active || all.get(n) instanceof net.minecraft.client.gui.components.EditBox) {
+                        return null;
+                    }
+                    AbstractWidget w = all.get(n);
+                    String text = w.getMessage().getString();
+                    double x = w.getX() + w.getWidth() * 0.62;
+                    double y = w.getY() + w.getHeight() / 2.0;
+                    e.mc.screen.mouseClicked(x, y, 0);
+                    if (e.mc.screen != null) { // some buttons close the menu
+                        e.mc.screen.mouseReleased(x, y, 0);
+                    }
+                    return text;
+                });
+                if (label == null) {
+                    continue;
+                }
+                e.ticks(4);
+                if (before.equals(labels(e) + saved(e, SPOT))) {
+                    Testkit.LOG.info("[testkit] nothing happens: {} '{}'", id, label);
+                }
+                e.client(() -> e.mc.setScreen(null));
+                e.ticks(1);
+                e.check(e.client(() -> e.mc.getCameraEntity() == e.mc.player), id + " '" + label + "' keeps the player's view after its menu is closed");
+                e.client(() -> e.mc.setCameraEntity(e.mc.player));
+            }
+        }
+        Scenarios.home(e);
+    }
+
+    /** The player's eye at that point, looking at that one. */
+    private static void look(Engine e, double x, double y, double z, double tx, double ty, double tz) {
+        e.server(() -> {
+            ServerPlayer player = Scenarios.player(e);
+            player.getAbilities().flying = true;
+            player.onUpdateAbilities();
+            float yaw = (float) Math.toDegrees(Math.atan2(x - tx, tz - z));
+            float pitch = (float) Math.toDegrees(Math.atan2(y - ty, Math.hypot(tx - x, tz - z)));
+            player.teleportTo(Scenarios.level(e), x, y - player.getEyeHeight(), z, yaw, pitch);
+        });
+        e.ticks(4);
+    }
+
+    /** Presses the gear's own keys with the crosshair, as a player does. */
+    private static void keys(Engine e) {
+        for (String id : List.of("ndi_router", "vision_switcher", "active_cam_controller", "chain_hoist", "kinetic_winch", "camera_winch")) {
+            Scenarios.home(e);
+            place(e, block(id), SPOT);
+            double cx = SPOT.getX() + 0.5;
+            double cy = SPOT.getY();
+            double cz = SPOT.getZ() + 0.5;
+            look(e, cx, cy + 1.0, cz + 1.1, cx, cy + 0.15, cz);
+            e.ticks(20);
+            photo(e, "face-" + id);
+            int menus = 0;
+            int pressed = 0;
+            for (int i = 0; i < 12; i++) {
+                for (int j = 0; j < 14; j++) {
+                    double tx = cx - 0.44 + i * 0.08;
+                    // down the front of it
+                    double tz = cz + 0.3;
+                    double ty = cy + 0.95 - j * 0.07;
+                    e.client(() -> {
+                        e.mc.player.setYRot((float) Math.toDegrees(Math.atan2(cx - tx, tz - cz - 1.1)));
+                        e.mc.player.setXRot((float) Math.toDegrees(Math.atan2(cy + 1.0 - ty, Math.hypot(tx - cx, tz - cz - 1.1))));
+                    });
+                    e.frames(2);
+                    String before = saved(e, SPOT);
+                    e.client(() -> {
+                        if (e.mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(SPOT)) {
+                            e.mc.gameMode.useItemOn(e.mc.player, InteractionHand.MAIN_HAND, hit);
+                        }
+                    });
+                    e.ticks(2);
+                    if (e.client(() -> e.mc.screen != null)) {
+                        menus++;
+                        e.client(() -> e.mc.setScreen(null));
+                    } else if (!before.equals(saved(e, SPOT))) {
+                        pressed++;
+                    }
+                }
+            }
+            Testkit.LOG.info("[testkit] {}: {} presses changed it, {} opened the menu", id, pressed, menus);
+            e.ticks(10);
+            look(e, cx, cy + 1.0, cz + 1.1, cx, cy + 0.15, cz);
+            photo(e, "face-" + id + "-pressed");
+        }
+        Scenarios.home(e);
+    }
+
+    private static void computer(Engine e) {
+        Scenarios.home(e);
+        int before = e.client(() -> e.mc.options.guiScale().get());
+        try {
+            scale(e, 2);
+            place(e, block("computer"), SPOT);
+            use(e, SPOT);
+            e.ticks(20);
+            photo(e, "os-desktop");
+            os(e, os -> os.keyDown(32, 2));
+            e.ticks(4);
+            photo(e, "os-start");
+            os(e, os -> os.keyDown(32, 2));
+            for (String app : List.of("Browser", "Notes", "Files", "Paint", "Images", "Music", "Monitor", "Timer",
+                    "Prompter", "Calc", "Terminal", "Settings")) {
+                os(e, os -> {
+                    os.keyDown(32, 2);
+                    for (char c : app.toCharArray()) {
+                        os.charTyped(c);
+                    }
+                    os.keyDown(257, 0);
+                });
+                e.ticks(3);
+                os(e, os -> {
+                    switch (app) {
+                        case "Notes" -> "Good evening and welcome.\nTonight we have".chars().forEach(c -> {
+                            if (c == '\n') {
+                                os.keyDown(257, 0);
+                            } else {
+                                os.charTyped((char) c);
+                            }
+                        });
+                        case "Calc" -> "12.5*4".chars().forEach(c -> os.charTyped((char) c));
+                        case "Terminal" -> {
+                            "help".chars().forEach(c -> os.charTyped((char) c));
+                            os.keyDown(257, 0);
+                        }
+                        case "Timer" -> os.keyDown(32, 0);
+                        default -> {
+                        }
+                    }
+                    os.mouseMove(320, 175);
+                });
+                e.ticks(25);
+                photo(e, "os-" + app.toLowerCase(java.util.Locale.ROOT));
+                os(e, os -> {
+                    if (app.equals("Timer")) {
+                        os.keyDown(300, 0);
+                    }
+                });
+                if (app.equals("Timer")) {
+                    e.ticks(50);
+                    photo(e, "os-timer-full");
+                    os(e, os -> os.keyDown(300, 0));
+                }
+                os(e, os -> os.keyDown(87, 2));
+            }
+            Fuzz fuzz = new Fuzz(e.seed);
+            for (int i = 0; i < 3000 * e.rounds; i++) {
+                int x = fuzz.random.nextInt(640);
+                int y = fuzz.random.nextInt(360);
+                int what = fuzz.random.nextInt(12);
+                String typed = fuzz.aString();
+                os(e, os -> {
+                    switch (what) {
+                        case 0 -> typed.chars().forEach(c -> os.charTyped((char) c));
+                        case 1 -> os.keyDown(257 + fuzz.random.nextInt(12), fuzz.random.nextInt(3));
+                        case 2 -> os.scroll(fuzz.random.nextInt(5) - 2);
+                        case 3 -> os.keyDown(65 + fuzz.random.nextInt(26), 2);
+                        case 4 -> {
+                            os.mouseDown(x, y, 0);
+                            os.mouseMove(x + 60, y - 40);
+                            os.mouseUp(x + 60, y - 40, 0);
+                        }
+                        default -> {
+                            os.mouseDown(x, y, what == 5 ? 1 : 0);
+                            os.mouseUp(x, y, 0);
+                        }
+                    }
+                });
+                if (i % 20 == 0) {
+                    e.frames(1);
+                }
+            }
+            photo(e, "os-after-mashing");
+        } finally {
+            scale(e, before);
+            Scenarios.home(e);
+        }
+    }
+
+    private static void os(Engine e, java.util.function.Consumer<ComputerOS> job) {
+        e.client(() -> {
+            ComputerOS os = Computers.os(SPOT);
+            if (os == null) {
+                throw new Engine.Failure("the computer is not running");
+            }
+            job.accept(os);
+        });
+    }
+
+    private static void handheld(Engine e) {
+        Scenarios.home(e);
+        e.server(() -> {
+            for (int i = 0; i < 5; i++) {
+                Scenarios.level(e).setBlock(Scenarios.STAGE.offset(i * 2 - 4, i % 2, 0), Blocks.RED_WOOL.defaultBlockState(), 3);
+            }
+            Scenarios.player(e).setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(NdiDisplays.HANDHELD_CAMERA_ITEM.get()));
+        });
+        try {
+            e.ticks(50);
+            photo(e, "handheld-held");
+            for (CameraType type : List.of(CameraType.THIRD_PERSON_FRONT, CameraType.THIRD_PERSON_BACK)) {
+                e.client(() -> e.mc.options.setCameraType(type));
+                e.ticks(5);
+                photo(e, "handheld-" + type.name().toLowerCase(java.util.Locale.ROOT));
+            }
+            e.client(() -> e.mc.options.setCameraType(CameraType.FIRST_PERSON));
+            e.client(() -> ShoulderOperatorMode.setActive(true));
+            e.ticks(10);
+            e.check(!e.client(dev.nano.ndidisplays.client.ActiveCamPilotMode::active), "still piloting the active cam whose desk is gone");
+            e.check(e.client(ShoulderOperatorMode::throughHandheld), "V does not look through the handheld");
+            Vec3 from = e.client(() -> e.mc.player.position());
+            float yaw = e.client(() -> e.mc.player.getYRot());
+            for (int i = 0; i < 20; i++) {
+                e.client(() -> {
+                    e.mc.options.keyUp.setDown(true);
+                    e.mc.player.turn(20, -2);
+                });
+                e.ticks(1);
+            }
+            e.client(() -> e.mc.options.keyUp.setDown(false));
+            e.check(e.client(() -> e.mc.player.position()).distanceTo(from) > 1.0, "cannot walk while looking through the handheld, from " + from + " to " + e.client(() -> e.mc.player.position() + " " + e.mc.player.input.up + " " + e.mc.options.keyUp.isDown() + " " + e.mc.screen));
+            e.check(Math.abs(e.client(() -> e.mc.player.getYRot()) - yaw) > 10, "cannot aim while looking through the handheld");
+            e.client(() -> e.mc.player.setYRot(0));
+            e.ticks(5);
+            photo(e, "handheld-through");
+        } finally {
+            e.client(() -> {
+                ShoulderOperatorMode.setActive(false);
+                e.mc.options.setCameraType(CameraType.FIRST_PERSON);
+                e.mc.options.keyUp.setDown(false);
+            });
+            Scenarios.home(e);
+        }
+    }
+
+    private static void beam(Engine e) {
+        Scenarios.home(e);
+        try {
+            e.server(() -> Scenarios.level(e).setDayTime(18000));
+            Scenarios.fill(e, Scenarios.STAGE.offset(-9, 0, 12), Scenarios.STAGE.offset(9, 8, 12), Blocks.WHITE_CONCRETE.defaultBlockState());
+            Scenarios.fill(e, Scenarios.STAGE.offset(1, 0, 6), Scenarios.STAGE.offset(1, 3, 6), Blocks.STONE.defaultBlockState());
+            BlockPos pos = Scenarios.STAGE.offset(0, 2, 0);
+            e.server(() -> {
+                Scenarios.level(e).setBlock(pos, NdiDisplays.PROJECTOR.get().defaultBlockState(), 3);
+                if (Scenarios.level(e).getBlockEntity(pos) instanceof ProjectorBlockEntity projector) {
+                    CompoundTag tag = projector.saveWithoutMetadata();
+                    Testkit.LOG.info("[testkit] projector {}", tag);
+                    for (String key : List.of("TestPattern", "Pattern")) {
+                        if (tag.contains(key)) {
+                            tag.putInt(key, 1);
+                        }
+                    }
+                    for (String key : List.of("Yaw", "Pitch")) {
+                        if (tag.contains(key)) {
+                            tag.putFloat(key, 0);
+                        }
+                    }
+                    projector.load(tag);
+                    projector.setChanged();
+                    Scenarios.level(e).sendBlockUpdated(pos, projector.getBlockState(), projector.getBlockState(), 3);
+                }
+            });
+            double[][] shots = {{-7, 4.5, 4, 2, 2, 8}, {0.5, 3.2, -3, 0.5, 2.4, 10}, {3, 2.5, 10.5, 0.5, 2.4, 0}};
+            for (int i = 0; i < shots.length; i++) {
+                double[] s = shots[i];
+                look(e, s[0], Scenarios.STAGE.getY() + s[1], Scenarios.STAGE.getZ() + s[2], s[3], Scenarios.STAGE.getY() + s[4], Scenarios.STAGE.getZ() + s[5]);
+                e.ticks(30);
+                photo(e, "beam-" + i);
+            }
+        } finally {
+            e.server(() -> {
+                Scenarios.level(e).setDayTime(6000);
+                Scenarios.player(e).getAbilities().flying = false;
+                Scenarios.player(e).onUpdateAbilities();
+            });
+            Scenarios.home(e);
+        }
+    }
+}

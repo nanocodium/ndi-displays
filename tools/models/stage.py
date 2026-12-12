@@ -192,9 +192,9 @@ def desk():
         m.box("steel", 7.9, 0.1, 3.7, 8.1, 1.1, 3.95, 0.03)
         m.slab("orange", "y", (8, 3.82), 1.0, 0.6, 0.2, 1.0, 1.45, 0.1)
         for k in range(5):
-            g = ("glow_green", "plastic_white", "plastic_white", "plastic_white", "glow_amber")[k]
+            g = ("glow_red", "glow_green", "plastic_white", "plastic_white", "glow_amber")[k]
             m.slab(g, "y", (11.0 - k * 1.5, 6.6), 1.1, 0.8, 0.15, 0.05, 0.32, 0.06)
-            m.text("void", "12345"[k], (11.0 - k * 1.5, 0.32, 6.6), 0.5, "up")
+            m.text("void", ("REC", "PLAY", "STOP", "LOOP", "FLY")[k], (11.0 - k * 1.5, 0.32, 6.6), 0.36, "up")
         m.cyl("yellow", "y", (2.9, 0, 7.2), 1.0, 0.05, 0.25, 30, 0.04)
         m.cyl("red", "y", (2.9, 0, 7.2), 0.75, 0.2, 0.8, 30, 0.14)
         m.cyl("alu", "y", (13.1, 0, 7.2), 0.6, 0.1, 0.7, 30, 0.1)
@@ -205,17 +205,6 @@ def desk():
     with m.at((8, 8.0, 11.9), "x", 14):
         m.slab("plastic", "z", (0, 1.4), 11.6, 5.6, 0.4, -0.3, 0.5, 0.12)
         m.slab("screen", "z", (0, 1.45), 11.0, 5.0, 0.1, -0.34, -0.2, 0)
-        m.text("glow_cyan", "CABLE CAM", (3.2, 3.4, -0.34), 0.6, "north")
-        m.text("glow_white", "H 8.2 m", (3.6, 0.0, -0.34), 0.55, "north")
-        m.text("glow_white", "V 3.1 m/s", (3.4, -0.65, -0.34), 0.5, "north")
-        with m.details():
-            m.box("plastic_grey", -5.2, -0.8, -0.37, 1.0, 3.6, -0.33, 0)
-            m.box("screen", -5.14, -0.74, -0.38, 0.94, 3.54, -0.33, 0)
-            for a, b in (((-5.1, 3.5), (0.9, -0.7)), ((0.9, 3.5), (-5.1, -0.7))):
-                m.tube("glow_cyan", [(a[0], a[1], -0.38), (b[0], b[1], -0.38)], 0.03, 4, 0)
-            m.cyl("glow_amber", "z", (-1.6, 1.8, 0), 0.22, -0.42, -0.36, 16, 0)
-            for k in range(5):
-                m.box("glow_green", 2.2 + k * 0.5, 1.0, -0.37, 2.5 + k * 0.5, 1.6 + 0.25 * k, -0.33, 0)
     m.tube("rubber", [(10.0, 6.6, 12.7), (11.2, 4.4, 13.5), (11.6, 1.6, 13.4), (12.4, 0.3, 14.2)], 0.16, 8, 5)
     m.finish()
     model_json("active_cam_controller", gui=0.68, rotation=(30, 205, 0))

@@ -132,8 +132,12 @@ public final class ClientHooks {
         Minecraft mc = Minecraft.getInstance();
         Level level = mc.level;
         if (level != null && level.getBlockEntity(pos)
-                instanceof dev.nano.ndidisplays.block.WinchParkMonitorBlockEntity monitor
-                && monitor.isBoundIn(level)) {
+                instanceof dev.nano.ndidisplays.block.WinchParkMonitorBlockEntity monitor) {
+            if (!monitor.isBoundIn(level)) {
+                dev.nano.ndidisplays.client.face.ControlFaces.say(
+                        net.minecraft.network.chat.Component.translatable("gui.ndidisplays.park.not_linked"));
+                return;
+            }
             mc.setScreen(new dev.nano.ndidisplays.client.gui.WinchParkScreen(null,
                     monitor.getParkPos1(), monitor.getParkPos2()));
         }
@@ -158,6 +162,18 @@ public final class ClientHooks {
         }
         if (rig.is(dev.nano.ndidisplays.NdiDisplays.SHOULDER_CAMERA_ITEM.get())) {
             mc.setScreen(new dev.nano.ndidisplays.client.gui.ShoulderRigScreen(rig));
+        }
+    }
+
+    public static void openHandheldCamera() {
+        Minecraft.getInstance().setScreen(new dev.nano.ndidisplays.client.gui.HandheldCameraScreen());
+    }
+
+    public static void openCameraWinch(BlockPos pos) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.level.getBlockEntity(pos)
+                instanceof dev.nano.ndidisplays.block.CameraWinchBlockEntity winch) {
+            mc.setScreen(new dev.nano.ndidisplays.client.gui.CameraWinchScreen(winch));
         }
     }
 

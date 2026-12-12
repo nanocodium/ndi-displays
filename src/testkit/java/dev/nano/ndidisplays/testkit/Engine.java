@@ -64,7 +64,8 @@ final class Engine {
 
     static void start() {
         Engine engine = new Engine();
-        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false,
+        // before the camera rigs film into the same target
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false,
                 TickEvent.RenderTickEvent.class, engine::onFrame);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false,
                 TickEvent.ClientTickEvent.class, engine::onTick);

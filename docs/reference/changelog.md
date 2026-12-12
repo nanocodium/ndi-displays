@@ -9,6 +9,12 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Added
 
+- **RackWorks support, optional.** With [RackWorks](https://github.com/G0TH-mmy/Rackworks) 4.4 or newer, its BNC cables carry pictures from our cameras to the NDI router, switcher, projector and monitors. A **1U NDI Router** mounts in its racks with mains, SDI sockets, working front keys and a screen. Its laptop and tablet get an NDI Monitor app. Without RackWorks nothing else is missing.
+- **Keys you can press.** The router, vision switcher, Active Cam desk and chain hoist work from the buttons on the block itself, and their small screens show what they are doing. The camera winch and the handheld camera have menus.
+- **Handheld camera: V** looks through it while you keep walking. The wheel zooms. It can send up to 5120x1440.
+- **Settings for slower machines**: model texture quality, single LEDs on or off, projector beam on or off.
+- **Straighten** button in the projector menu.
+- Cameras can send 2560x720 and 5120x1440, the shape of the ultrawide monitor.
 - [LED Wall Bumper](/blocks/led-bumper) (`led_bumper`): the flying bar on top of an LED wall, or lying flat on LED ceiling tiles for a screen facing down. Shackle for a Concert Stage Craft chain hoist, or a truss adapter under a truss. The hoist lifts the bumper and the wall under it; its hook is drawn onto the shackle.
 - [Pro Monitor](/blocks/pro-monitor#hanging-upside-down): click the underside of a block to hang it upside down by its foot. The picture stays upright, the hitbox follows, and it rides a lifted CSC truss.
 - **Ultrawide Monitor** (`ndidisplays:ultrawide_monitor`). A curved 32:9 desk monitor, three blocks wide, showing one NDI source at its own resolution.
@@ -17,6 +23,11 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Changed
 
+- Menus have a new look and a smooth, anti-aliased font.
+- The computer's desktop is redrawn, with new Prompter, Calculator and Timer apps.
+- A projector is placed level and square instead of at the angle you were looking.
+- The projector beam shows the picture's colours and fades with distance.
+- The ultrawide monitor is screen from edge to edge. **Picture** sets how other shapes fit: Fill, Stretch or Whole.
 - The **NDI Router** is a small square box for a table or front-of-house desk. Placed routers keep their place and settings.
 - The track dolly's camera is drawn where its picture is taken. It was drawn 60 cm too low.
 - The PTZ camera's picture is taken at its lens, 8 cm lower than before.
@@ -29,6 +40,9 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Fixed
 
+- Breaking an Active Cam desk, or losing its winches, while piloting left the player unable to walk.
+- Text no longer overlaps or runs out of its box in the menus.
+- A screen set to `MC Cam 1,-60,1` could pick up `MC Cam 1,-60,10`. The exact name now wins.
 - A drone or camera with a broken angle or position in its save no longer freezes the game.
 - Another mod's picture, or the player's own body, no longer appears over the game window or a camera feed. With mods that run cameras of their own (Concert Stage Craft) our render hook moved their drawing onto the player's screen halfway through. And when any mod left its framebuffer bound, the window was not cleared, so the previous image stayed on it.
 - The game no longer crashes (`ArrayIndexOutOfBoundsException` in `RenderInfoMap`) when the render distance changes, or chunks load, while a camera is filming.

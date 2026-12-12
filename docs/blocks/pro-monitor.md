@@ -40,4 +40,4 @@ One source per block. Use a [Multiview](/blocks/multiview) when you need 2×2 / 
 
 ## Integrations
 
-None required. Hung under a [Concert Stage Craft](/reference/integrations) truss, it rides the truss.
+With [RackWorks](/stage/rackworks), a BNC cable patches it directly. Hung under a [Concert Stage Craft](/reference/integrations) truss, it rides the truss.

@@ -14,6 +14,11 @@ public final class ClientEvents {
     private ClientEvents() {
     }
 
+    @SubscribeEvent
+    public static void onMenuInit(net.minecraftforge.client.event.ScreenEvent.Init.Pre event) {
+        dev.nano.ndidisplays.client.gui.NdiScreen.makeRoom(event);
+    }
+
     /**
      * The level the feeds were built against. A dimension change swaps ClientLevel without
      * ever calling setRemoved on the old level's block entities, so the camera registry kept
@@ -96,6 +101,10 @@ public final class ClientEvents {
         }
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         if (mc.player == null) {
+            return;
+        }
+        if (ShoulderOperatorMode.throughHandheld()) {
+            event.setFOV(dev.nano.ndidisplays.ClientConfig.HANDHELD_LENS.get());
             return;
         }
         net.minecraft.world.item.ItemStack rig =

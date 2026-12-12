@@ -96,6 +96,13 @@ def cine_head(m, scale, part="head_camera", tally="head_tally"):
         m.slab("glow_red", "z", (0, 8.7), 5.0, 1.8, 0.6, -8.2, -6.4, 0.3)
 
 
+def sdi_box(m, y, z0, z1):
+    """A small breakout box with the camera's SDI out on the side away from the lens; z0 is that side."""
+    m.box("plastic", -3.4, y - 3.0, z0, 3.4, y + 3.0, z1, 0.5)
+    m.ring("gold", "z", (0, y, 0), 0.7, 1.15, z0 - 1.6, z0 + 0.1, 20, 0.1)
+    m.text("print", "SDI", (0, y - 2.2, z0), 1.1, "north")
+
+
 def broadcast():
     m = Model("broadcast_camera", 2048, cm=True)
     with front(m):
@@ -125,6 +132,7 @@ def broadcast():
         m.part("tripod")
         m.lathe("alu_dark", "y", (0, 0, zc), [(5.4, 69.0), (7.4, 70.5), (7.8, 75), (7.8, 79), (7.2, 80.6), (4.0, 80.6)], 44)
         m.lathe("alu", "y", (0, 0, zc), [(4.0, 80), (4.0, 82.4), (8.0, 82.8), (8.2, 86.8), (7.2, 87.6)], 44)
+        sdi_box(m, 75.0, -13.0, -8.6)
         with m.at((0, 0, zc)):
             wrapped(m, "print", "CARBON 100", 7.8, 76.8, 1.7)
         # --- fluid head
@@ -215,16 +223,6 @@ def broadcast():
         m.tube("alu_dark", [(12.0, 136.4, -17.2), (19.0, 136.4, -17.2), (25.6, 135.8, -19.4)], 1.2, 14, 4)
         m.slab("plastic", "z", (26.0, 135.6), 18.0, 12.6, 1.4, -27.6, -21.6, 0.5)
         m.slab("screen", "z", (26.0, 135.9), 15.6, 9.0, 0.4, -27.75, -27.4, 0)
-        with m.details():
-            # the picture: sky over a stage, with frame lines
-            m.box("blue", 18.6, 136.4, -27.8, 33.4, 140.0, -27.72, 0)
-            m.box("plastic_grey", 18.6, 131.8, -27.8, 33.4, 136.4, -27.72, 0)
-            for x, c in ((21.0, "glow_violet"), (24.4, "glow_blue"), (27.8, "glow_pink"), (31.2, "glow_amber")):
-                m.prism(c, "z", [(x, 139.8), (x + 0.5, 139.8), (x + 1.7, 133.6), (x - 1.2, 133.6)], -27.84, -27.78, 0)
-            for x in (20.0, 31.8):
-                m.box("print", x, 132.6, -27.86, x + 0.14, 139.2, -27.8, 0)
-            for y in (132.6, 139.2):
-                m.box("print", 20.0, y, -27.86, 31.94, y + 0.14, -27.8, 0)
         for x0, y0_, x1, y1_ in ((16.6, 141.6, 35.4, 142.4), (16.6, 130.0, 17.4, 142.4), (34.6, 130.0, 35.4, 142.4)):
             m.box("plastic", x0, y0_, -32.0, x1, y1_, -26.8, 0.2)
         for k in range(4):
@@ -329,9 +327,9 @@ def jib():
         for s, f in ((1, "east"), (-1, "west")):
             m.text("print", "JIB CRANE", (s * 9.5, 56.0, 0), 4.2, f, turn=90)
             m.slots("void", f, (s * 9.5, 26.0, -5.0), 1.0, 5.0, 6, 2.0)
+        sdi_box(m, 44.0, -12.5, -9.0)
         m.slab("plastic", "z", (0, 66.0), 13.0, 17.0, 1.0, -11.2, -9.2, 0.3)
         m.slab("screen", "z", (0, 69.5), 10.0, 6.4, 0.4, -11.35, -11.0, 0)
-        m.text("glow_cyan", "BAL OK", (0, 69.5, -11.35), 2.2, "north")
         for k in range(3):
             m.cyl(("glow_green", "glow_amber", "glow_red")[k], "z", (3.6 - k * 3.6, 61.4, 0), 1.1, -11.9, -11.0, 20, 0.2)
         m.cyl("steel", "y", (0, 0, 0), 8.2, 87.5, 95.6, 36, 0.4)
@@ -416,6 +414,7 @@ def track_rig():
         m.part("station", -300)
         m.lathe("powder", "y", (0, 0, 0), [(15.4, 0), (15.8, 1.0), (14.6, 4.6), (12.0, 5.0)], 44)
         m.ring("glow_cyan", "y", (0, 0, 0), 8.0, 9.0, 4.9, 5.14, 44, 0)
+        sdi_box(m, 3.2, -19.0, -13.0)
         # --- dolly, y 0 at the bottom of the wheels
         m.part("dolly")
         m.slab("powder_grey", "y", (0, 0), 58.0, 60.0, 5.0, 4.6, 10.2, 0.7)
@@ -448,8 +447,6 @@ def track_rig():
                 m.box("print", 19.0 * math.cos(a) - 0.2, 5.0, 19.0 * math.sin(a) - 0.2, 19.0 * math.cos(a) + 0.2, 7.0, 19.0 * math.sin(a) + 0.2, 0)
         m.slab("powder", "z", (0, 19.6), 22.0, 22.0, 1.8, -29.4, -13.0, 0.6)
         m.slab("screen", "z", (0, 23.6), 14.0, 8.0, 0.6, -29.55, -29.2, 0)
-        m.text("glow_green", "MOCO READY", (0, 24.6, -29.55), 1.9, "north")
-        m.text("glow_cyan", "X 1.204  R 88.1", (0, 21.8, -29.55), 1.4, "north")
         for k in range(5):
             m.box("glow_amber" if k == 2 else "plastic_grey", 5.0 - k * 2.6, 14.0, -29.8, 6.8 - k * 2.6, 15.8, -29.2, 0.2)
         for s, f in ((1, "east"), (-1, "west")):

@@ -26,6 +26,9 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
     @Override
     public void render(NdiCameraBlockEntity be, float partialTick, PoseStack pose,
                        MultiBufferSource buffers, int packedLight, int packedOverlay) {
+        if (be.sockets() != null) {
+            be.sockets().draw(pose, buffers);
+        }
         switch (be.getKind()) {
             case BROADCAST -> renderBroadcast(be, pose, buffers, packedLight);
             case PTZ -> renderPtz(be, pose, buffers, packedLight);
@@ -69,6 +72,7 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
                 g -> g.equals("tally_lamp"));
         mesh.render(pose, vc, LightTexture.FULL_BRIGHT,
                 g -> g.equals("battery_led") || g.equals("side_led"));
+        dev.nano.ndidisplays.client.face.ControlFaces.finder(be, pose, buffers);
         pose.popPose();
     }
 
@@ -123,6 +127,8 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-be.getFacing().toYRot()));
         mesh.render(pose, vc, light, "base"::equals);
+        dev.nano.ndidisplays.client.face.ControlFaces.jib(be, arm, pose, buffers);
+        vc = buffers.getBuffer(RenderType.entityCutoutNoCull(JIB));
         pose.popPose();
 
         pose.translate(0.0, 1.05, 0.0);
@@ -196,6 +202,8 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
         pose.translate(0.0, RING, 0.0);
         pose.mulPose(Axis.YP.rotationDegrees(-be.getPan()));
         mesh.render(pose, vc, light, "pedestal"::equals);
+        dev.nano.ndidisplays.client.face.ControlFaces.dolly(be, dolly.subtract(0.5, 0, 0.5), pose, buffers);
+        vc = buffers.getBuffer(RenderType.entityCutoutNoCull(TRACK));
 
         float raised = be.getTrackColumn();
         if (raised > 0.01F) {

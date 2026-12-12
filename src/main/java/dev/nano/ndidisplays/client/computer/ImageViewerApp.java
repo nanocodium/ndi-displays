@@ -1,108 +1,96 @@
 package dev.nano.ndidisplays.client.computer;
 
+import dev.nano.ndidisplays.client.computer.OsUi.Icon;
 import net.minecraft.client.gui.GuiGraphics;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * The image viewer: type or paste a URL (or open a saved painting from Files), and the picture is
- * fetched off-thread and shown fitted to the window. Save files the URL on the drive.
+ * fetched off-thread and shown whole. Save files the URL on the drive.
  */
 class ImageViewerApp extends OsApp {
 
-    private final StringBuilder url = new StringBuilder();
-    private int texId;
-    private String info = "enter an image URL and press Enter";
-    private boolean loading;
+    private final OsField url = new OsField("", this::load);
+    private OsPicture picture;
 
     ImageViewerApp(ComputerOS os) {
         super(os);
+        focus = url;
     }
 
     @Override
     String title() {
-        return "Images";
+        return picture != null && picture.ready() ? "Images: " + picture.status() : "Images";
     }
 
     @Override
     int preferredW() {
-        return 280;
+        return 340;
     }
 
     @Override
     int preferredH() {
-        return 190;
+        return 210;
     }
 
-    void show(String u) {
-        url.setLength(0);
-        url.append(u);
-        fetch();
+    void show(String address) {
+        url.set(address);
+        load();
     }
 
-    private void fetch() {
-        String u = url.toString().trim();
-        if (u.isEmpty() || loading) {
-            return;
+    private void load() {
+        onClose();
+        String address = url.get().trim();
+        if (!address.isEmpty()) {
+            picture = new OsPicture(address);
+            focus = null;
         }
-        loading = true;
-        info = "loading…";
-        os.fetchImage(u, (tex, msg) -> {
-            loading = false;
-            texId = tex;
-            info = tex == 0 ? msg : msg.split(" {2}")[0];
-        });
+    }
+
+    @Override
+    void onClose() {
+        if (picture != null) {
+            picture.close();
+            picture = null;
+        }
     }
 
     @Override
     void render(GuiGraphics g, int w, int h) {
-        g.fill(0, 0, w, 14, ComputerOS.C_WIN2);
-        String shown = url.toString();
-        // keep the tail visible while typing long URLs
-        while (os.font.width(shown) > w - 60 && shown.length() > 1) {
-            shown = shown.substring(1);
-        }
-        g.drawString(os.font, shown + (System.currentTimeMillis() % 1000 < 550 ? "_" : ""),
-                3, 3, ComputerOS.C_TEXT, false);
-        g.fill(w - 28, 2, w - 2, 12, ComputerOS.C_ACCENT);
-        g.drawString(os.font, "Save", w - 26, 3, 0xFFFFFFFF, false);
-
-        g.fill(0, 14, w, h, 0xFF0A0A0E);
-        if (texId != 0) {
-            // fit inside, preserve nothing fancy: the window is the frame
-            ComputerOS.rawTexture(g, texId, 2, 16, w - 4, h - 18);
+        boolean full = os.isFull(this);
+        int top = full ? 0 : 21;
+        g.fill(0, 0, w, h, full ? 0xFF000000 : 0xFF121419);
+        if (picture != null && picture.ready()) {
+            OsUi.whole(g, picture.texture(), picture.aspect(), 0, top, w, h - top);
         } else {
-            g.drawString(os.font, os.font.plainSubstrByWidth(info, w - 8), 4, h / 2,
-                    ComputerOS.C_DIM, false);
+            ui.icon(g, Icon.PICTURE, w / 2.0F - 16, h / 2.0F - 14, 32, 0x90FFFFFF);
+            ui.centred(g, ui.fit(picture == null ? "Paste the address of a picture above" : picture.status(), w - 12),
+                    w / 2, h / 2 + 24, ComputerOS.C_DIM);
         }
-    }
-
-    @Override
-    void mouseDown(int x, int y, int button) {
-        if (y < 14 && x >= preferredW() - 30) {
-            String u = url.toString().trim();
-            if (!u.isEmpty()) {
-                os.saveFile(u.substring(u.lastIndexOf('/') + 1).replaceAll("[?#].*", "")
-                        .replaceAll("[^A-Za-z0-9._-]", "_"), "image", u);
-                info = "saved to Files ✓";
+        if (full) {
+            return;
+        }
+        toolbar(g, w);
+        field(g, url, 4, 3, w - 158, "https://…");
+        button(g, w - 150, 3, 34, 14, "Open", true, this::load);
+        button(g, w - 112, 3, 34, 14, "Save", false, this::save);
+        button(g, w - 74, 3, 50, 14, "Wallpaper", false, () -> {
+            if (picture != null && picture.ready()) {
+                os.wallpaperUrl = picture.url;
+                os.wallpaper = -1;
+                os.saveState();
+                os.notify("Set as wallpaper");
             }
-        }
+        });
+        iconButton(g, w - 20, 2, 16, Icon.FULL, false, () -> os.toggleFull(this));
     }
 
-    @Override
-    void keyDown(int key, int mods) {
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
-            fetch();
-        } else if (key == GLFW.GLFW_KEY_BACKSPACE && url.length() > 0) {
-            url.deleteCharAt(url.length() - 1);
-        } else if (key == GLFW.GLFW_KEY_V && (mods & GLFW.GLFW_MOD_CONTROL) != 0) {
-            url.append(os.mc.keyboardHandler.getClipboard());
+    private void save() {
+        String address = url.get().trim();
+        if (address.isEmpty()) {
+            return;
         }
-    }
-
-    @Override
-    void charTyped(char c) {
-        if (c >= ' ') {
-            url.append(c);
-        }
+        String name = address.substring(address.lastIndexOf('/') + 1).replaceAll("[?#].*", "").replaceAll("[^A-Za-z0-9._-]", "_");
+        os.saveFile(name.isEmpty() ? "picture" : name, "image", address);
+        os.notify("Saved to Files");
     }
 }

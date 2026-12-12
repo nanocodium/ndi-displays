@@ -1009,9 +1009,6 @@ public final class CameraFeedManager {
     // their own first-person view is broadcast as "MC Handheld <player>", with a touch
     // of operator wobble so it reads as a shoulder camera rather than a locked-off shot.
 
-    private static final int HANDHELD_WIDTH = 1280;
-    private static final int HANDHELD_HEIGHT = 720;
-    private static final int HANDHELD_FPS = 30;
     /** Eye offset ahead of the player's face, so the operator's own head is not in shot. */
     private static final double HANDHELD_FORWARD = 0.40;
 
@@ -1040,24 +1037,24 @@ public final class CameraFeedManager {
     }
 
     // The shoulder rig carries its own feed settings on the stack, like a block camera's config;
-    // the handheld keeps the fixed defaults.
+    // the handheld's are its holder's, in the client config.
 
     private static int operatorFps(LocalPlayer player) {
         return wearingShoulderRig(player)
                 ? dev.nano.ndidisplays.item.ShoulderCameraItem.fps(wornRig(player))
-                : HANDHELD_FPS;
+                : dev.nano.ndidisplays.ClientConfig.HANDHELD_FPS.get();
     }
 
     private static int operatorWidth(LocalPlayer player) {
         return wearingShoulderRig(player)
                 ? dev.nano.ndidisplays.item.ShoulderCameraItem.width(wornRig(player))
-                : HANDHELD_WIDTH;
+                : NdiCameraBlockEntity.RES_W[dev.nano.ndidisplays.ClientConfig.HANDHELD_RESOLUTION.get()];
     }
 
     private static int operatorHeight(LocalPlayer player) {
         return wearingShoulderRig(player)
                 ? dev.nano.ndidisplays.item.ShoulderCameraItem.height(wornRig(player))
-                : HANDHELD_HEIGHT;
+                : NdiCameraBlockEntity.RES_H[dev.nano.ndidisplays.ClientConfig.HANDHELD_RESOLUTION.get()];
     }
 
     /**
@@ -1197,7 +1194,7 @@ public final class CameraFeedManager {
                 view = new NdiCameraBlockEntity.ViewState(
                         player.getEyePosition(1.0F).add(forward.scale(HANDHELD_FORWARD)),
                         yaw + wobbleYaw, pitch + wobblePitch);
-                fov = mc.options.fov().get();
+                fov = dev.nano.ndidisplays.ClientConfig.HANDHELD_LENS.get().floatValue();
             }
             capturingShoulderRig = wearingShoulderRig(player);
             beginCapturingSource(operatorFeedName(player));
@@ -1207,7 +1204,7 @@ public final class CameraFeedManager {
                 endCapturingSource();
                 capturingShoulderRig = false;
             }
-            if (wearingShoulderRig(player) && captureTarget != null) {
+            if (captureTarget != null) {
                 keepShoulderFrame(captureTarget);
             }
             readAndSend(handheldFeed, operatorFeedName(player),
@@ -1541,6 +1538,12 @@ public final class CameraFeedManager {
         b.vertex(1.0F, 1.0F, 0.0F).color(0, 0, 0, a).endVertex();
         b.vertex(-1.0F, 1.0F, 0.0F).color(0, 0, 0, a).endVertex();
         BufferUploader.drawWithShader(b.end());
+    }
+
+    /** True while something on the network receives this computer's screen. */
+    public static boolean computerWatched(BlockPos pos) {
+        Feed feed = COMPUTER_FEEDS.get(pos);
+        return feed != null && hasViewers(feed, System.nanoTime() / 1.0e9);
     }
 
     private static void tickComputers(double now) {

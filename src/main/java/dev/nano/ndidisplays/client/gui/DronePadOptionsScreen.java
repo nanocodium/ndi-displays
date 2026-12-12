@@ -14,7 +14,7 @@ import net.minecraftforge.common.ForgeConfigSpec;
 import javax.annotation.Nullable;
 
 /** Bind each drone action to a controller button or trigger. */
-public class DronePadOptionsScreen extends Screen {
+public class DronePadOptionsScreen extends NdiScreen {
 
     private final Screen parent;
     @Nullable
@@ -145,7 +145,7 @@ public class DronePadOptionsScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         StickBinding move = StickBinding.parse(ClientConfig.DRONE_PAD_MOVE_STICK.get());
         StickBinding look = StickBinding.parse(ClientConfig.DRONE_PAD_LOOK_STICK.get());
         graphics.drawCenteredString(font, Component.translatable("gui.ndidisplays.pad.stick_summary",

@@ -60,7 +60,7 @@ def skins():
 
 def particles():
     """The small pictures left for break particles."""
-    for name, mat in (("camera_dark", "powder"), ("camera_base", "powder_grey")):
+    for name, mat in (("camera_dark", "powder"),):
         m = Model(name)
         m.box(mat, -4, -4, 6, 20, 20, 8, 0)
         m.picture(name, 32, 8)
@@ -68,7 +68,7 @@ def particles():
 
 def blow_through():
     """LED strips with air between them in an aluminium frame; the strips' faces are at z 14."""
-    m = Model("blow_through_panel")
+    m = Model("blow_through_panel", 512)
     for x in (0.0, 15.2):
         m.box("alu_dark", x, 0, 14.0, x + 0.8, 16, 15.26, 0.06)
         for k in range(5):
@@ -98,7 +98,7 @@ def blow_through():
 
 def mounts():
     """What holds a big screen: a processor on a plate, seen only from behind the picture."""
-    m = Model("screen_mount")
+    m = Model("screen_mount", 512)
     for deep, name in ((0, "mount"),):
         m.part(name)
         m.slab("alu_dark", "z", (8, 8), 8.0, 8.0, 0.8, 7.3, 7.9, 0.08)
@@ -125,7 +125,7 @@ def mounts():
     for name in ("multiview", "round_screen", "curved_screen"):
         model_json(name, "screen_mount", "screen_mount_atlas", gui=1.0, rotation=(20, 25, 0))
     # the sphere hangs round a hub with a flange on every side
-    m = Model("sphere_hub")
+    m = Model("sphere_hub", 512)
     m.lathe("powder", "y", (8, 0, 8), [(1.6, 4.4), (2.9, 5.2), (3.6, 6.6), (3.75, 8), (3.6, 9.4), (2.9, 10.8), (1.6, 11.6)], 48)
     m.ring("alu_dark", "y", (8, 0, 8), 3.4, 4.6, 7.4, 8.6, 48, 0.12)
     for k in range(12):
@@ -143,7 +143,7 @@ def mounts():
 
 def park_monitor():
     """The winch overview: a rugged box with keys on its edge, read from the front (-z)."""
-    m = Model("winch_park_monitor")
+    m = Model("winch_park_monitor", 512)
     m.slab("powder", "z", (8, 8), 11.0, 8.6, 0.9, 7.3, 9.6, 0.3)
     for s in (-1, 1):
         m.slab("rubber", "z", (8 + s * 5.1, 8), 1.4, 9.2, 0.6, 7.2, 9.8, 0.25)
@@ -169,7 +169,7 @@ def park_monitor():
 
 def desk():
     """The cable cam pilot's desk: two sticks, speed lever, flight screen. The pilot stands at -z."""
-    m = Model("active_cam_controller", 2048)
+    m = Model("active_cam_controller")
     for s in (-1, 1):
         m.prism("powder", "x", [(0, 4.2), (0, 12.6), (1.0, 13.0), (7.4, 12.4), (6.0, 2.2), (5.2, 2.0), (4.4, 4.8), (0.9, 5.4)], 8 + s * 6.1, 8 + s * 6.9, 0.14)
     for z in (4.6, 12.2):

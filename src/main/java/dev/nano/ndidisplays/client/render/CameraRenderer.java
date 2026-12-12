@@ -86,21 +86,19 @@ public class CameraRenderer implements BlockEntityRenderer<NdiCameraBlockEntity>
         pose.pushPose();
         pose.translate(0.5, 0.0, 0.5);
         pose.mulPose(Axis.YP.rotationDegrees(-be.getFacing().toYRot()));
-        mesh.render(pose, vc, light, g -> g.startsWith("base_") && !g.equals("base_turntable")
-                || g.startsWith("port_") || g.equals("rear_panel"));
+        mesh.render(pose, vc, light, "base_body"::equals);
         mesh.render(pose, vc, live ? LightTexture.FULL_BRIGHT : light,
                 g -> g.equals("base_led"));
 
         pose.mulPose(Axis.YP.rotationDegrees(-pt[0]));
         mesh.render(pose, vc, light,
-                g -> g.equals("base_turntable") || g.startsWith("yoke_"));
+                g -> g.equals("base_turntable") || g.equals("yoke"));
 
         // tilt about the yoke axle
         pose.translate(0.0, 0.42, -0.014);
         pose.mulPose(Axis.XP.rotationDegrees(-pt[1]));
         pose.translate(0.0, -0.42, 0.014);
-        mesh.render(pose, vc, light, g -> g.startsWith("head_") || g.startsWith("lens")
-                || g.startsWith("tilt_"));
+        mesh.render(pose, vc, light, g -> g.equals("head") || g.equals("lens"));
         pose.popPose();
     }
 

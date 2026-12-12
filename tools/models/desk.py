@@ -340,7 +340,7 @@ UW_Y1 = UW_Y0 + 2 * HALF * CURVE_R * 9 / 32
 
 
 def ultrawide():
-    m = Model("ultrawide_monitor", 2048)
+    m = Model("ultrawide_monitor")
 
     def arc(t, back):
         r = CURVE_R + back

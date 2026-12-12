@@ -11,7 +11,7 @@ import com.mojang.math.Axis;
 import dev.nano.ndidisplays.block.ProMonitorBlockEntity;
 import org.joml.Matrix4f;
 
-/** Bends the live feed over the ultrawide monitor's glass; the numbers are those of tools/gen_desk_gear.py. */
+/** Bends the live feed over the ultrawide monitor's glass; the numbers are those of tools/models/desk.py. */
 final class UltrawideRenderer {
 
     private static final float RADIUS = 44.8F / 16.0F;

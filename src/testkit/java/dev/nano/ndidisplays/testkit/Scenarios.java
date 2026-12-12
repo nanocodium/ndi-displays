@@ -49,6 +49,7 @@ import org.lwjgl.opengl.GL30C;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -84,6 +85,8 @@ final class Scenarios {
         all.add(new Engine.Scenario("compat.foreign-blocks", Scenarios::foreignBlocks));
         all.add(new Engine.Scenario("blocks.ultrawide-breaks-whole", Scenarios::ultrawideBreaks));
         all.add(new Engine.Scenario("compat.projector-on-moving-truss", Scenarios::projectorOnLift));
+        all.add(new Engine.Scenario("blocks.gallery", Scenarios::gallery));
+        all.add(new Engine.Scenario("blocks.portraits", Scenarios::portraits));
         all.add(new Engine.Scenario("blocks.every-state", Scenarios::everyBlock));
         all.add(new Engine.Scenario("blocks.screens-show-their-picture", Scenarios::screens));
         all.add(new Engine.Scenario("blocks.world-limits", Scenarios::worldLimits));
@@ -577,18 +580,151 @@ final class Scenarios {
             e.check(still[1] - last > 0.1, "the picture did not go up with the truss");
             e.server(() -> e.check(level(e).getBlockState(head.above(4)).is(NdiDisplays.PROJECTOR.get()),
                     "the projector was not put back at the top"));
-            e.server(() -> player(e).teleportTo(level(e), 2.5, HOME.getY() + 3, -1.5, 155, -20));
+            e.server(() -> {
+                level(e).setDayTime(6000);
+                player(e).getAbilities().flying = true;
+                player(e).onUpdateAbilities();
+                player(e).teleportTo(level(e), 3.0, HOME.getY() + 4, -0.5, 152, -18);
+            });
             e.ticks(30);
             e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("lift-hung-projector");
         } finally {
             on.set(false);
             e.server(() -> {
                 level(e).setDayTime(6000);
+                player(e).getAbilities().flying = false;
+                player(e).onUpdateAbilities();
                 for (int y = 0; y < 8; y++) {
                     level(e).setBlock(head.above(y), Blocks.AIR.defaultBlockState(), 3);
                 }
             });
         }
+    }
+
+    /** One block at a time against a plain wall: the pictures of the wiki. */
+    private static void portraits(Engine e) {
+        home(e);
+        // Distance, eye height above the plinth, and how far to the side the camera stands.
+        Map<String, double[]> shots = new java.util.LinkedHashMap<>();
+        for (String id : List.of("computer", "ndi_router", "vision_switcher", "web_terminal", "pro_monitor", "projector",
+                "ptz_camera", "blow_through_panel", "led_panel")) {
+            shots.put(id, new double[]{id.equals("ndi_router") ? 1.15 : 1.7, 1.0, 0.8});
+        }
+        shots.put("ultrawide_monitor", new double[]{3.0, 1.1, 1.2});
+        shots.put("broadcast_camera", new double[]{2.6, 1.6, -1.4});
+        shots.put("track_camera", new double[]{2.8, 1.6, -1.6});
+        shots.put("jib_camera", new double[]{7.5, 2.6, -5.0});
+        try {
+            fill(e, STAGE.offset(-14, -1, -10), STAGE.offset(14, -1, 12), Blocks.GRAY_CONCRETE.defaultBlockState());
+            for (var shot : shots.entrySet()) {
+                clear(e);
+                // Operated cameras film away from whoever places them, so theirs is the far side.
+                boolean away = shot.getKey().endsWith("_camera") && !shot.getKey().startsWith("ptz");
+                fill(e, STAGE.offset(-14, 0, away ? 8 : -6), STAGE.offset(14, 12, away ? 8 : -6),
+                        Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState());
+                double[] at = shot.getValue();
+                e.server(() -> {
+                    ServerPlayer player = player(e);
+                    BlockPos pos = STAGE.above();
+                    level(e).setBlock(pos.below(), Blocks.SMOOTH_QUARTZ.defaultBlockState(), 3);
+                    player.teleportTo(level(e), 0.5, pos.getY(), pos.getZ() + 2.5, 180, 30);
+                    ItemStack stack = new ItemStack(ForgeRegistries.BLOCKS.getValue(
+                            new net.minecraft.resources.ResourceLocation(NdiDisplays.MODID, shot.getKey())));
+                    player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+                    player.gameMode.useItemOn(player, level(e), stack, InteractionHand.MAIN_HAND,
+                            new BlockHitResult(Vec3.atBottomCenterOf(pos), Direction.UP, pos.below(), false));
+                    player.getInventory().clearContent();
+                    player.getAbilities().flying = true;
+                    player.onUpdateAbilities();
+                    double dz = away ? -at[0] : at[0];
+                    double aim = shot.getKey().equals("jib_camera") ? 1.6 : away ? 0.9 : 0.35;
+                    float yaw = (float) Math.toDegrees(Math.atan2(at[2], -dz));
+                    float pitch = (float) Math.toDegrees(Math.atan2(at[1] - aim, Math.hypot(at[2], dz)));
+                    player.teleportTo(level(e), 0.5 + at[2], pos.getY() + at[1] - player.getEyeHeight(),
+                            pos.getZ() + 0.5 + dz, yaw, pitch);
+                });
+                e.ticks(50);
+                e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("portrait-" + shot.getKey());
+                fill(e, STAGE.offset(-14, 0, away ? 8 : -6), STAGE.offset(14, 12, away ? 8 : -6), Blocks.AIR.defaultBlockState());
+            }
+        } finally {
+            fill(e, STAGE.offset(-14, -1, -10), STAGE.offset(14, -1, 12), Blocks.GRASS_BLOCK.defaultBlockState());
+            e.server(() -> {
+                player(e).getAbilities().flying = false;
+                player(e).onUpdateAbilities();
+            });
+            clear(e);
+        }
+    }
+
+    /** Every piece of gear where it belongs, photographed for a person to look at. */
+    private static void gallery(Engine e) {
+        home(e);
+        Block truss = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("concertstage", "truss_h1_l1"));
+        BlockState hang = truss == null || truss == Blocks.AIR ? Blocks.IRON_BLOCK.defaultBlockState() : truss.defaultBlockState();
+        String[][] shots = {
+                {"cameras", "broadcast_camera", "ptz_camera", "track_camera"},
+                {"desk", "ndi_router", "vision_switcher", "active_cam_controller", "winch_park_monitor"},
+                {"screens", "pro_monitor", "web_terminal", "computer", "multiview"},
+                {"flown", "projector", "chain_hoist", "kinetic_winch", "worklight"},
+                {"jib", "jib_camera"},
+                {"led", "led_panel", "blow_through_panel", "led_panel"}};
+        for (String[] shot : shots) {
+            clear(e);
+            boolean flown = shot[0].equals("flown");
+            double middle = (shot.length - 2) * 0.75;
+            e.server(() -> {
+                for (int i = 1; i < shot.length; i++) {
+                    BlockState state = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation(
+                            NdiDisplays.MODID, shot[i])).defaultBlockState();
+                    for (var property : state.getProperties()) {
+                        if (property instanceof net.minecraft.world.level.block.state.properties.DirectionProperty facing
+                                && facing.getPossibleValues().contains(Direction.NORTH)) {
+                            state = state.setValue(facing, Direction.NORTH);
+                        }
+                    }
+                    BlockPos pos = STAGE.offset((int) (i * 1.5) - 1, flown ? 4 : 1, 0);
+                    if (flown) {
+                        level(e).setBlock(pos.above(), hang, 3);
+                        if (state.hasProperty(dev.nano.ndidisplays.block.ProjectorBlock.HANGING)) {
+                            state = state.setValue(dev.nano.ndidisplays.block.ProjectorBlock.HANGING, true);
+                        }
+                    } else {
+                        level(e).setBlock(pos.below(), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+                    }
+                    level(e).setBlock(pos, state, 3);
+                }
+                if (shot[0].equals("cameras")) {
+                    var drone = new dev.nano.ndidisplays.entity.DroneEntity(NdiDisplays.DRONE.get(), level(e));
+                    drone.setPos(0.5, STAGE.getY() + 2.6, STAGE.getZ() - 1.5);
+                    level(e).addFreshEntity(drone);
+                }
+            });
+            double far = shot[0].equals("jib") ? 5 : 2.4 + middle * 0.35;
+            for (int side = 0; side < 2; side++) {
+                int way = side;
+                e.server(() -> {
+                    ServerPlayer player = player(e);
+                    player.getAbilities().flying = true;
+                    player.onUpdateAbilities();
+                    double z = STAGE.getZ() + 0.5 + (way == 0 ? -far : far);
+                    player.teleportTo(level(e), middle + 0.5 + (way == 0 ? 1 : -1), STAGE.getY() + (flown ? 2.2 : 1.1), z,
+                            way == 0 ? 20 : 200, flown ? -12 : 22);
+                });
+                e.ticks(40);
+                e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("gallery-" + shot[0] + (way == 0 ? "-front" : "-back"));
+            }
+        }
+        e.server(() -> {
+            for (Entity it : level(e).getAllEntities()) {
+                if (it instanceof dev.nano.ndidisplays.entity.DroneEntity) {
+                    it.discard();
+                }
+            }
+            player(e).getAbilities().flying = false;
+            player(e).onUpdateAbilities();
+        });
+        clear(e);
     }
 
     /** Share of the frame lit magenta, and the height (0 top, 1 bottom) of its middle. */

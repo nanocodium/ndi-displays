@@ -260,7 +260,7 @@ def chain_parts():
 
 def track():
     """Camera rails: round steel tubes on ties, pads underneath. The curve joins east and south."""
-    m = Model("camera_track")
+    m = Model("camera_track", 512)
     rails = (3.25, 12.75)
     for z in rails:
         m.cyl("steel", "x", (0, 1.45, z), 0.55, 0, 16, 24, 0)
@@ -278,7 +278,7 @@ def track():
                 m.screw((x, 1.0, z + d * 0.52), "y", 1, 0.15)
     m.finish()
     model_json("camera_track", gui=0.7)
-    m = Model("camera_track_curve")
+    m = Model("camera_track_curve", 512)
     # centre of the bend: the block's north-east corner (x 16, z 0)
     for r in (3.25, 12.75):
         pts = [(16 - r * math.cos(a), 1.45, r * math.sin(a)) for a in [math.pi / 2 * k / 16 for k in range(17)]]

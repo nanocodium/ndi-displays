@@ -122,7 +122,7 @@ None required.
 
 ## Track Dolly
 
-![Track dolly on camera track](/img/blocks/track_camera.png)
+![Robotic track camera](/img/blocks/track_camera.png)
 
 Lay **Camera Track** (straight or curved, including closed rings). The dolly follows a Catmull-Rom rail, leans into bends, and the column telescopes with the model. The motion clock survives server lag. Open runs ping-pong; rings loop.
 

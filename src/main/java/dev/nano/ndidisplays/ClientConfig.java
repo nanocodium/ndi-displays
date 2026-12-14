@@ -83,15 +83,16 @@ public final class ClientConfig {
         builder.comment("Drone gamepad bindings. Values are button:N, axis:N, or unbound.",
                         "Sticks are raw axis pairs (x,y) from the calibration wizard, or left/right.")
                 .push("drone_pad");
-        DRONE_PAD_CLIMB = builder.define("climb", "button:0+axis:5");
-        DRONE_PAD_DESCEND = builder.define("descend", "axis:4");
+        // Renamed keys: the old layout was saved in every config, so it would hide the new defaults.
+        DRONE_PAD_CLIMB = builder.define("climbTrigger", "axis:5");
+        DRONE_PAD_DESCEND = builder.define("descendTrigger", "axis:4");
         DRONE_PAD_EXIT = builder.define("exit", "button:1+button:6");
         DRONE_PAD_WAYPOINT = builder.define("waypoint", "button:3");
         DRONE_PAD_MENU = builder.define("menu", "button:7");
         DRONE_PAD_PATH_PLAY = builder.define("pathPlay", "unbound");
         DRONE_PAD_PATH_STOP = builder.define("pathStop", "unbound");
-        DRONE_PAD_MOVE_STICK = builder.define("moveStick", "left");
-        DRONE_PAD_LOOK_STICK = builder.define("lookStick", "right");
+        DRONE_PAD_MOVE_STICK = builder.define("moveStickV2", "right");
+        DRONE_PAD_LOOK_STICK = builder.define("lookStickV2", "left");
         DRONE_PAD_GUID = builder.define("joystickGuid", "");
         DRONE_PAD_INVERT_LOOK_Y = builder.define("invertLookY", false);
         builder.pop();

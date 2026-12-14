@@ -38,10 +38,10 @@ public class DroneStickCalibrateScreen extends Screen {
     private float pendingDelta;
     private int hold;
 
-    private int moveX = 0;
-    private int moveY = 1;
-    private int lookX = 2;
-    private int lookY = 3;
+    private int moveX = 2;
+    private int moveY = 3;
+    private int lookX = 0;
+    private int lookY = 1;
     private boolean invMoveX;
     private boolean invMoveY;
     private boolean invLookX;

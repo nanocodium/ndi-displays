@@ -25,7 +25,7 @@ See [Recipes](/reference/recipes) (`drone.json`, `drone_remote.json`).
 1. Place the drone item in the world.
 2. Right-click with the remote to **link**.
 3. Use the remote to enter FPV / config (`DroneConfigScreen`).
-4. Gamepad: Options → drone pad bindings, stick calibration wizard. Defaults in [Client config](/reference/config).
+4. Gamepad: left stick looks, right stick moves, right trigger climbs, left trigger descends. Options → drone pad bindings, stick calibration wizard. Defaults in [Client config](/reference/config).
 5. Waypoints: sneak-click remote — once, loop, ping-pong. Import from Xaero when that mod is loaded.
 
 ## NDI behavior

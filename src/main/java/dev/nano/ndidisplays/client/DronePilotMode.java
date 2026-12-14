@@ -30,7 +30,7 @@ import org.lwjgl.glfw.GLFW;
 /**
  * FPV while riding a drone. Keyboard, mouse, and Xbox / PlayStation pads
  * all drive the same stick packet. Shift / B / View leaves the drone;
- * descend is Ctrl or the left trigger.
+ * the triggers climb (right) and descend (left), and Ctrl also descends.
  */
 public final class DronePilotMode {
 
@@ -106,7 +106,7 @@ public final class DronePilotMode {
 
         private static long lastLookNanos;
 
-        /** Apply look every frame so the right stick is not limited to 20 Hz or overwritten. */
+        /** Apply look every frame so the look stick is not limited to 20 Hz or overwritten. */
         @SubscribeEvent
         public static void onRenderTick(TickEvent.RenderTickEvent event) {
             if (event.phase != TickEvent.Phase.START) {
@@ -277,7 +277,7 @@ public final class DronePilotMode {
                     w - mx - 28, my + 4, 0xFFFFFFFF, true);
             DroneGamepad.State pad = DroneGamepad.lastState();
             if (pad != null) {
-                g.drawString(mc.font, String.format("LS %+0.2f %+0.2f   RS %+0.2f %+0.2f",
+                g.drawString(mc.font, String.format("RS %+0.2f %+0.2f   LS %+0.2f %+0.2f",
                                 pad.forward(), pad.strafe(), pad.lookYaw(), pad.lookPitch()),
                         mx + 2, my + 16, 0xA0FFFFFF, true);
             }

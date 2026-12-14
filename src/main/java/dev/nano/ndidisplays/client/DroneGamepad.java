@@ -57,7 +57,7 @@ public final class DroneGamepad {
             if (snap == null) {
                 continue;
             }
-            State state = strongestRead(snap, move, look, invertLook);
+            State state = readState(snap, move, look, invertLook);
             float energy = Math.abs(state.forward) + Math.abs(state.strafe)
                     + Math.abs(state.lookYaw) + Math.abs(state.lookPitch)
                     + state.up + state.down;
@@ -82,17 +82,13 @@ public final class DroneGamepad {
         return lastState;
     }
 
-    /**
-     * Move and look are chosen independently. A raw layout where the left
-     * stick is 0/1 and the right stick is 4/5 used to win on move energy and
-     * hide the look stick completely.
-     */
-    private static State strongestRead(Snapshot snap, StickBinding move, StickBinding look,
-                                       boolean invertLook) {
+    /** Move and look each read only their own stick, so neither can leak into the other. */
+    private static State readState(Snapshot snap, StickBinding move, StickBinding look,
+                                   boolean invertLook) {
         noteCenters(snap.axes, CENTERED_MAPPED);
         noteCenters(snap.rawAxes, CENTERED_RAW);
-        float[] moveXY = bestMove(snap, move);
-        float[] lookXY = bestLook(snap, look);
+        float[] moveXY = moveStick(snap, move, calibrated(ClientConfig.DRONE_PAD_MOVE_STICK.get()));
+        float[] lookXY = lookStick(snap, look, calibrated(ClientConfig.DRONE_PAD_LOOK_STICK.get()));
         float ry = invertLook ? -lookXY[1] : lookXY[1];
         return new State(-moveXY[1], -moveXY[0],
                 analog(PadBinding.parse(ClientConfig.DRONE_PAD_CLIMB.get()), snap),
@@ -100,27 +96,25 @@ public final class DroneGamepad {
                 lookXY[0], ry, false, false, false, false, false);
     }
 
-    private static float[] bestMove(Snapshot snap, StickBinding calibrated) {
-        return strongestPair(
-                pair(snap.rawAxes, calibrated.xAxis(), calibrated.yAxis(), calibrated.invertX(), calibrated.invertY()),
-                pair(snap.axes, calibrated.xAxis(), calibrated.yAxis(), calibrated.invertX(), calibrated.invertY()),
-                pair(snap.axes, 0, 1, false, false),
-                pair(snap.rawAxes, 0, 1, false, false));
+    /**
+     * Calibrated sticks are raw hardware axes. The left / right defaults use GLFW's
+     * gamepad axes instead: on a PlayStation pad raw axis 3 is the left trigger, so
+     * reading raw 2/3 as the right stick would make a trigger fly the drone sideways.
+     */
+    private static float[] moveStick(Snapshot snap, StickBinding stick, boolean calibrated) {
+        return pair(calibrated ? snap.rawAxes : snap.axes,
+                stick.xAxis(), stick.yAxis(), stick.invertX(), stick.invertY());
     }
 
-    /** GLFW gamepad RS is 2/3; D-input Xbox is often 3/4 or 4/5. */
-    private static final int[][] LOOK_PAIRS = {{2, 3}, {3, 4}, {4, 5}, {2, 4}};
+    private static float[] lookStick(Snapshot snap, StickBinding stick, boolean calibrated) {
+        return lookPair(calibrated ? snap.rawAxes : snap.axes,
+                calibrated ? CENTERED_RAW : CENTERED_MAPPED,
+                stick.xAxis(), stick.yAxis(), stick.invertX(), stick.invertY());
+    }
 
-    private static float[] bestLook(Snapshot snap, StickBinding calibrated) {
-        float[] best = lookPair(snap.rawAxes, CENTERED_RAW, calibrated.xAxis(), calibrated.yAxis(),
-                calibrated.invertX(), calibrated.invertY());
-        best = strongerPair(best, lookPair(snap.axes, CENTERED_MAPPED, calibrated.xAxis(),
-                calibrated.yAxis(), calibrated.invertX(), calibrated.invertY()));
-        for (int[] p : LOOK_PAIRS) {
-            best = strongerPair(best, lookPair(snap.axes, CENTERED_MAPPED, p[0], p[1], false, false));
-            best = strongerPair(best, lookPair(snap.rawAxes, CENTERED_RAW, p[0], p[1], false, false));
-        }
-        return best;
+    /** The wizard stores an axis pair such as {@code 2,5}; the defaults are left / right. */
+    private static boolean calibrated(String raw) {
+        return raw != null && raw.indexOf(',') >= 0;
     }
 
     private static void noteCenters(float[] axes, boolean[] centered) {
@@ -162,21 +156,6 @@ public final class DroneGamepad {
         float lx = deadzone(axes[x]);
         float ly = deadzone(axes[y]);
         return new float[]{invX ? -lx : lx, invY ? -ly : ly};
-    }
-
-    private static float[] strongerPair(float[] a, float[] b) {
-        float ea = Math.abs(a[0]) + Math.abs(a[1]);
-        float eb = Math.abs(b[0]) + Math.abs(b[1]);
-        return eb > ea ? b : a;
-    }
-
-    @SafeVarargs
-    private static float[] strongestPair(float[]... pairs) {
-        float[] best = pairs[0];
-        for (int i = 1; i < pairs.length; i++) {
-            best = strongerPair(best, pairs[i]);
-        }
-        return best;
     }
 
     @Nullable
@@ -339,18 +318,6 @@ public final class DroneGamepad {
         for (int i = 0; i < axes.length; i++) {
             axes[i] = PAD.axes(i);
         }
-        if (buttons[GLFW.GLFW_GAMEPAD_BUTTON_DPAD_UP]) {
-            axes[1] = -1.0F;
-        }
-        if (buttons[GLFW.GLFW_GAMEPAD_BUTTON_DPAD_DOWN]) {
-            axes[1] = 1.0F;
-        }
-        if (buttons[GLFW.GLFW_GAMEPAD_BUTTON_DPAD_LEFT]) {
-            axes[0] = -1.0F;
-        }
-        if (buttons[GLFW.GLFW_GAMEPAD_BUTTON_DPAD_RIGHT]) {
-            axes[0] = 1.0F;
-        }
         float[] raw = readRawAxes(jid);
         if (raw.length < 2) {
             raw = axes.clone();
@@ -372,22 +339,6 @@ public final class DroneGamepad {
         }
         float[] axes = new float[Math.max(6, raw.length)];
         System.arraycopy(raw, 0, axes, 0, raw.length);
-        ByteBuffer hats = GLFW.glfwGetJoystickHats(jid);
-        if (hats != null && hats.limit() > 0) {
-            byte hat = hats.get(0);
-            if ((hat & GLFW.GLFW_HAT_UP) != 0) {
-                axes[1] = -1.0F;
-            }
-            if ((hat & GLFW.GLFW_HAT_DOWN) != 0) {
-                axes[1] = 1.0F;
-            }
-            if ((hat & GLFW.GLFW_HAT_LEFT) != 0) {
-                axes[0] = -1.0F;
-            }
-            if ((hat & GLFW.GLFW_HAT_RIGHT) != 0) {
-                axes[0] = 1.0F;
-            }
-        }
         return new Snapshot(jid, buttons, axes, raw);
     }
 

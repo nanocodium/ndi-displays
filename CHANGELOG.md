@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Drone gamepad: the left stick only looks, the right stick moves, and the triggers climb (right) and descend (left). A no longer climbs and the D-pad no longer moves the drone. Saved climb, descend and stick settings return to these defaults once, so recalibrate if your pad needed it.
+
 ## [1.1.4] - 2026-10-12
 
 Fifth CurseForge release. Stable. Ship **`ndidisplays-1.20.1-1.1.4-all.jar`**.

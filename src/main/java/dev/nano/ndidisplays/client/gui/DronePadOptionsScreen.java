@@ -100,15 +100,15 @@ public class DronePadOptionsScreen extends Screen {
     }
 
     private void resetDefaults() {
-        save(ClientConfig.DRONE_PAD_CLIMB, "button:0+axis:5");
+        save(ClientConfig.DRONE_PAD_CLIMB, "axis:5");
         save(ClientConfig.DRONE_PAD_DESCEND, "axis:4");
         save(ClientConfig.DRONE_PAD_EXIT, "button:1+button:6");
         save(ClientConfig.DRONE_PAD_WAYPOINT, "button:3");
         save(ClientConfig.DRONE_PAD_MENU, "button:7");
         save(ClientConfig.DRONE_PAD_PATH_PLAY, "unbound");
         save(ClientConfig.DRONE_PAD_PATH_STOP, "unbound");
-        save(ClientConfig.DRONE_PAD_MOVE_STICK, "left");
-        save(ClientConfig.DRONE_PAD_LOOK_STICK, "right");
+        save(ClientConfig.DRONE_PAD_MOVE_STICK, "right");
+        save(ClientConfig.DRONE_PAD_LOOK_STICK, "left");
         ClientConfig.DRONE_PAD_GUID.set("");
         ClientConfig.DRONE_PAD_INVERT_LOOK_Y.set(false);
         ClientConfig.SPEC.save();

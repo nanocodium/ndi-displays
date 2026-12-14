@@ -23,15 +23,15 @@ Values are `button:N`, `axis:N`, `unbound`, or stick tokens `left` / `right`. St
 
 | Key | Default |
 |-----|---------|
-| `climb` | `button:0+axis:5` |
-| `descend` | `axis:4` |
+| `climbTrigger` | `axis:5` |
+| `descendTrigger` | `axis:4` |
 | `exit` | `button:1+button:6` |
 | `waypoint` | `button:3` |
 | `menu` | `button:7` |
 | `pathPlay` | `unbound` |
 | `pathStop` | `unbound` |
-| `moveStick` | `left` |
-| `lookStick` | `right` |
+| `moveStickV2` | `right` |
+| `lookStickV2` | `left` |
 | `joystickGuid` | `""` (empty) |
 | `invertLookY` | `false` |
 

@@ -43,8 +43,8 @@ public final class NdiManager {
     private static volatile long discoveryReadyAt = Long.MAX_VALUE;
     private static long lastRelayCheck;
 
-    /** Kept short so a blocking discovery wait cannot stall receiver creation for long. */
-    private static final int FIND_WAIT_MS = 500;
+    /** How often the source list is read. NDI keeps it current by itself on its own threads. */
+    private static final int FIND_INTERVAL_MS = 1_000;
 
     /**
      * Serialises every call into the {@link DevolayFinder}, and guards the lifetime of the
@@ -52,12 +52,8 @@ public final class NdiManager {
      *
      * Two separate hazards need this one lock:
      *
-     * 1. Devolay marks {@code getCurrentSources()} synchronized but leaves
-     *    {@code waitForSources()} unsynchronized, so without an external lock
-     *    {@code NDIlib_find_wait_for_sources} can run on the finder thread while
-     *    {@code NDIlib_find_get_current_sources} runs on a receive thread. A single NDI
-     *    find instance is not safe for concurrent calls, and the latter also frees the
-     *    previous source array while the former may be mutating the same list.
+     * 1. A single NDI find instance is not safe for concurrent calls, and it is read from the
+     *    finder thread, every receive thread and the game thread.
      *
      * 2. {@code getCurrentSources()} calls {@code close()} — and therefore
      *    {@code deallocSource()} — on every handle it returned the previous time, so a
@@ -159,8 +155,10 @@ public final class NdiManager {
                 // Only the names escape this block — they are copied into Java strings
                 // while the handles are still alive.
                 List<String> names;
+                Thread.sleep(FIND_INTERVAL_MS);
                 synchronized (SOURCE_LOCK) {
-                    finder.waitForSources(FIND_WAIT_MS);
+                    // Never waitForSources() in here: the game thread takes this lock to patch a
+                    // router, and used to stand still for as long as that call waited.
                     DevolaySource[] found = finder.getCurrentSources();
                     names = new ArrayList<>(found.length);
                     for (DevolaySource src : found) {
@@ -168,7 +166,6 @@ public final class NdiManager {
                     }
                 }
                 sourceNames = List.copyOf(names);
-                Thread.sleep(1000);
             } catch (InterruptedException e) {
                 return;
             } catch (Throwable t) {

@@ -216,6 +216,16 @@ minecraft {
                 }
             }
         }
+        testServer {
+            parent runs.server
+            workingDirectory project.file('run-testserver')
+            property 'ndidisplays.testkit', 'true'
+            mods {
+                ndidisplays_testkit {
+                    source sourceSets.testkit
+                }
+            }
+        }
     }
 }
 
@@ -313,6 +323,16 @@ reobf {
     }
 }
 tasks.named('jarJar') { finalizedBy 'reobfJarJar' }
+
+// tools/testserver.py -P this: the run only writes down how it would have started the server. The
+// script then starts Java itself, so Gradle does not sit in memory beside the server.
+if (project.hasProperty('launchRecipe')) {
+    gradle.taskGraph.whenReady { // ForgeGradle fills the task in late
+        def run = tasks.named('runTestServer').get()
+        run.mainClass = 'dev.nano.ndidisplays.testkit.LaunchRecipe'
+        run.systemProperty 'testkit.recipe', project.property('launchRecipe')
+    }
+}
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'

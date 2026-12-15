@@ -20,8 +20,12 @@ public final class Testkit {
     static final Logger LOG = LogUtils.getLogger();
 
     public Testkit() {
-        if (Boolean.getBoolean("ndidisplays.testkit") && FMLEnvironment.dist == Dist.CLIENT) {
-            Engine.start();
+        if (Boolean.getBoolean("ndidisplays.testkit")) {
+            if (FMLEnvironment.dist == Dist.CLIENT) {
+                Engine.start();
+            } else {
+                Crowd.start();
+            }
         }
     }
 }

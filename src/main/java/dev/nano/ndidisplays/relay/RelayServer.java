@@ -6,6 +6,7 @@ import dev.nano.ndidisplays.net.NetworkHandler;
 import dev.nano.ndidisplays.net.RelayCatalogPacket;
 import dev.nano.ndidisplays.net.RelayChunkPacket;
 import dev.nano.ndidisplays.net.RelayUploadPacket;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.TickEvent;
@@ -15,6 +16,7 @@ import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.PacketDistributor;
 import org.slf4j.Logger;
 
@@ -184,13 +186,21 @@ public final class RelayServer {
         }
     }
 
-    /** Whether the server's own receiver should spend time on this source at all. */
+    /** Whether the server's own receiver should spend time on a frame: someone can take it right now. */
     static boolean hasViewers(String name) {
         Feed feed = FEEDS.get(name);
-        return feed != null && !feed.viewers.isEmpty();
+        if (feed != null) {
+            for (ServerPlayer viewer : feed.viewers) {
+                if (!viewer.hasDisconnected() && viewer.connection.connection.channel().isWritable()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static void forward(Feed feed, RelayChunkPacket chunk) {
+        Packet<?> packet = null; // written out once, however many are watching
         for (ServerPlayer viewer : feed.viewers) {
             if (viewer.hasDisconnected()) {
                 continue;
@@ -212,7 +222,10 @@ public final class RelayServer {
                     continue;
                 }
             }
-            NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> viewer), chunk);
+            if (packet == null) {
+                packet = NetworkHandler.CHANNEL.toVanillaPacket(chunk, NetworkDirection.PLAY_TO_CLIENT);
+            }
+            viewer.connection.send(packet);
         }
     }
 

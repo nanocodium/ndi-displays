@@ -39,6 +39,17 @@ public interface DmxScreen {
      */
     void applyDmxFrame(int dimmer, int sourceByte);
 
+    /** A screen built of many panels, whose DMX state goes to clients through {@link dev.nano.ndidisplays.net.ScreenDmxSync}. */
+    interface Panel extends DmxScreen {
+
+        String getSourceName();
+
+        int getTestPattern();
+
+        /** Client side: what {@link #applyDmxFrame} changed on the server. */
+        void readDmx(int dimmer, String source, int testPattern);
+    }
+
     // ------------------------------------------------------------- config card
 
     /** Theatrical's configuration card, matched by registry name (soft dependency). */

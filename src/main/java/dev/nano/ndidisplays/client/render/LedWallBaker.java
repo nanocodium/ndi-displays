@@ -61,13 +61,25 @@ public final class LedWallBaker {
         int height;
         ResourceLocation location;
         long lastUsed;
+        /** Everything the picture in the texture was made from. */
+        Look look;
+    }
+
+    private record Look(WallScanner.WallInfo wall, ShaderInstance shader, Object picture, int mode, int pxPerBlock,
+                        float gap, float brightness, float gamma, org.joml.Vector4f crop) {
     }
 
     private static final Map<BlockPos, Baked> BAKED = new HashMap<>();
     private static final Map<BlockPos, LedPanelBlockEntity> QUEUE = new HashMap<>();
     private static int nextBakeIndex;
+    private static long drawn;
 
     private LedWallBaker() {
+    }
+
+    /** How many times a wall has really been drawn, for the tests. */
+    public static long drawn() {
+        return drawn;
     }
 
     /**
@@ -161,7 +173,17 @@ public final class LedWallBaker {
         baked.lastUsed = System.currentTimeMillis();
         if (baked.texId == 0 || baked.width != width || baked.height != height) {
             allocate(baked, width, height);
+            baked.look = null;
         }
+        // Most game frames fall between two video frames: the texture is already right.
+        Look look = new Look(wall, shader, mode == 0 ? ScreenVideo.picture(be.getSourceName()) : "pattern", mode,
+                pxPerBlock, ScreenVideo.ledGap(0.15F), be.getEffectiveBrightness(), be.getGamma(),
+                new org.joml.Vector4f(be.crop().u0(), be.crop().v0(), be.crop().du(), be.crop().dv()));
+        if (look.equals(baked.look)) {
+            return;
+        }
+        baked.look = look;
+        drawn++;
 
         GlStateManager._glBindFramebuffer(GL30C.GL_FRAMEBUFFER, baked.fbo);
         GlStateManager._viewport(0, 0, width, height);

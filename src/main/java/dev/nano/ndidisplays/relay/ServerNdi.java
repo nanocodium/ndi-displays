@@ -76,8 +76,8 @@ final class ServerNdi {
         while (true) {
             try {
                 List<String> names;
+                Thread.sleep(1000); // NDI keeps the list by itself: waiting for it would hold the lock
                 synchronized (SOURCE_LOCK) {
-                    finder.waitForSources(500);
                     DevolaySource[] found = finder.getCurrentSources();
                     names = new ArrayList<>(found.length);
                     for (DevolaySource src : found) {
@@ -85,7 +85,6 @@ final class ServerNdi {
                     }
                 }
                 sourceNames = List.copyOf(names);
-                Thread.sleep(1000);
             } catch (InterruptedException e) {
                 return;
             } catch (Throwable t) {
@@ -147,6 +146,7 @@ final class ServerNdi {
     private static final class Worker implements Runnable {
 
         private final String name;
+        private final RelayEncoder encoder = new RelayEncoder();
         volatile boolean running = true;
 
         Worker(String name) {
@@ -216,7 +216,7 @@ final class ServerNdi {
             }
         }
 
-        private static byte[] encode(DevolayVideoFrame frame) throws java.io.IOException {
+        private byte[] encode(DevolayVideoFrame frame) throws java.io.IOException {
             ByteBuffer data = frame.getData();
             int w = frame.getXResolution();
             int h = frame.getYResolution();
@@ -225,9 +225,7 @@ final class ServerNdi {
                     || data.capacity() < (long) stride * h) {
                 return null;
             }
-            int[] dims = RelayCodec.scaledSize(w, h, RelayConfig.maxWidth());
-            int[] rgb = RelayCodec.scaleBgra(data, w, h, stride, dims[0], dims[1]);
-            return RelayCodec.encodeJpeg(rgb, dims[0], dims[1], RelayConfig.quality());
+            return encoder.encode(data, w, h, stride, RelayConfig.maxWidth(), RelayConfig.quality());
         }
     }
 }

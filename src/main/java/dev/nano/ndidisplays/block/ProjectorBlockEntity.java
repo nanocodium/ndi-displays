@@ -149,7 +149,7 @@ public class ProjectorBlockEntity extends VideoBlockEntity {
                             boolean additive, boolean showFrustum) {
         this.sourceName = Clamps.name(source, MAX_SOURCE_NAME);
         this.testPattern = Clamps.i(pattern, 0, PATTERN_COUNT - 1);
-        this.yaw = ((yaw % 360.0F) + 360.0F) % 360.0F;
+        this.yaw = Float.isFinite(yaw) ? ((yaw % 360.0F) + 360.0F) % 360.0F : 0.0F;
         this.pitch = Clamps.f(pitch, -85.0F, 85.0F, 0.0F);
         this.fov = Clamps.f(fov, MIN_FOV, MAX_FOV, 40.0F);
         this.aspect = Clamps.f(aspect, 0.4F, 4.0F, 16.0F / 9.0F);

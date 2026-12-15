@@ -46,8 +46,11 @@ public final class RelayCodec {
      * LED-wall content and text from shimmering at a 2:1 reduction without a full box filter.
      */
     public static int[] scaleBgra(ByteBuffer src, int srcW, int srcH, int stride, int dstW, int dstH) {
+        return scaleBgra(src, srcW, srcH, stride, dstW, dstH, new int[dstW * dstH]);
+    }
+
+    static int[] scaleBgra(ByteBuffer src, int srcW, int srcH, int stride, int dstW, int dstH, int[] out) {
         ByteBuffer in = src.duplicate().order(ByteOrder.LITTLE_ENDIAN);
-        int[] out = new int[dstW * dstH];
         int limit = in.limit();
         if (dstW == srcW && dstH == srcH) {
             for (int y = 0; y < dstH; y++) {
@@ -101,6 +104,10 @@ public final class RelayCodec {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         int[] dst = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
         System.arraycopy(rgb, 0, dst, 0, Math.min(rgb.length, dst.length));
+        return encodeJpeg(image, quality);
+    }
+
+    static byte[] encodeJpeg(BufferedImage image, float quality) throws IOException {
         ImageWriter writer = WRITER.get();
         ImageWriteParam param = writer.getDefaultWriteParam();
         param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
@@ -143,13 +150,18 @@ public final class RelayCodec {
 
     /** JPEG to tightly packed BGRA, or null when the bytes are not a readable image. */
     public static Decoded decodeJpeg(byte[] jpeg) throws IOException {
+        return decodeJpeg(jpeg, null);
+    }
+
+    /** As {@link #decodeJpeg(byte[])}, into {@code reuse} when that is exactly the right size. */
+    public static Decoded decodeJpeg(byte[] jpeg, byte[] reuse) throws IOException {
         BufferedImage image = read(jpeg);
         if (image == null) {
             return null;
         }
         int w = image.getWidth();
         int h = image.getHeight();
-        byte[] out = new byte[w * h * 4];
+        byte[] out = reuse != null && reuse.length == w * h * 4 ? reuse : new byte[w * h * 4];
         if (image.getType() == BufferedImage.TYPE_3BYTE_BGR
                 && image.getRaster().getDataBuffer() instanceof DataBufferByte buffer
                 && buffer.getData().length >= w * h * 3) {

@@ -9,6 +9,7 @@ import dev.nano.ndidisplays.net.RelayChunkPacket;
 import dev.nano.ndidisplays.net.RelayOfferPacket;
 import dev.nano.ndidisplays.net.RelaySubscribePacket;
 import dev.nano.ndidisplays.relay.RelayCodec;
+import dev.nano.ndidisplays.relay.RelayEncoder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import org.slf4j.Logger;
@@ -214,17 +215,18 @@ public final class RelayClient {
         public void run() {
             long interval = 1000L / fps;
             long lastSeq = -1L;
+            RelayEncoder encoder = new RelayEncoder();
             boolean warned = false;
             while (running) {
                 long start = System.currentTimeMillis();
                 try {
                     NdiStream stream = NdiManager.acquireLocal(name);
                     if (stream != null && linkWritable()) {
-                        NdiStream.Snapshot snap = stream.snapshot(maxWidth, lastSeq);
-                        if (snap != null) {
-                            lastSeq = snap.seq();
-                            byte[] jpeg = RelayCodec.encodeJpeg(snap.rgb(), snap.width(), snap.height(), quality);
-                            send(jpeg);
+                        byte[][] jpeg = new byte[1][];
+                        lastSeq = stream.readNewest(lastSeq, (bgra, w, h, stride) ->
+                                jpeg[0] = encoder.encode(bgra, w, h, stride, maxWidth, quality));
+                        if (jpeg[0] != null) {
+                            send(jpeg[0]);
                         }
                     }
                 } catch (Throwable t) {
@@ -284,7 +286,9 @@ public final class RelayClient {
     private static final Map<String, Assembly> ASSEMBLIES = new ConcurrentHashMap<>();
     private static final Map<String, byte[]> PENDING = new ConcurrentHashMap<>();
     private static final Set<String> SCHEDULED = ConcurrentHashMap.newKeySet();
-    private static final ExecutorService DECODER = Executors.newSingleThreadExecutor(r -> {
+    /** Several, so one big source does not hold up the rest; one source is only ever on one of them. */
+    private static final ExecutorService DECODER = Executors.newFixedThreadPool(
+            Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 4)), r -> {
         Thread t = new Thread(r, "NDI-Relay-Decode");
         t.setDaemon(true);
         return t;
@@ -328,17 +332,31 @@ public final class RelayClient {
 
     private static boolean decodeWarned;
 
+    /** Each decoder's last picture, to unpack the next into; a stream copies what it is given. */
+    private static final ThreadLocal<byte[]> UNPACKED = new ThreadLocal<>();
+
     private static void decode(String name) {
-        SCHEDULED.remove(name);
-        byte[] jpeg = PENDING.remove(name);
-        if (jpeg == null) {
-            return;
-        }
         try {
-            RelayCodec.Decoded frame = RelayCodec.decodeJpeg(jpeg);
+            byte[] jpeg = PENDING.remove(name);
+            if (jpeg != null) {
+                decode(name, jpeg);
+            }
+        } finally {
+            // Only now may another thread take this source, or its frames could land out of order.
+            SCHEDULED.remove(name);
+        }
+        if (PENDING.containsKey(name) && SCHEDULED.add(name)) {
+            DECODER.execute(() -> decode(name));
+        }
+    }
+
+    private static void decode(String name, byte[] jpeg) {
+        try {
+            RelayCodec.Decoded frame = RelayCodec.decodeJpeg(jpeg, UNPACKED.get());
             if (frame == null) {
                 return;
             }
+            UNPACKED.set(frame.bgra());
             ByteBuffer pixels = ByteBuffer.wrap(frame.bgra());
             NdiManager.forEachRelayed(name, stream -> {
                 pixels.rewind();

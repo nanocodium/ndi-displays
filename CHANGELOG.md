@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Several cameras take turns instead of all filming in the same frame, and sending their pictures no longer holds up the game.
   - Camera, drone, hoist, work light and LED cabinet models stay on the graphics card instead of being sent again every frame.
   - Projector shadows are redrawn when something in the light moves, instead of every frame.
+  - 4K video no longer makes the game stutter: the picture goes to the graphics card in the background.
+  - A router without a source no longer freezes the game for half a second at a time.
+  - A DMX fade on an LED wall sends one small packet instead of one for every panel.
+  - LED walls showing a still picture under a shader pack are not drawn again every frame.
+- **Lighter multiplayer.**
+  - The server relay sends a still picture twice a second instead of 30 times, packs each frame once however many players watch, and players unpack several sources at the same time.
+  - Moving chain hoists send less than a third as much, and a parked truss costs the server less.
 - Client and server must both run this version.
 - LED panels, floors, ceilings and corners have a real 3D back: recessed frame, braces, power box, handles, sockets and cables.
 - Work lights have a soft glow of their own, with or without Theatrical Extra Lights, in place of the wide streaky beam.
@@ -60,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Breaking an Active Cam desk, or losing its winches, while piloting left the player unable to walk.
 - Text no longer overlaps or runs out of its box in the menus.
 - A screen set to `MC Cam 1,-60,1` could pick up `MC Cam 1,-60,10`. The exact name now wins.
+- A damaged packet could give a projector an invalid angle.
 - A drone or camera whose save held a broken angle or position froze the whole game as soon as it filmed. Broken values are now replaced, and a camera outside the world is skipped.
 - Another mod's picture, or the player's own body, no longer appears over the game window or a camera feed. With mods that run cameras of their own (Concert Stage Craft) our render hook moved their drawing onto the player's screen halfway through. And when any mod left its framebuffer bound, the window was not cleared, so the previous image stayed on it.
 - The game no longer crashes (`ArrayIndexOutOfBoundsException` in `RenderInfoMap`) when the render distance changes, or chunks load, while a camera is filming.

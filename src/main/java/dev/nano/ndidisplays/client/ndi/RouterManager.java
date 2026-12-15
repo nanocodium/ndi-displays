@@ -24,12 +24,16 @@ public final class RouterManager {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
+    /** How long a router with no source waits before it looks again. */
+    private static final long RETRY_MS = 2_000;
+
     private static final class Entry {
         NdiRouterBlockEntity be;
         DevolayRouter router;
         String publishedName;
         String patchedSource;
         boolean live;
+        long retryAt;
         boolean dirty = true;
 
         // Generating mode. A router either forwards someone else's stream (DevolayRouter, no
@@ -265,8 +269,10 @@ public final class RouterManager {
                 }
                 boolean sourceChanged = !wantedSource.equals(entry.patchedSource);
                 // Retry an unresolved patch periodically: the source may come online later.
-                if (entry.dirty || sourceChanged || !entry.live) {
+                long now = System.currentTimeMillis();
+                if (entry.dirty || sourceChanged || !entry.live && now >= entry.retryAt) {
                     entry.dirty = false;
+                    entry.retryAt = now + RETRY_MS;
                     entry.patchedSource = wantedSource;
                     boolean nowLive = NdiManager.routeTo(entry.router, wantedSource);
                     if (nowLive != entry.live) {

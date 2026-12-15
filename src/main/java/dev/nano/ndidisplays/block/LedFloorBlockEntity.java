@@ -19,7 +19,7 @@ import javax.annotation.Nullable;
  * video rectangle drawn by the anchor, exactly like {@link LedPanelBlockEntity} walls
  * but in the XZ plane.
  */
-public class LedFloorBlockEntity extends BlockEntity implements DmxScreen {
+public class LedFloorBlockEntity extends BlockEntity implements DmxScreen.Panel {
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
@@ -211,6 +211,11 @@ public class LedFloorBlockEntity extends BlockEntity implements DmxScreen {
             acceptFloorDmx(dimmer, slot);
             return;
         }
+        // Every panel patched to the console brings the same frame: the first one does the work.
+        if (dmx.alreadyApplied(floor, dimmer, slot) && dmx.getDimmer() == dimmer
+                && (slot == null || slot.equals(sourceName) && testPattern == 0)) {
+            return;
+        }
         Direction right = FloorScanner.right(floor.facing());
         BlockPos origin = floor.origin();
         for (int w = 0; w < floor.width(); w++) {
@@ -221,6 +226,7 @@ public class LedFloorBlockEntity extends BlockEntity implements DmxScreen {
                 BlockPos p = origin.relative(right, w).relative(floor.facing(), d);
                 if (level.getBlockEntity(p) instanceof LedFloorBlockEntity tile) {
                     tile.acceptFloorDmx(dimmer, slot);
+                    tile.dmx.markApplied(floor, dimmer, slot);
                 }
             }
         }
@@ -233,11 +239,16 @@ public class LedFloorBlockEntity extends BlockEntity implements DmxScreen {
             testPattern = 0;
             changed = true;
         }
-        if (changed && level != null) {
-            setChanged();
-            BlockState state = getBlockState();
-            level.sendBlockUpdated(worldPosition, state, state, 3);
+        if (changed) {
+            dev.nano.ndidisplays.net.ScreenDmxSync.queue(this);
         }
+    }
+
+    @Override
+    public void readDmx(int dimmer, String source, int pattern) {
+        dmx.setDimmer(dimmer);
+        sourceName = Clamps.name(source, MAX_SOURCE_NAME);
+        testPattern = Clamps.i(pattern, 0, PATTERN_COUNT - 1);
     }
 
     @Override

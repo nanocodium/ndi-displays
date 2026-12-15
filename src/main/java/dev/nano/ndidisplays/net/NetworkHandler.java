@@ -243,5 +243,7 @@ public final class NetworkHandler {
                 RelayChunkPacket::encode, RelayChunkPacket::decode, RelayChunkPacket::handle);
         CHANNEL.registerMessage(id++, CameraDrivePacket.class,
                 CameraDrivePacket::encode, CameraDrivePacket::decode, CameraDrivePacket::handle);
+        CHANNEL.registerMessage(id++, ScreenDmxPacket.class,
+                ScreenDmxPacket::encode, ScreenDmxPacket::decode, ScreenDmxPacket::handle);
     }
 }

@@ -36,9 +36,13 @@ final class Relay {
                 NdiStream s = NdiManager.acquire(name);
                 return s != null && s.isRelayed() && s.hasFrame();
             });
-            int[] size = e.client(() -> {
+            e.until("the relayed picture on the GPU", 10, () -> {
                 NdiStream s = NdiManager.acquire(name);
                 s.uploadIfNeeded();
+                return s.getTextureId() != 0;
+            });
+            int[] size = e.client(() -> {
+                NdiStream s = NdiManager.acquire(name);
                 return new int[]{s.getVideoWidth(), s.getVideoHeight()};
             });
             e.check(size[0] == 960 && size[1] == 540, "relayed size " + size[0] + "x" + size[1]);
@@ -72,8 +76,46 @@ final class Relay {
                 }
             }
             e.check(RelayCodec.decodeJpeg(jpeg) == null, "a giant picture is unpacked");
+            encoder(e);
         } catch (java.io.IOException ex) {
             throw new Engine.Failure("codec: " + ex);
+        }
+    }
+
+    /** A still picture goes out now and then, a changed one at once; and how fast both are. */
+    private static void encoder(Engine e) throws java.io.IOException {
+        int w = 1920;
+        int h = 1080;
+        java.util.Random random = new java.util.Random(3);
+        ByteBuffer picture = org.lwjgl.system.MemoryUtil.memAlloc(w * h * 4);
+        try {
+            for (int i = 0; i < w * h; i++) {
+                picture.putInt(i * 4, (i % w / 8) * 0x010201 + random.nextInt(8));
+            }
+            var encoder = new dev.nano.ndidisplays.relay.RelayEncoder();
+            e.check(encoder.encode(picture, w, h, w * 4, 960, 0.72F) != null, "the first picture is not sent");
+            e.check(encoder.encode(picture, w, h, w * 4, 960, 0.72F) == null, "a still picture is sent again at once");
+            picture.putInt(0, 0xFFFFFF);
+            byte[] changed = encoder.encode(picture, w, h, w * 4, 960, 0.72F);
+            e.check(changed != null, "a changed picture is not sent");
+            Engine.sleep(600);
+            byte[] again = encoder.encode(picture, w, h, w * 4, 960, 0.72F);
+            e.check(java.util.Arrays.equals(changed, again), "a still picture is not repeated for new viewers");
+            int sent = 0;
+            long from = System.nanoTime();
+            for (int i = 0; i < 90; i++) {
+                sent += encoder.encode(picture, w, h, w * 4, 960, 0.72F) == null ? 0 : 1;
+            }
+            double still = (System.nanoTime() - from) / 90e6;
+            from = System.nanoTime();
+            for (int i = 0; i < 90; i++) {
+                RelayCodec.encodeJpeg(RelayCodec.scaleBgra(picture, w, h, w * 4, 960, 540), 960, 540, 0.72F);
+            }
+            double moving = (System.nanoTime() - from) / 90e6;
+            Testkit.LOG.info("[testkit] load: relay frame {} KB; still {} ms ({} of 90 sent), always sending {} ms",
+                    changed.length / 1024, still, sent, moving);
+        } finally {
+            org.lwjgl.system.MemoryUtil.memFree(picture);
         }
     }
 }

@@ -99,6 +99,7 @@ final class Scenarios {
         all.add(new Engine.Scenario("compat.rackworks-rack", Rack::run));
         all.add(new Engine.Scenario("compat.rackworks-app", Rack::app));
         all.add(new Engine.Scenario("cameras.drive-by-hand", Rigs::run));
+        all.add(new Engine.Scenario("drone.controls", Scenarios::droneControls));
         Interface.register(all);
         all.add(new Engine.Scenario("gui.monkey", Scenarios::guiMonkey));
         all.add(new Engine.Scenario("net.fuzz-packets", Scenarios::fuzzPackets));
@@ -1617,5 +1618,309 @@ final class Scenarios {
         e.ticks(10);
         compareWithCaptures(e, "after-resource-reload", 0.01);
         home(e);
+    }
+
+    private static void droneControls(Engine e) {
+        home(e);
+
+        // 1. Deadzone & exponential curve math
+        float[] center = dev.nano.ndidisplays.client.DroneFlightControl.applyRadialDeadzone(0.06F, -0.06F, 0.14F);
+        e.check(center[0] == 0.0F && center[1] == 0.0F, "radial deadzone zeroes center jitter");
+        float[] diag = dev.nano.ndidisplays.client.DroneFlightControl.applyRadialDeadzone(0.7F, -0.7F, 0.14F);
+        e.check(diag[0] > 0.5F && diag[1] < -0.5F && Math.abs(diag[0] + diag[1]) < 1e-4F,
+                "radial deadzone preserves symmetric diagonal vector");
+        e.check(Math.abs(dev.nano.ndidisplays.client.DroneFlightControl.applyExpo(0.5F, 0.5F) - 0.3125F) < 1e-4F,
+                "expo softens center response while keeping endpoints at 1.0");
+        e.check(Math.abs(dev.nano.ndidisplays.client.DroneFlightControl.applyExpo(1.0F, 0.5F) - 1.0F) < 1e-4F,
+                "expo hits full deflection at 1.0");
+
+        var mode2 = dev.nano.ndidisplays.client.DroneFlightControl.StickMode.MODE_2;
+        var mode1 = dev.nano.ndidisplays.client.DroneFlightControl.StickMode.MODE_1;
+        var mode3 = dev.nano.ndidisplays.client.DroneFlightControl.StickMode.MODE_3;
+        var mode4 = dev.nano.ndidisplays.client.DroneFlightControl.StickMode.MODE_4;
+        var fpsMode = dev.nano.ndidisplays.client.DroneFlightControl.StickMode.FPS;
+        var norm = dev.nano.ndidisplays.client.DroneFlightControl.FlightMode.NORMAL;
+        var leftStick = dev.nano.ndidisplays.client.StickBinding.left();
+        var rightStick = dev.nano.ndidisplays.client.StickBinding.right();
+
+        // 2a. Xbox Wireless Controller (GLFW Gamepad) in Mode 2
+        boolean[] xboxButtons = new boolean[15];
+        xboxButtons[5] = true; // RB -> modeNext
+        xboxButtons[9] = true; // L3 -> brake
+        xboxButtons[10] = true; // R3 -> gimbalReset
+        var xboxSnap = new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(
+                0, "Xbox Wireless Controller", true, xboxButtons,
+                new float[]{1.0F, -1.0F, 1.0F, -1.0F, -1.0F, 1.0F},
+                new float[]{1.0F, -1.0F, 1.0F, -1.0F, -1.0F, 1.0F});
+        var xboxState = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                xboxSnap, mode2, norm, leftStick, rightStick, false);
+        e.check(xboxState.family() == dev.nano.ndidisplays.client.DroneGamepad.ControllerFamily.XBOX,
+                "detects Xbox controller family");
+        e.check(xboxState.vertical() > 0.5F && xboxState.yawRate() > 0.5F,
+                "Xbox Mode 2 LS up/right maps to climb + yaw right");
+        e.check(xboxState.forward() > 0.5F && xboxState.strafe() < -0.5F,
+                "Xbox Mode 2 RS up/right maps to pitch forward + roll right");
+        e.check(xboxState.gimbalPitchRate() < -0.9F,
+                "Xbox Mode 2 RT pitches gimbal up");
+        e.check(xboxState.modeNext() && xboxState.brake() && xboxState.gimbalReset(),
+                "Xbox RB/L3/R3 map to modeNext/brake/gimbalReset");
+
+        // 2b. PS4 DualShock 4 (GLFW Gamepad + raw Linux evdev + raw Windows D-Input)
+        var ps4PadSnap = new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(
+                1, "PS4 Controller", true, new boolean[15],
+                new float[]{0.0F, 0.0F, -1.0F, 1.0F, 1.0F, -1.0F},
+                new float[]{0.0F, 0.0F, -1.0F, 1.0F, 1.0F, -1.0F});
+        var ps4Pad = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                ps4PadSnap, mode2, norm, leftStick, rightStick, false);
+        e.check(ps4Pad.family() == dev.nano.ndidisplays.client.DroneGamepad.ControllerFamily.PS4,
+                "detects PS4 controller family");
+        e.check(ps4Pad.strafe() > 0.5F && ps4Pad.forward() < -0.5F && ps4Pad.gimbalPitchRate() > 0.9F,
+                "PS4 Mode 2 RS left/down + L2 maps to roll left, reverse, gimbal down");
+
+        var ps4EvdevSnap = new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(
+                1, "Sony Interactive Entertainment Wireless Controller", false, new boolean[15],
+                new float[]{0.0F, -1.0F, -1.0F, 1.0F, -1.0F, -1.0F},
+                new float[]{0.0F, -1.0F, -1.0F, 1.0F, -1.0F, -1.0F});
+        var ps4Evdev = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                ps4EvdevSnap, mode2, norm, leftStick, rightStick, false);
+        e.check(ps4Evdev.family() == dev.nano.ndidisplays.client.DroneGamepad.ControllerFamily.PS4
+                        && ps4Evdev.vertical() > 0.9F && ps4Evdev.forward() > 0.5F && ps4Evdev.strafe() < -0.5F,
+                "PS4 raw Linux evdev 6-axis maps LS=(0,1) L2=2 RS=(3,4) R2=5");
+
+        var ps4WinSnap = new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(
+                1, "Wireless Controller", false, new boolean[15],
+                new float[]{0.0F, 0.0F, 1.0F, -1.0F, 1.0F, -1.0F},
+                new float[]{0.0F, 0.0F, 1.0F, -1.0F, 1.0F, -1.0F});
+        var ps4Win = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                ps4WinSnap, mode2, norm, leftStick, rightStick, false);
+        e.check(ps4Win.strafe() < -0.5F && ps4Win.forward() > 0.5F && ps4Win.gimbalPitchRate() < -0.9F,
+                "PS4 raw Windows DirectInput maps RS=(2,5) L2=3 R2=4");
+
+        // 2c. PS5 DualSense (GLFW Gamepad + raw Linux evdev)
+        var ps5Snap = new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(
+                2, "DualSense Wireless Controller", true, new boolean[15],
+                new float[]{-1.0F, 0.0F, 0.0F, -1.0F, -1.0F, -1.0F},
+                new float[]{-1.0F, 0.0F, 0.0F, -1.0F, -1.0F, -1.0F});
+        var ps5State = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                ps5Snap, mode2, norm, leftStick, rightStick, false);
+        e.check(ps5State.family() == dev.nano.ndidisplays.client.DroneGamepad.ControllerFamily.PS5
+                        && ps5State.yawRate() < -0.9F && ps5State.forward() > 0.9F,
+                "PS5 DualSense Mode 2 maps yaw left + pitch forward");
+
+        // 2d. Generic D-Input & Mode 1 / 3 / 4 / FPS stick layouts
+        var genericSnap = new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(
+                3, "Generic USB Gamepad", false, new boolean[15],
+                new float[]{0.0F, -1.0F, -1.0F, 1.0F, 0.0F, -1.0F},
+                new float[]{0.0F, -1.0F, -1.0F, 1.0F, 0.0F, -1.0F});
+        var m1 = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                genericSnap, mode1, norm, leftStick, rightStick, false);
+        e.check(m1.family() == dev.nano.ndidisplays.client.DroneGamepad.ControllerFamily.GENERIC
+                        && m1.forward() > 0.9F && m1.strafe() < -0.9F,
+                "Generic Mode 1 swaps pitch to LS Y and keeps roll on RS X");
+
+        var m3 = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                xboxSnap, mode3, norm, leftStick, rightStick, false);
+        e.check(m3.forward() > 0.5F && m3.strafe() < -0.5F && m3.vertical() > 0.5F && m3.yawRate() > 0.5F,
+                "Mode 3 maps LS=(pitch,roll) and RS=(throttle,yaw)");
+
+        var m4 = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                xboxSnap, mode4, norm, leftStick, rightStick, false);
+        e.check(m4.vertical() > 0.5F && m4.strafe() < -0.5F && m4.forward() > 0.5F && m4.yawRate() > 0.5F,
+                "Mode 4 maps LS=(throttle,roll) and RS=(pitch,yaw)");
+
+        var fps = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                xboxSnap, fpsMode, norm, leftStick, rightStick, false);
+        e.check(fps.forward() > 0.5F && fps.strafe() < -0.5F && fps.yawRate() > 0.5F && fps.gimbalPitchRate() < -0.5F,
+                "FPS mode maps full deflection on both sticks");
+        // One stick at a time, so the two layouts cannot be confused: left stick up and right.
+        var fpsLeft = dev.nano.ndidisplays.client.DroneFlightControl.mapSticks(fpsMode, 1.0F, -1.0F, 0, 0, 0, 0, false, 0);
+        e.check(fpsLeft.forward() == 0 && fpsLeft.strafe() == 0 && fpsLeft.yawRate() > 0.5F
+                && fpsLeft.gimbalPitchRate() < -0.5F, "FPS left stick only looks");
+        var swappedLeft = dev.nano.ndidisplays.client.DroneFlightControl.mapSticks(
+                dev.nano.ndidisplays.client.DroneFlightControl.StickMode.FPS_SWAPPED, 1.0F, -1.0F, 0, 0, 0, 0, false, 0);
+        e.check(swappedLeft.forward() > 0.5F && swappedLeft.strafe() < -0.5F && swappedLeft.yawRate() == 0
+                && swappedLeft.gimbalPitchRate() == 0, "FPS swapped left stick only moves");
+
+        // 2e. DronePhysics: asymmetric climb/descent, rotor RPM spooling, RTH 3-phase state machine & stick override
+        var climbRes = dev.nano.ndidisplays.entity.DronePhysics.step(new dev.nano.ndidisplays.entity.DronePhysics.StepInput(
+                new net.minecraft.world.phys.Vec3(0, 10, 0), net.minecraft.world.phys.Vec3.ZERO,
+                0, 0, 0, 0, true, false, true, false, 0, 0, 1.0F, 8.0F, norm,
+                new net.minecraft.world.phys.Vec3(0, 0, 0), dev.nano.ndidisplays.entity.DronePhysics.RthPhase.NONE));
+        var descRes = dev.nano.ndidisplays.entity.DronePhysics.step(new dev.nano.ndidisplays.entity.DronePhysics.StepInput(
+                new net.minecraft.world.phys.Vec3(0, 10, 0), net.minecraft.world.phys.Vec3.ZERO,
+                0, 0, 0, 0, true, false, true, false, 0, 0, -1.0F, 8.0F, norm,
+                new net.minecraft.world.phys.Vec3(0, 0, 0), dev.nano.ndidisplays.entity.DronePhysics.RthPhase.NONE));
+        e.check(Math.abs(descRes.velocity().y) < climbRes.velocity().y && climbRes.rotorRpm() > 0.05F,
+                "descent rate is capped slower than climb rate and rotors spool up smoothly");
+
+        var rthClimb = dev.nano.ndidisplays.entity.DronePhysics.step(new dev.nano.ndidisplays.entity.DronePhysics.StepInput(
+                new net.minecraft.world.phys.Vec3(10, 2, 0), net.minecraft.world.phys.Vec3.ZERO,
+                0, 0, 0, 0.5F, true, false, true, false, 0, 0, 0, 8.0F, norm,
+                new net.minecraft.world.phys.Vec3(0, 0, 0), dev.nano.ndidisplays.entity.DronePhysics.RthPhase.CLIMB));
+        var rthTransit = dev.nano.ndidisplays.entity.DronePhysics.step(new dev.nano.ndidisplays.entity.DronePhysics.StepInput(
+                new net.minecraft.world.phys.Vec3(10, 8, 0), net.minecraft.world.phys.Vec3.ZERO,
+                0, 0, 0, 0.8F, true, false, true, false, 0, 0, 0, 8.0F, norm,
+                new net.minecraft.world.phys.Vec3(0, 0, 0), dev.nano.ndidisplays.entity.DronePhysics.RthPhase.CLIMB));
+        var rthOverride = dev.nano.ndidisplays.entity.DronePhysics.step(new dev.nano.ndidisplays.entity.DronePhysics.StepInput(
+                new net.minecraft.world.phys.Vec3(10, 8, 0), net.minecraft.world.phys.Vec3.ZERO,
+                0, 0, 0, 0.8F, true, false, true, false, 0.8F, 0, 0, 8.0F, norm,
+                new net.minecraft.world.phys.Vec3(0, 0, 0), dev.nano.ndidisplays.entity.DronePhysics.RthPhase.TRANSIT));
+        e.check(rthClimb.rthPhase() == dev.nano.ndidisplays.entity.DronePhysics.RthPhase.CLIMB
+                        && rthClimb.velocity().y > 0.5
+                        && rthTransit.rthPhase() == dev.nano.ndidisplays.entity.DronePhysics.RthPhase.TRANSIT
+                        && rthOverride.rthPhase() == dev.nano.ndidisplays.entity.DronePhysics.RthPhase.NONE,
+                "RTH climbs to safe altitude, transitions to transit, and cancels immediately on pilot stick input");
+
+        e.check(dev.nano.ndidisplays.client.DroneGamepad.trigger(-1.0F) == 0.0F
+                        && dev.nano.ndidisplays.client.DroneGamepad.trigger(0.0F) > 0.4F
+                        && dev.nano.ndidisplays.client.DroneGamepad.trigger(1.0F) == 1.0F,
+                "L2/R2 trigger curve maps -1..+1 smoothly with no mid-pull dead spot");
+
+        // 3. In-world DroneEntity + DronePilotMode end-to-end flight: remote FPV (pilot stays grounded)
+        net.minecraft.world.phys.Vec3 pilotStartPos = e.server(() -> player(e).position());
+        UUID droneId = e.server(() -> {
+            var drone = dev.nano.ndidisplays.entity.DroneEntity.create(level(e),
+                    new net.minecraft.world.phys.Vec3(2.5, HOME.getY() + 1.0, 4.5), 0.0F);
+            level(e).addFreshEntity(drone);
+            drone.enterPilot(player(e));
+            return drone.getUUID();
+        });
+        e.ticks(4);
+        e.check(e.server(() -> {
+            var entity = level(e).getEntity(droneId);
+            return entity instanceof dev.nano.ndidisplays.entity.DroneEntity d
+                    && d.isPilotedBy(player(e))
+                    && player(e).getVehicle() == null;
+        }), "pilot controls drone remotely without sitting on it");
+
+        e.client(() -> {
+            e.mc.player.setYRot(0.0F);
+            e.mc.player.setXRot(0.0F);
+            e.mc.player.yRotO = 0.0F;
+            e.mc.player.xRotO = 0.0F;
+        });
+
+        try {
+            // Cine mode forward + climb via real client KeyMappings
+            e.client(() -> {
+                dev.nano.ndidisplays.client.DronePilotMode.setFlightMode(
+                        dev.nano.ndidisplays.client.DroneFlightControl.FlightMode.CINE);
+                e.mc.options.keyUp.setDown(true);
+                e.mc.options.keyJump.setDown(true);
+            });
+            double zStart = e.server(() -> level(e).getEntity(droneId).getZ());
+            e.ticks(15);
+            e.client(() -> {
+                e.mc.options.keyUp.setDown(false);
+                e.mc.options.keyJump.setDown(false);
+            });
+            double dCine = e.server(() -> level(e).getEntity(droneId).getZ()) - zStart;
+            float cinePitch = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).bodyPitch());
+            e.check(dCine > 0.4 && cinePitch > 0.4F
+                            && cinePitch <= dev.nano.ndidisplays.client.DroneFlightControl.FlightMode.CINE.maxTiltDeg() + 0.5F,
+                    "Cine mode flies forward smoothly with bounded airframe pitch (d=" + dCine + ", pitch=" + cinePitch + ")");
+
+            // Sport mode forward + yaw right + gimbal up
+            e.client(() -> {
+                dev.nano.ndidisplays.client.DronePilotMode.setFlightMode(
+                        dev.nano.ndidisplays.client.DroneFlightControl.FlightMode.SPORT);
+                e.mc.options.keyUp.setDown(true);
+            });
+            double zSportStart = e.server(() -> level(e).getEntity(droneId).getZ());
+            e.ticks(15);
+            e.client(() -> e.mc.options.keyUp.setDown(false));
+            double dSport = e.server(() -> level(e).getEntity(droneId).getZ()) - zSportStart;
+            float sportPitch = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).bodyPitch());
+            e.check(dSport > dCine * 1.5 && sportPitch > cinePitch,
+                    "Sport mode flies noticeably faster and banks steeper than Cine (dSport=" + dSport
+                            + ", dCine=" + dCine + ", sportPitch=" + sportPitch + ")");
+
+            // Hover brake locks position rapidly even if forward key is still held
+            e.client(() -> {
+                e.mc.options.keyUp.setDown(true);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.HOVER_BRAKE.setDown(true);
+            });
+            e.ticks(15);
+            e.client(() -> {
+                e.mc.options.keyUp.setDown(false);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.HOVER_BRAKE.setDown(false);
+            });
+            double brakedSpeed = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).speedMetersPerSec());
+            e.check(brakedSpeed < 0.25, "hover brake damps velocity to near-zero hover (speed=" + brakedSpeed + ")");
+
+            // Strafe right (keyRight) at yaw=0 moves -X and banks right (bodyRoll > 0)
+            e.client(() -> {
+                dev.nano.ndidisplays.client.DronePilotMode.setFlightMode(
+                        dev.nano.ndidisplays.client.DroneFlightControl.FlightMode.NORMAL);
+                e.mc.player.setYRot(0.0F);
+                e.mc.player.yRotO = 0.0F;
+                e.mc.options.keyRight.setDown(true);
+            });
+            double xStart = e.server(() -> level(e).getEntity(droneId).getX());
+            e.ticks(12);
+            e.client(() -> e.mc.options.keyRight.setDown(false));
+            double xEnd = e.server(() -> level(e).getEntity(droneId).getX());
+            float rollRight = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).bodyRoll());
+            e.check(xEnd < xStart - 0.4 && rollRight > 0.8F,
+                    "strafing right moves -X when facing South and banks right wing down (dx=" + (xEnd - xStart)
+                            + ", roll=" + rollRight + ")");
+
+            // Keyboard yaw right & gimbal up via pro arrow keys
+            float yawBefore = e.client(() -> e.mc.player.getYRot());
+            float pitchBefore = e.client(() -> e.mc.player.getXRot());
+            e.client(() -> {
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.YAW_RIGHT.setDown(true);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.GIMBAL_UP.setDown(true);
+            });
+            e.frames(6);
+            e.client(() -> {
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.YAW_RIGHT.setDown(false);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.GIMBAL_UP.setDown(false);
+            });
+            float yawAfter = e.client(() -> e.mc.player.getYRot());
+            float pitchAfter = e.client(() -> e.mc.player.getXRot());
+            e.check(yawAfter > yawBefore + 2.0F && pitchAfter < pitchBefore - 1.0F,
+                    "keyboard yaw-right and gimbal-up rotate heading and pitch smoothly");
+
+            // Rotor RPM, AGL telemetry, and RTH toggle + pilot cancel
+            float rpm = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).rotorRpm());
+            double agl = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).altitudeAgl());
+            e.check(rpm > 0.5F && agl >= 0.0, "flying drone reports spooled rotor RPM and non-negative AGL");
+
+            e.client(() -> dev.nano.ndidisplays.net.NetworkHandler.CHANNEL.sendToServer(
+                    new dev.nano.ndidisplays.net.DroneActionPacket(
+                            droneId, dev.nano.ndidisplays.net.DroneActionPacket.Action.TOGGLE_RTH, 0)));
+            e.ticks(5);
+            boolean rthOn = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).isRthActive());
+            e.client(() -> e.mc.options.keyUp.setDown(true));
+            e.ticks(4);
+            e.client(() -> e.mc.options.keyUp.setDown(false));
+            boolean rthOff = e.server(() -> !((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).isRthActive());
+            e.check(rthOn && rthOff, "in-world RTH engages via packet and cancels immediately on pilot stick override");
+
+            double pilotDrift = e.server(() -> player(e).position().distanceTo(pilotStartPos));
+            e.check(pilotDrift < 0.1,
+                    "pilot remains standing on the ground while flying drone remotely (drift=" + pilotDrift + ")");
+        } finally {
+            e.client(() -> {
+                e.mc.options.keyUp.setDown(false);
+                e.mc.options.keyRight.setDown(false);
+                e.mc.options.keyJump.setDown(false);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.HOVER_BRAKE.setDown(false);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.YAW_RIGHT.setDown(false);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.GIMBAL_UP.setDown(false);
+                dev.nano.ndidisplays.client.DronePilotMode.setFlightMode(
+                        dev.nano.ndidisplays.client.DroneFlightControl.FlightMode.NORMAL);
+            });
+            e.server(() -> {
+                var entity = level(e).getEntity(droneId);
+                if (entity instanceof dev.nano.ndidisplays.entity.DroneEntity drone) {
+                    drone.exitPilot(player(e));
+                    drone.discard();
+                }
+            });
+            e.ticks(4);
+            home(e);
+        }
     }
 }

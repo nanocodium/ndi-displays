@@ -6,6 +6,19 @@ Place the drone, link a remote, then fly it in FPV — you are in the gimbal. WA
 
 Sneak-click the remote for waypoints (once / loop / ping-pong). Optional Xaero import.
 
+## Controller
+
+| Control | Action |
+|---------|--------|
+| Left stick | Look |
+| Right stick | Move |
+| Right / left trigger | Climb / descend |
+| RB / LB | Next / previous flight mode: Cine, Normal, Sport |
+| L3 | Hover brake |
+| R3 | Reset the gimbal |
+
+**Stick mode** in the drone controller options swaps the two sticks, or picks RC modes 1 to 4 (there the triggers tilt the gimbal). Return to home is a key binding.
+
 ## Registry IDs
 
 | Item | ID |

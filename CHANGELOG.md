@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Floor Wedge Monitor** (`ndidisplays:wedge_monitor`). A confidence monitor in a wedge that lies on the stage and looks up at the performer. Same settings as the Pro Monitor.
 - **HDMI ports** on the backs of the screens, projector, routers, vision switcher and computer. They are part of the model; nothing plugs into them.
 - **Projectors hang from trusses.** Click the underside of a block and the projector flies in a frame with a clamp in each corner. Under a Concert Stage Craft truss it rides the truss, and its NDI picture stays up while the truss moves.
+- **New drone controls.** The left stick looks, the right stick moves and the triggers climb and descend. Swap the sticks or pick RC modes 1 to 4 in the drone controller options. Cine, Normal and Sport flight modes, a hover brake, gimbal reset and return to home. The stick layout and climb button start at the new defaults; other saved bindings are kept.
 - Every block and item model is remade as a detailed mesh with a baked high-resolution texture: cameras, jib, track dolly, cable cam, drone, shoulder rig, projector, winches, chain hoist, monitors, computer, web terminal, switcher, desks, remotes and LED cabinets. The sources are in `tools/models`. Camera rigs use lighter meshes at a distance.
 
 ### Changed

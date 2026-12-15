@@ -3,6 +3,7 @@ package dev.nano.ndidisplays.entity;
 import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.block.Clamps;
 import dev.nano.ndidisplays.block.NdiCameraBlockEntity;
+import dev.nano.ndidisplays.client.DroneFlightControl;
 import dev.nano.ndidisplays.item.DroneRemoteItem;
 import dev.nano.ndidisplays.path.DronePath;
 import net.minecraft.nbt.CompoundTag;
@@ -25,19 +26,22 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 
 import javax.annotation.Nullable;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Persistent NDI drone. Placed from an item, linked to a remote, flown by riding it.
+ * Persistent NDI drone. Placed from an item, linked to a remote, flown remotely via FPV.
  * The lens {@link NdiCameraBlockEntity.ViewState} is the same pose the FPV camera uses.
  */
 public class DroneEntity extends Entity {
 
     public static final int MAX_SOURCE_NAME = 128;
-    public static final float MIN_PITCH = -85.0F;
-    public static final float MAX_PITCH = 30.0F;
+    public static final float MIN_PITCH = -45.0F;
+    public static final float MAX_PITCH = 85.0F;
     public static final float DEFAULT_MAX_SPEED = 8.0F;
     public static final double LENS_FORWARD = 0.28;
     public static final double LENS_UP = 0.10;
@@ -64,14 +68,30 @@ public class DroneEntity extends Entity {
             SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<Boolean> PATH_PLAYING =
             SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Float> BODY_PITCH =
+            SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> BODY_ROLL =
+            SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> ROTOR_RPM =
+            SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> FLIGHT_STATE =
+            SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> HOME_DIST =
+            SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Optional<UUID>> PILOT_ID =
+            SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.OPTIONAL_UUID);
 
     private final DronePath path = new DronePath();
     private CompoundTag lastClientPath = new CompoundTag();
     private float prevHeading;
     private float prevPitch;
+    private float prevBodyPitch;
+    private float prevBodyRoll;
+    private float prevRotorRpm;
     private Vec3 velocity = Vec3.ZERO;
     @Nullable
-    private Vec3 boardPos;
+    private Vec3 homePos;
+    private DronePhysics.RthPhase rthPhase = DronePhysics.RthPhase.NONE;
     private boolean hasPilotInput;
     private int inputGrace;
     private float inputForward;
@@ -79,6 +99,8 @@ public class DroneEntity extends Entity {
     private float inputVertical;
     private float inputYaw;
     private float inputPitch;
+    private int inputFlightMode = DroneFlightControl.FlightMode.NORMAL.id();
+    private boolean inputBrake;
 
     public DroneEntity(EntityType<?> type, Level level) {
         super(type, level);
@@ -113,6 +135,38 @@ public class DroneEntity extends Entity {
         entityData.define(MAX_SPEED, DEFAULT_MAX_SPEED);
         entityData.define(PATH_TAG, new CompoundTag());
         entityData.define(PATH_PLAYING, false);
+        entityData.define(BODY_PITCH, 0.0F);
+        entityData.define(BODY_ROLL, 0.0F);
+        entityData.define(ROTOR_RPM, 0.0F);
+        entityData.define(FLIGHT_STATE, DronePhysics.FlightState.LANDED.ordinal());
+        entityData.define(HOME_DIST, 0.0F);
+        entityData.define(PILOT_ID, Optional.empty());
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (level().isClientSide && PILOT_ID.equals(key)) {
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> dev.nano.ndidisplays.client.DronePilotMode.onPilotSynced(this));
+        }
+    }
+
+    @Nullable
+    public UUID pilotId() {
+        return entityData.get(PILOT_ID).orElse(null);
+    }
+
+    public boolean isPiloted() {
+        return entityData.get(PILOT_ID).isPresent();
+    }
+
+    public boolean isPilotedBy(@Nullable Player player) {
+        if (player == null) {
+            return false;
+        }
+        UUID id = pilotId();
+        return id != null && id.equals(player.getUUID());
     }
 
     @Override
@@ -145,6 +199,68 @@ public class DroneEntity extends Entity {
 
     public float gimbalPitch(float partialTick) {
         return Mth.lerp(partialTick, prevPitch, gimbalPitch());
+    }
+
+    public float bodyPitch() {
+        return entityData.get(BODY_PITCH);
+    }
+
+    public float bodyRoll() {
+        return entityData.get(BODY_ROLL);
+    }
+
+    public float bodyPitch(float partialTick) {
+        return Mth.lerp(partialTick, prevBodyPitch, bodyPitch());
+    }
+
+    public float bodyRoll(float partialTick) {
+        return Mth.lerp(partialTick, prevBodyRoll, bodyRoll());
+    }
+
+    public float rotorRpm() {
+        return entityData.get(ROTOR_RPM);
+    }
+
+    public float rotorRpm(float partialTick) {
+        return Mth.lerp(partialTick, prevRotorRpm, rotorRpm());
+    }
+
+    public DronePhysics.FlightState flightState() {
+        return DronePhysics.FlightState.byOrdinal(entityData.get(FLIGHT_STATE));
+    }
+
+    public boolean isRthActive() {
+        return flightState() == DronePhysics.FlightState.RTH || rthPhase != DronePhysics.RthPhase.NONE;
+    }
+
+    public float homeDistance() {
+        return entityData.get(HOME_DIST);
+    }
+
+    public double speedMetersPerSec() {
+        return velocity.length();
+    }
+
+    public double horizontalSpeed() {
+        return Math.hypot(velocity.x, velocity.z);
+    }
+
+    public double verticalSpeed() {
+        return velocity.y;
+    }
+
+    /** Height above the nearest solid block surface below the drone (up to 64 blocks). */
+    public double altitudeAgl() {
+        var pos = blockPosition();
+        for (int dy = 0; dy <= 64; dy++) {
+            var check = pos.below(dy);
+            var shape = level().getBlockState(check).getCollisionShape(level(), check);
+            if (!shape.isEmpty()) {
+                double topY = check.getY() + shape.max(net.minecraft.core.Direction.Axis.Y);
+                return Math.max(0.0, getY() - topY);
+            }
+        }
+        return 64.0;
     }
 
     public boolean isFlying() {
@@ -226,42 +342,72 @@ public class DroneEntity extends Entity {
     }
 
     public void applyPilotInput(float forward, float strafe, float vertical, float yaw, float pitch) {
+        applyPilotInput(forward, strafe, vertical, yaw, pitch,
+                DroneFlightControl.FlightMode.NORMAL.id(), false);
+    }
+
+    public void applyPilotInput(float forward, float strafe, float vertical, float yaw, float pitch,
+                                int flightModeId, boolean brake) {
         this.hasPilotInput = true;
         this.inputGrace = 8;
-        this.inputForward = Mth.clamp(forward, -1.0F, 1.0F);
-        this.inputStrafe = Mth.clamp(strafe, -1.0F, 1.0F);
-        this.inputVertical = Mth.clamp(vertical, -1.0F, 1.0F);
-        this.inputYaw = yaw;
-        this.inputPitch = Mth.clamp(pitch, MIN_PITCH, MAX_PITCH);
+        this.inputForward = Clamps.f(forward, -1.0F, 1.0F, 0.0F);
+        this.inputStrafe = Clamps.f(strafe, -1.0F, 1.0F, 0.0F);
+        this.inputVertical = Clamps.f(vertical, -1.0F, 1.0F, 0.0F);
+        this.inputYaw = Float.isFinite(yaw) ? Mth.wrapDegrees(yaw) : 0.0F;
+        this.inputPitch = Clamps.f(pitch, MIN_PITCH, MAX_PITCH, 0.0F);
+        this.inputFlightMode = Clamps.i(flightModeId, 0, DroneFlightControl.FlightMode.values().length - 1);
+        this.inputBrake = brake;
     }
 
     public boolean enterPilot(Player player) {
-        if (player.isPassenger() || isVehicle()) {
+        if (isPiloted() || player.isRemoved()) {
             return false;
         }
-        boardPos = player.position();
-        boolean seated = player.startRiding(this, true);
-        if (seated) {
-            player.displayClientMessage(Component.translatable("gui.ndidisplays.drone.piloting"), true);
+        if (homePos == null) {
+            homePos = position();
         }
-        return seated;
+        entityData.set(PILOT_ID, Optional.of(player.getUUID()));
+        player.displayClientMessage(Component.translatable("gui.ndidisplays.drone.piloting"), true);
+        return true;
+    }
+
+    public void toggleRth(@Nullable Player player) {
+        if (level().isClientSide) {
+            return;
+        }
+        if (rthPhase != DronePhysics.RthPhase.NONE) {
+            rthPhase = DronePhysics.RthPhase.NONE;
+            entityData.set(FLIGHT_STATE, isFlying()
+                    ? DronePhysics.FlightState.HOVER.ordinal()
+                    : DronePhysics.FlightState.LANDED.ordinal());
+            if (player != null) {
+                player.displayClientMessage(Component.translatable("gui.ndidisplays.drone.rth_cancelled"), true);
+            }
+            return;
+        }
+        if (homePos == null) {
+            homePos = position();
+        }
+        if (path.isPlaying()) {
+            path.stop();
+            syncPath();
+        }
+        rthPhase = DronePhysics.RthPhase.CLIMB;
+        entityData.set(FLYING, true);
+        entityData.set(FLIGHT_STATE, DronePhysics.FlightState.RTH.ordinal());
+        if (player != null) {
+            player.displayClientMessage(Component.translatable("gui.ndidisplays.drone.rth_engaged"), true);
+        }
     }
 
     public void exitPilot(@Nullable Player player) {
-        Player rider = player;
-        if (rider == null && getFirstPassenger() instanceof Player p) {
-            rider = p;
+        if (player != null && !isPilotedBy(player)) {
+            return;
         }
-        Vec3 dest = boardPos != null ? boardPos : position();
-        if (rider != null && rider.getVehicle() == this) {
-            rider.stopRiding();
-        }
-        if (rider != null && !level().isClientSide) {
-            rider.teleportTo(dest.x, dest.y, dest.z);
-        }
-        boardPos = null;
+        entityData.set(PILOT_ID, Optional.empty());
         hasPilotInput = false;
         inputGrace = 0;
+        inputBrake = false;
         landIfNearGround();
     }
 
@@ -290,6 +436,15 @@ public class DroneEntity extends Entity {
     @Override
     public void tick() {
         super.tick();
+        if (!level().isClientSide) {
+            UUID pid = pilotId();
+            if (pid != null) {
+                Player pilot = level().getPlayerByUUID(pid);
+                if (pilot == null || !pilot.isAlive() || pilot.isRemoved()) {
+                    exitPilot(null);
+                }
+            }
+        }
         if (path.isPlaying()) {
             if (level().isClientSide) {
                 return;
@@ -297,10 +452,17 @@ public class DroneEntity extends Entity {
             DronePath.Sample sample = path.tick();
             if (sample != null) {
                 entityData.set(FLYING, true);
+                entityData.set(ROTOR_RPM, 0.85F);
+                entityData.set(FLIGHT_STATE, DronePhysics.FlightState.PATH.ordinal());
+                entityData.set(BODY_PITCH, 0.0F);
+                entityData.set(BODY_ROLL, 0.0F);
                 setGimbal(sample.yaw(), sample.pitch());
                 setDeltaMovement(Vec3.ZERO);
                 velocity = Vec3.ZERO;
                 setPos(sample.pos().x, sample.pos().y, sample.pos().z);
+                if (homePos != null) {
+                    entityData.set(HOME_DIST, (float) position().distanceTo(homePos));
+                }
                 if (!entityData.get(PATH_PLAYING)) {
                     entityData.set(PATH_PLAYING, true);
                 }
@@ -314,28 +476,18 @@ public class DroneEntity extends Entity {
     }
 
     /**
-     * Space / WASD come from the rider's vanilla input packet (same channel as a
-     * boat). The custom stick packet is only a supplement for analog pads.
+     * Driven remotely by {@link DroneInputPacket} from the ground pilot holding the remote.
      */
     private void flyFromInput() {
         float forward = 0.0F;
         float strafe = 0.0F;
         float vertical = 0.0F;
-        boolean piloted = getFirstPassenger() instanceof Player;
-        if (getFirstPassenger() instanceof LivingEntity rider) {
-            forward = rider.zza;
-            strafe = rider.xxa;
-            if (isJumping(rider)) {
-                vertical = 1.0F;
-            }
-            if (hasPilotInput || inputGrace > 0) {
-                forward = absMax(forward, inputForward);
-                strafe = absMax(strafe, inputStrafe);
-                vertical = absMax(vertical, inputVertical);
-                setGimbal(inputYaw, inputPitch);
-            } else {
-                setGimbal(rider.getYRot(), rider.getXRot());
-            }
+        boolean piloted = isPiloted();
+        if (piloted && (hasPilotInput || inputGrace > 0)) {
+            forward = inputForward;
+            strafe = inputStrafe;
+            vertical = inputVertical;
+            setGimbal(inputYaw, inputPitch);
         } else if (hasPilotInput || inputGrace > 0) {
             forward = inputForward;
             strafe = inputStrafe;
@@ -347,55 +499,48 @@ public class DroneEntity extends Entity {
         }
         hasPilotInput = false;
 
-        boolean commanded = piloted && (Math.abs(forward) > 0.01F
-                || Math.abs(strafe) > 0.01F
-                || Math.abs(vertical) > 0.01F);
-        boolean climb = vertical > 0.05F;
-
-        if (commanded || climb) {
-            entityData.set(FLYING, true);
+        DroneFlightControl.FlightMode mode = DroneFlightControl.FlightMode.byId(inputFlightMode);
+        if (!level().isClientSide && homePos == null && (isFlying() || piloted)) {
+            homePos = position();
         }
 
-        // Sticks or climb: hop off the ground. Without this a calibrated pad
-        // "does nothing" because horizontal desired is applied while still
-        // planted and the next sync snaps the drone back.
-        if (commanded && (onGround() || verticalCollision)) {
+        DronePhysics.StepResult res = DronePhysics.step(new DronePhysics.StepInput(
+                position(), velocity, heading(), bodyPitch(), bodyRoll(), rotorRpm(),
+                isFlying(), onGround(), piloted, inputBrake,
+                forward, strafe, vertical, getMaxSpeed(), mode, homePos, rthPhase));
+
+        rthPhase = res.rthPhase();
+        velocity = res.velocity();
+
+        if (res.hopTakeoff() && (onGround() || verticalCollision)) {
             setPos(getX(), getY() + 0.35, getZ());
-            velocity = new Vec3(velocity.x, Math.max(velocity.y, climb ? 6.0 : 3.5), velocity.z);
+        }
+        if (res.rthHasHeading() && !level().isClientSide) {
+            setGimbal(res.rthHeadingDeg(), gimbalPitch());
+        }
+        if (!level().isClientSide) {
+            entityData.set(FLYING, res.flying());
+            entityData.set(BODY_PITCH, res.bodyPitch());
+            entityData.set(BODY_ROLL, res.bodyRoll());
+            entityData.set(ROTOR_RPM, res.rotorRpm());
+            entityData.set(FLIGHT_STATE, res.state().ordinal());
+            entityData.set(HOME_DIST, homePos == null ? 0.0F : (float) position().distanceTo(homePos));
         }
 
-        float max = getMaxSpeed();
-        Vec3 desired = Vec3.ZERO;
-        if (piloted && (isFlying() || commanded)) {
-            float yawRad = (float) Math.toRadians(heading());
-            Vec3 look = new Vec3(-Math.sin(yawRad), 0.0, Math.cos(yawRad));
-            Vec3 right = new Vec3(look.z, 0.0, -look.x);
-            desired = look.scale(forward).add(right.scale(strafe)).add(0.0, vertical, 0.0);
-            if (desired.lengthSqr() > 1.0) {
-                desired = desired.normalize();
-            }
-            desired = desired.scale(max);
-        }
-
-        if (isFlying()) {
-            velocity = velocity.add(desired.subtract(velocity).scale(0.28));
-            if (!piloted) {
-                velocity = velocity.scale(0.90);
-                if (onGround() && velocity.lengthSqr() < 0.04) {
-                    velocity = Vec3.ZERO;
-                    entityData.set(FLYING, false);
-                }
-            }
-        } else {
-            velocity = new Vec3(0.0, onGround() ? 0.0 : -0.08, 0.0);
-        }
-
-        move(MoverType.SELF, velocity.scale(1.0 / 20.0));
+        Vec3 prevPos = position();
+        Vec3 stepMove = velocity.scale(1.0 / 20.0);
+        move(MoverType.SELF, stepMove);
+        Vec3 actualMove = position().subtract(prevPos);
         setDeltaMovement(velocity.scale(1.0 / 20.0));
         if (horizontalCollision) {
-            velocity = new Vec3(0.0, velocity.y, 0.0);
+            // Smooth wall-sliding: zero only the blocked axis instead of stalling diagonal motion.
+            double vx = Math.abs(stepMove.x) > 1e-4 && Math.abs(actualMove.x) < Math.abs(stepMove.x) * 0.4
+                    ? 0.0 : velocity.x;
+            double vz = Math.abs(stepMove.z) > 1e-4 && Math.abs(actualMove.z) < Math.abs(stepMove.z) * 0.4
+                    ? 0.0 : velocity.z;
+            velocity = new Vec3(vx, velocity.y, vz);
         }
-        if (verticalCollision && velocity.y < 0.0 && !climb) {
+        if (verticalCollision && velocity.y < 0.0 && !(vertical > 0.05F)) {
             velocity = new Vec3(velocity.x, 0.0, velocity.z);
         }
     }
@@ -403,25 +548,7 @@ public class DroneEntity extends Entity {
     @Nullable
     @Override
     public LivingEntity getControllingPassenger() {
-        return getFirstPassenger() instanceof LivingEntity living ? living : null;
-    }
-
-    private static float absMax(float a, float b) {
-        return Math.abs(b) > Math.abs(a) ? b : a;
-    }
-
-    private static boolean isJumping(LivingEntity rider) {
-        for (String name : new String[]{"jumping", "f_20899_"}) {
-            try {
-                var field = LivingEntity.class.getDeclaredField(name);
-                field.setAccessible(true);
-                if (field.getBoolean(rider)) {
-                    return true;
-                }
-            } catch (ReflectiveOperationException ignored) {
-            }
-        }
-        return false;
+        return null;
     }
 
     private void landIfNearGround() {
@@ -457,6 +584,9 @@ public class DroneEntity extends Entity {
         if (level().isClientSide) {
             prevHeading = heading();
             prevPitch = gimbalPitch();
+            prevBodyPitch = bodyPitch();
+            prevBodyRoll = bodyRoll();
+            prevRotorRpm = rotorRpm();
         }
         super.baseTick();
     }
@@ -473,7 +603,7 @@ public class DroneEntity extends Entity {
             }
             return InteractionResult.sidedSuccess(level().isClientSide);
         }
-        if (player.isShiftKeyDown() && stack.isEmpty() && !isVehicle()) {
+        if (player.isShiftKeyDown() && stack.isEmpty() && !isPiloted()) {
             if (!level().isClientSide) {
                 pickup(player);
             }
@@ -483,7 +613,7 @@ public class DroneEntity extends Entity {
     }
 
     public void pickup(Player player) {
-        if (isVehicle()) {
+        if (isPiloted()) {
             return;
         }
         ItemStack stack = new ItemStack(NdiDisplays.DRONE_ITEM.get());
@@ -491,32 +621,6 @@ public class DroneEntity extends Entity {
             player.drop(stack, false);
         }
         discard();
-    }
-
-    @Override
-    protected void removePassenger(Entity passenger) {
-        Vec3 dest = boardPos != null ? boardPos : position();
-        super.removePassenger(passenger);
-        if (!level().isClientSide && passenger instanceof Player) {
-            passenger.teleportTo(dest.x, dest.y, dest.z);
-            boardPos = null;
-            landIfNearGround();
-        }
-    }
-
-    /**
-     * Keep the rider on the airframe, not buried in the floor. Putting them at
-     * {@code lensY - eyeHeight} jammed the player into the block under the drone
-     * and the vehicle could not take off. FPV is aimed at the lens on the client.
-     */
-    @Override
-    protected void positionRider(Entity passenger, Entity.MoveFunction callback) {
-        callback.accept(passenger, getX(), getY() + 0.08, getZ());
-    }
-
-    @Override
-    public double getPassengersRidingOffset() {
-        return 0.02;
     }
 
     @Override
@@ -546,7 +650,7 @@ public class DroneEntity extends Entity {
 
     @Override
     protected boolean canAddPassenger(Entity passenger) {
-        return getPassengers().isEmpty() && passenger instanceof Player;
+        return false;
     }
 
     @Override
@@ -565,8 +669,8 @@ public class DroneEntity extends Entity {
             path.load(tag.getCompound("path"));
             syncPath();
         }
-        if (tag.contains("boardX")) {
-            boardPos = new Vec3(tag.getDouble("boardX"), tag.getDouble("boardY"), tag.getDouble("boardZ"));
+        if (tag.contains("homeX")) {
+            homePos = new Vec3(tag.getDouble("homeX"), tag.getDouble("homeY"), tag.getDouble("homeZ"));
         }
     }
 
@@ -582,10 +686,10 @@ public class DroneEntity extends Entity {
         tag.putFloat("fov", getFov());
         tag.putFloat("maxSpeed", getMaxSpeed());
         tag.put("path", path.save());
-        if (boardPos != null) {
-            tag.putDouble("boardX", boardPos.x);
-            tag.putDouble("boardY", boardPos.y);
-            tag.putDouble("boardZ", boardPos.z);
+        if (homePos != null) {
+            tag.putDouble("homeX", homePos.x);
+            tag.putDouble("homeY", homePos.y);
+            tag.putDouble("homeZ", homePos.z);
         }
     }
 

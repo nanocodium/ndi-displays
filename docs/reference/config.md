@@ -45,15 +45,20 @@ Values are `button:N`, `axis:N`, `unbound`, or stick tokens `left` / `right`. St
 
 | Key | Default |
 |-----|---------|
-| `climb` | `button:0+axis:5` |
+| `climbTrigger` | `axis:5` |
 | `descend` | `axis:4` |
 | `exit` | `button:1+button:6` |
 | `waypoint` | `button:3` |
 | `menu` | `button:7` |
 | `pathPlay` | `unbound` |
 | `pathStop` | `unbound` |
-| `moveStick` | `left` |
-| `lookStick` | `right` |
+| `modeNext` | `button:5` |
+| `modePrev` | `button:4` |
+| `gimbalReset` | `button:10` |
+| `brake` | `button:9` |
+| `stickModeV2` | `FPS` (also `FPS_SWAPPED`, `MODE_1` to `MODE_4`) |
+| `moveStick` (left stick axes) | `left` |
+| `lookStick` (right stick axes) | `right` |
 | `joystickGuid` | `""` (empty) |
 | `invertLookY` | `false` |
 

@@ -21,6 +21,7 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 - [Pro Monitor](/blocks/pro-monitor#hanging-upside-down): click the underside of a block to hang it upside down by its foot. The picture stays upright, the hitbox follows, and it rides a lifted CSC truss.
 - **Ultrawide Monitor** (`ndidisplays:ultrawide_monitor`). A curved 32:9 desk monitor, three blocks wide, showing one NDI source at its own resolution.
 - **Projectors hang from trusses.** Click the underside of a block and the projector flies in a frame with a clamp in each corner. Under a Concert Stage Craft truss it rides the truss, and its NDI picture stays up while the truss moves.
+- **New drone controls.** The left stick looks, the right stick moves and the triggers climb and descend. Swap the sticks or pick RC modes 1 to 4 in the drone controller options. Cine, Normal and Sport flight modes, a hover brake, gimbal reset and return to home. The stick layout and climb button start at the new defaults; other saved bindings are kept.
 - Every block and item model is remade as a detailed mesh with a baked high-resolution texture: cameras, jib, track dolly, cable cam, drone, shoulder rig, projector, winches, chain hoist, monitors, computer, web terminal, switcher, desks, remotes and LED cabinets. The sources are in `tools/models`. Camera rigs use lighter meshes at a distance.
 
 ### Changed

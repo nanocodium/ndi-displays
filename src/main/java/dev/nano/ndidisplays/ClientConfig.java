@@ -1,5 +1,6 @@
 package dev.nano.ndidisplays;
 
+import dev.nano.ndidisplays.client.DroneFlightControl;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 /**
@@ -74,6 +75,11 @@ public final class ClientConfig {
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_MENU;
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_PATH_PLAY;
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_PATH_STOP;
+    public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_MODE_NEXT;
+    public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_MODE_PREV;
+    public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_GIMBAL_RESET;
+    public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_BRAKE;
+    public static final ForgeConfigSpec.EnumValue<DroneFlightControl.StickMode> DRONE_STICK_MODE;
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_MOVE_STICK;
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_LOOK_STICK;
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_GUID;
@@ -159,13 +165,20 @@ public final class ClientConfig {
         builder.comment("Drone gamepad bindings. Values are button:N, axis:N, or unbound.",
                         "Sticks are raw axis pairs (x,y) from the calibration wizard, or left/right.")
                 .push("drone_pad");
-        DRONE_PAD_CLIMB = builder.define("climb", "button:0+axis:5");
+        DRONE_PAD_CLIMB = builder.define("climbTrigger", "axis:5");
         DRONE_PAD_DESCEND = builder.define("descend", "axis:4");
         DRONE_PAD_EXIT = builder.define("exit", "button:1+button:6");
         DRONE_PAD_WAYPOINT = builder.define("waypoint", "button:3");
         DRONE_PAD_MENU = builder.define("menu", "button:7");
         DRONE_PAD_PATH_PLAY = builder.define("pathPlay", "unbound");
         DRONE_PAD_PATH_STOP = builder.define("pathStop", "unbound");
+        DRONE_PAD_MODE_NEXT = builder.define("modeNext", "button:5");
+        DRONE_PAD_MODE_PREV = builder.define("modePrev", "button:4");
+        DRONE_PAD_GIMBAL_RESET = builder.define("gimbalReset", "button:10");
+        DRONE_PAD_BRAKE = builder.define("brake", "button:9");
+        DRONE_STICK_MODE = builder
+                .comment("Stick layout: FPS (LS look, RS move, triggers up/down), FPS_SWAPPED (LS move, RS look), or RC modes MODE_2 (standard DJI), MODE_1, MODE_3, MODE_4.")
+                .defineEnum("stickModeV2", DroneFlightControl.StickMode.FPS);
         DRONE_PAD_MOVE_STICK = builder.define("moveStick", "left");
         DRONE_PAD_LOOK_STICK = builder.define("lookStick", "right");
         DRONE_PAD_GUID = builder.define("joystickGuid", "");

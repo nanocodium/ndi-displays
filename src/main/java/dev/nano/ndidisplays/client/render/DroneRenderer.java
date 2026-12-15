@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.client.CameraFeedManager;
+import dev.nano.ndidisplays.client.DronePilotMode;
 import dev.nano.ndidisplays.entity.DroneEntity;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -13,6 +14,9 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Compact cine quadcopter: graphite body, four arms, spinning rotors, and a
@@ -35,6 +39,9 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
     private static final int PTZ_GLOSS = 22;
     private static final int PTZ_RING = 19;
 
+    /** Per-drone [lastTickTime, accumulatedSpinDeg] for smooth rotor spool-up and coast-down. */
+    private final Map<DroneEntity, float[]> rotorPhase = new WeakHashMap<>();
+
     public DroneRenderer(EntityRendererProvider.Context context) {
         super(context);
         this.shadowRadius = 0.35F;
@@ -43,16 +50,30 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
     @Override
     public void render(DroneEntity drone, float yaw, float partialTick, PoseStack pose,
                        MultiBufferSource buffers, int packedLight) {
-        if (CameraFeedManager.isCapturingDrone(drone)) {
+        if (CameraFeedManager.isCapturingDrone(drone)
+                || (!CameraFeedManager.isCapturing() && DronePilotMode.ridden() == drone)) {
             return;
         }
         super.render(drone, yaw, partialTick, pose, buffers, packedLight);
         float heading = drone.heading(partialTick);
         float pitch = drone.gimbalPitch(partialTick);
-        float spin = drone.isFlying() ? (drone.tickCount + partialTick) * 42.0F : 0.0F;
+        float bodyPitch = drone.bodyPitch(partialTick);
+        float bodyRoll = drone.bodyRoll(partialTick);
+        float rpm = drone.rotorRpm(partialTick);
+        if (rpm <= 0.001F && drone.isFlying()) {
+            rpm = 0.75F;
+        }
+        float nowTicks = drone.tickCount + partialTick;
+        float[] phase = rotorPhase.computeIfAbsent(drone, k -> new float[]{nowTicks, 0.0F});
+        float dtTicks = Math.max(0.0F, Math.min(2.0F, nowTicks - phase[0]));
+        phase[0] = nowTicks;
+        phase[1] = (phase[1] + dtTicks * rpm * 52.0F) % 360.0F;
+        float spin = phase[1];
 
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-heading));
+        pose.mulPose(Axis.XP.rotationDegrees(bodyPitch));
+        pose.mulPose(Axis.ZP.rotationDegrees(bodyRoll));
 
         ObjPartMesh mesh = ObjPartMesh.get("drone", entityRenderDispatcher.distanceToSqr(drone));
         RenderType atlas = RenderType.entityCutoutNoCull(DRONE_ATLAS);
@@ -75,9 +96,11 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
             pose.popPose();
         }
 
-        // gimbal camera pitches about its tilt motor
+        // gimbal camera stays 3-axis stabilized against body pitch/roll, then tilts to gimbal pitch
         pose.pushPose();
         pose.translate(-0.0108, 0.0539, 0.0515);
+        pose.mulPose(Axis.ZP.rotationDegrees(-bodyRoll));
+        pose.mulPose(Axis.XP.rotationDegrees(-bodyPitch));
         pose.mulPose(Axis.XP.rotationDegrees(-pitch));
         pose.translate(0.0108, -0.0539, -0.0515);
         mesh.draw(pose, buffers, atlas, packedLight, g -> g.equals("gimbal_camera_body")

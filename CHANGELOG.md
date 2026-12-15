@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Pro Monitor hung upside down.** Click the underside of a block (a truss chord, a ceiling) and the monitor hangs from its foot, turned 180°. The picture is turned back so it reads upright, and the hitbox follows. Under a Concert Stage Craft truss it travels with the truss.
 - **Ultrawide Monitor** (`ndidisplays:ultrawide_monitor`). A curved 32:9 desk monitor, three blocks wide, showing one NDI source at its own resolution.
 - **Floor Wedge Monitor** (`ndidisplays:wedge_monitor`). A confidence monitor in a wedge that lies on the stage and looks up at the performer. Same settings as the Pro Monitor.
+- **HDMI ports** on the backs of the screens, projector, routers, vision switcher and computer. They are part of the model; nothing plugs into them.
 - **Projectors hang from trusses.** Click the underside of a block and the projector flies in a frame with a clamp in each corner. Under a Concert Stage Craft truss it rides the truss, and its NDI picture stays up while the truss moves.
 - Every block and item model is remade as a detailed mesh with a baked high-resolution texture: cameras, jib, track dolly, cable cam, drone, shoulder rig, projector, winches, chain hoist, monitors, computer, web terminal, switcher, desks, remotes and LED cabinets. The sources are in `tools/models`. Camera rigs use lighter meshes at a distance.
 

@@ -339,6 +339,31 @@ class Model:
         bm.faces.new(rings[-1])
         return self.add(bm, mat)
 
+    def hdmi(self, at, w, face="south", word=None, flat=False):
+        """An HDMI socket, w wide, on a surface that looks north or south; word is printed under it.
+        flat draws it in the texture only."""
+        x, y, z = at
+        out, h = (1 if face == "south" else -1), w * 0.36
+
+        def outline(k):
+            a, b = w / 2 * k, h / 2 - w / 2 * (1 - k)
+            return [(x - a, y + b), (x - a, y - b * 0.2), (x - a * 0.76, y - b), (x + a * 0.76, y - b), (x + a, y - b * 0.2), (x + a, y + b)]
+
+        def plate(mat, points, a, b):
+            self.prism(mat, "z", points, *sorted((z + out * w * a, z + out * w * b)), 0)
+        if flat:
+            with self.details():
+                plate("steel", outline(1), -0.05, 0.02)
+        else:
+            plate("steel", outline(1), -0.05, 0.12)
+        top = 0.02 if flat else 0.12
+        with self.details():
+            plate("void", outline(0.86), top - 0.02, top + 0.02)
+            t = w * 0.3
+            plate("gold", [(x - t, y - h * 0.06), (x + t, y - h * 0.06), (x + t, y + h * 0.1), (x - t, y + h * 0.1)], top, top + 0.03)
+        if word:
+            self.text("print", word, (x, y - h / 2 - w * 0.2, z), w * 0.3, face)
+
     def text(self, mat, words, at, size, face="north", align="CENTER", depth=0.02, turn=0):
         """Printed lettering on a surface (texture only). face: the way the surface looks."""
         curve = bpy.data.curves.new("text", "FONT")

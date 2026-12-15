@@ -51,6 +51,7 @@ def cabinet_back():
         m.box("steel", x - 0.5, 4.4, z - 0.05, x + 0.5, 5.4, z + 0.22, 0)
         with m.details():
             m.box("void", x - 0.36, 4.6, z + 0.2, x + 0.36, 5.2, z + 0.24, 0)
+    m.hdmi((6.9, 6.4, z), 1.2, flat=True)
     for s in (-1, 1):                                                                    # handles
         x = 8 + s * 5.3
         m.tube("alu", [(x, 5.3, 14.6), (x, 5.5, 15.6), (x, 10.5, 15.6), (x, 10.7, 14.6)], 0.26, 6, 0)
@@ -193,6 +194,7 @@ def blow_through():
         m.box("alu", 0.8, y - 0.14, 14.43, 15.2, y + 0.14, 14.7, 0.03)
     m.box("alu_dark", 7.63, 0.67, 14.5, 8.37, 15.33, 15.25, 0.06)
     m.slab("plastic", "z", (8, 8.3), 1.1, 8.8, 0.3, 15.2, 15.62, 0.06)
+    m.hdmi((8, 5.2, 15.62), 0.85)
     m.text("print", "AIR P5.7", (8, 8.2, 15.62), 0.6, "south", turn=90)
     with m.details():
         m.cyl("glow_green", "z", (8, 12.0, 0), 0.12, 15.6, 15.65, 14, 0)
@@ -219,6 +221,7 @@ def mounts():
         m.slots("void", "south", (5.6, 9.7, 10.4), 0.7, 0.16, 6, 0.96)
         m.slots("void", "south", (5.6, 9.3, 10.4), 0.7, 0.16, 6, 0.96)
         m.text("print", "NDI", (8, 8.2, 10.4), 1.3, "south")
+        m.hdmi((8, 7.15, 10.4), 0.9)
         m.ring("gold", "z", (5.7, 6.3, 0), 0.2, 0.36, 10.35, 10.8, 18, 0.04)
         m.ring("gold", "z", (6.7, 6.3, 0), 0.2, 0.36, 10.35, 10.8, 18, 0.04)
         for x in (7.6, 8.8):
@@ -269,6 +272,7 @@ def park_monitor():
         m.slab("glow_red" if k == 0 else "plastic_grey", "z", (11.0 - k * 1.2, 4.45), 0.8, 0.5, 0.15, 7.05, 7.4, 0.06)
     m.slots("void", "south", (5.6, 8.0, 9.6), 0.7, 0.18, 6, 0.96)
     m.slots("void", "south", (5.6, 7.5, 9.6), 0.7, 0.18, 6, 0.96)
+    m.hdmi((8, 5.6, 9.6), 1.1, word="HDMI")
     m.text("print", "WINCH PARK", (8, 9.2, 9.6), 0.75, "south")
     m.finish()
     model_json("winch_park_monitor", gui=1.0, rotation=(15, 205, 0))

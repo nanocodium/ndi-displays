@@ -86,6 +86,8 @@ def projector_body(m):
                 m.box("void", 1.85 + k * 2.3, 3.15 + r * 1.6, 15.76, 3.15 + k * 2.3, 3.75 + r * 1.6, 15.8, 0)
         for k in range(14):
             m.slab("void", "z", (11.9, 2.2 + k * 0.44), 4.6, 0.24, 0.1, 15.72, 15.77, 0)
+    for k in range(2):
+        m.hdmi((3.4 + k * 3.2, 6.45, 15.77), 1.1, word="HDMI %d" % (k + 1))
     for x in (1.3, 13.9):
         for y in (1.7, 8.8):
             m.screw((x, y, 15.75), "z", 1, 0.17)

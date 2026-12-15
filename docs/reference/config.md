@@ -34,6 +34,7 @@ Values are `button:N`, `axis:N`, `unbound`, or stick tokens `left` / `right`. St
 | `lookStickV2` | `left` |
 | `joystickGuid` | `""` (empty) |
 | `invertLookY` | `false` |
+| `swapSticks` | `false` (true: left stick moves, right stick looks) |
 
 Calibrate in the drone pad options / stick wizard. [Drone](/items/drone).
 

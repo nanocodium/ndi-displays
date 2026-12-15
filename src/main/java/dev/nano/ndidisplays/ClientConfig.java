@@ -40,6 +40,7 @@ public final class ClientConfig {
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_LOOK_STICK;
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_GUID;
     public static final ForgeConfigSpec.BooleanValue DRONE_PAD_INVERT_LOOK_Y;
+    public static final ForgeConfigSpec.BooleanValue DRONE_PAD_SWAP_STICKS;
     public static final ForgeConfigSpec.ConfigValue<String> ACTIVE_CAM_PAD_RECORD;
     public static final ForgeConfigSpec.ConfigValue<String> ACTIVE_CAM_PAD_ESTOP;
     public static final ForgeConfigSpec.ConfigValue<String> ACTIVE_CAM_PAD_MENU;
@@ -95,6 +96,9 @@ public final class ClientConfig {
         DRONE_PAD_LOOK_STICK = builder.define("lookStickV2", "left");
         DRONE_PAD_GUID = builder.define("joystickGuid", "");
         DRONE_PAD_INVERT_LOOK_Y = builder.define("invertLookY", false);
+        DRONE_PAD_SWAP_STICKS = builder
+                .comment("Swap the sticks: false = left stick looks, right stick moves; true = the reverse.")
+                .define("swapSticks", false);
         builder.pop();
 
         builder.comment("Active Cam / Spidercam gamepad. Separate from drone_pad so both can be bound.")

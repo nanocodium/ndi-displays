@@ -42,8 +42,14 @@ public final class DroneGamepad {
     }
 
     public static State poll() {
-        StickBinding move = StickBinding.parse(ClientConfig.DRONE_PAD_MOVE_STICK.get());
-        StickBinding look = StickBinding.parse(ClientConfig.DRONE_PAD_LOOK_STICK.get());
+        // moveStick is the right stick and lookStick the left; swapSticks trades their jobs.
+        boolean swap = ClientConfig.DRONE_PAD_SWAP_STICKS.get();
+        String moveRaw = swap ? ClientConfig.DRONE_PAD_LOOK_STICK.get() : ClientConfig.DRONE_PAD_MOVE_STICK.get();
+        String lookRaw = swap ? ClientConfig.DRONE_PAD_MOVE_STICK.get() : ClientConfig.DRONE_PAD_LOOK_STICK.get();
+        StickBinding move = StickBinding.parse(moveRaw);
+        StickBinding look = StickBinding.parse(lookRaw);
+        boolean moveCalibrated = calibrated(moveRaw);
+        boolean lookCalibrated = calibrated(lookRaw);
         boolean invertLook = ClientConfig.DRONE_PAD_INVERT_LOOK_Y.get();
 
         State best = null;
@@ -57,7 +63,7 @@ public final class DroneGamepad {
             if (snap == null) {
                 continue;
             }
-            State state = readState(snap, move, look, invertLook);
+            State state = readState(snap, move, look, moveCalibrated, lookCalibrated, invertLook);
             float energy = Math.abs(state.forward) + Math.abs(state.strafe)
                     + Math.abs(state.lookYaw) + Math.abs(state.lookPitch)
                     + state.up + state.down;
@@ -84,11 +90,11 @@ public final class DroneGamepad {
 
     /** Move and look each read only their own stick, so neither can leak into the other. */
     private static State readState(Snapshot snap, StickBinding move, StickBinding look,
-                                   boolean invertLook) {
+                                   boolean moveCalibrated, boolean lookCalibrated, boolean invertLook) {
         noteCenters(snap.axes, CENTERED_MAPPED);
         noteCenters(snap.rawAxes, CENTERED_RAW);
-        float[] moveXY = moveStick(snap, move, calibrated(ClientConfig.DRONE_PAD_MOVE_STICK.get()));
-        float[] lookXY = lookStick(snap, look, calibrated(ClientConfig.DRONE_PAD_LOOK_STICK.get()));
+        float[] moveXY = moveStick(snap, move, moveCalibrated);
+        float[] lookXY = lookStick(snap, look, lookCalibrated);
         float ry = invertLook ? -lookXY[1] : lookXY[1];
         return new State(-moveXY[1], -moveXY[0],
                 analog(PadBinding.parse(ClientConfig.DRONE_PAD_CLIMB.get()), snap),

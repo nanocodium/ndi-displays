@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Drone gamepad: the left stick only looks, the right stick moves, and the triggers climb (right) and descend (left). A no longer climbs and the D-pad no longer moves the drone. Saved climb, descend and stick settings return to these defaults once, so recalibrate if your pad needed it.
+- Drone gamepad: the left stick only looks, the right stick moves, and the triggers climb (right) and descend (left). A no longer climbs and the D-pad no longer moves the drone. A **Swap sticks** option in the drone controller screen makes the left stick move and the right stick look. Saved climb, descend and stick settings return to these defaults once, so recalibrate if your pad needed it.
 
 ## [1.1.4] - 2026-10-12
 

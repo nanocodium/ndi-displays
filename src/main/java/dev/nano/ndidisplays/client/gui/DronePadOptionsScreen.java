@@ -59,6 +59,14 @@ public class DronePadOptionsScreen extends Screen {
                             ClientConfig.DRONE_PAD_INVERT_LOOK_Y.set(val);
                             ClientConfig.SPEC.save();
                         }));
+        y += 22;
+
+        addRenderableWidget(CycleButton.onOffBuilder(ClientConfig.DRONE_PAD_SWAP_STICKS.get())
+                .create(left, y, 320, 20, Component.translatable("gui.ndidisplays.pad.swap_sticks"),
+                        (b, val) -> {
+                            ClientConfig.DRONE_PAD_SWAP_STICKS.set(val);
+                            ClientConfig.SPEC.save();
+                        }));
         y += 28;
 
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.pad.reset"),
@@ -111,6 +119,7 @@ public class DronePadOptionsScreen extends Screen {
         save(ClientConfig.DRONE_PAD_LOOK_STICK, "left");
         ClientConfig.DRONE_PAD_GUID.set("");
         ClientConfig.DRONE_PAD_INVERT_LOOK_Y.set(false);
+        ClientConfig.DRONE_PAD_SWAP_STICKS.set(false);
         ClientConfig.SPEC.save();
     }
 
@@ -146,8 +155,9 @@ public class DronePadOptionsScreen extends Screen {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
-        StickBinding move = StickBinding.parse(ClientConfig.DRONE_PAD_MOVE_STICK.get());
-        StickBinding look = StickBinding.parse(ClientConfig.DRONE_PAD_LOOK_STICK.get());
+        boolean swap = ClientConfig.DRONE_PAD_SWAP_STICKS.get();
+        StickBinding move = StickBinding.parse(swap ? ClientConfig.DRONE_PAD_LOOK_STICK.get() : ClientConfig.DRONE_PAD_MOVE_STICK.get());
+        StickBinding look = StickBinding.parse(swap ? ClientConfig.DRONE_PAD_MOVE_STICK.get() : ClientConfig.DRONE_PAD_LOOK_STICK.get());
         graphics.drawCenteredString(font, Component.translatable("gui.ndidisplays.pad.stick_summary",
                         move.label(), look.label()),
                 width / 2, stickSummaryY, 0xA0A0A0);

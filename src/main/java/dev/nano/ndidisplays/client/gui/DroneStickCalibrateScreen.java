@@ -14,6 +14,8 @@ import javax.annotation.Nullable;
 /**
  * Walks the player through four stick pushes so we can record the real raw
  * GLFW axes — left/right labels are meaningless on D-input and many generic pads.
+ * The prompts name physical sticks (right first, saved as moveStick; left saved as
+ * lookStick), so the swap option still applies after calibrating.
  */
 public class DroneStickCalibrateScreen extends Screen {
 

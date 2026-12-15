@@ -29,6 +29,8 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
   - Cameras draw only what they can see from where they stand, and skip what is hidden behind walls.
   - Cameras, drones, Active Cams, switchers and computers cost next to nothing while nothing shows their picture.
   - Several cameras take turns instead of all filming in the same frame, and sending their pictures no longer holds up the game.
+  - The game never waits for a camera's picture. A camera skips a turn when the graphics card is behind, and cameras slow down together when filming is heavy for the graphics card, not only for the processor.
+  - A fast handheld camera no longer keeps the other cameras from filming.
   - Camera, drone, hoist, work light and LED cabinet models stay on the graphics card instead of being sent again every frame.
   - Projector shadows are redrawn when something in the light moves, instead of every frame.
 - Client and server must both run this version.

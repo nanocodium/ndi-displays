@@ -132,6 +132,8 @@ public final class CameraFeedManager {
 
     /** Smoothed cost of one capture, in ms; drives the honest frame-rate cap below. */
     private static double captureMsAvg = 5.0;
+    /** The same for the graphics card, which may need far longer than the game does to ask. */
+    private static double captureGpuMsAvg;
     /** Watched feeds seen on the last pass, for dividing capture capacity between them. */
     private static int watchedCount = 1;
     /** Drones and Active Cams among them, counted while looking for the next one due. */
@@ -152,7 +154,8 @@ public final class CameraFeedManager {
      * would feed back on itself and spiral down to the floor.
      */
     private static double sustainableFeedFps() {
-        double capturesPerSecond = 1000.0 * CAPTURE_LOAD / Math.max(captureMsAvg, 0.1);
+        double capturesPerSecond = 1000.0 * CAPTURE_LOAD
+                / Math.max(Math.max(captureMsAvg, captureGpuMsAvg), 0.1);
         return Math.max(MIN_FEED_FPS, capturesPerSecond / Math.max(1, watchedCount));
     }
 
@@ -171,6 +174,8 @@ public final class CameraFeedManager {
     private static double frameTimeAvg = 1.0 / 60.0;
     private static double lastTickTime;
     private static int budgetCooldown;
+    /** The rigs gave up their turn to the handheld camera in the last frame. */
+    private static boolean rigsWaited;
     // Perf telemetry
     private static int capturesThisSecond;
     private static double perfWindowStart;
@@ -262,10 +267,48 @@ public final class CameraFeedManager {
                 return thread;
             });
 
+    /** One picture being copied out of the graphics card. */
+    private static final class Readback {
+        int pbo;
+        int capacity;
+        int width;
+        int height;
+        int fps;
+        /** Passed once the graphics card has finished filling {@link #pbo}. */
+        long fence;
+        /** Timestamps round the capture, or 0 where the graphics card has no clock. */
+        int startQuery;
+        int endQuery;
+        boolean wasTimed;
+
+        void dropFence() {
+            if (fence != 0L) {
+                org.lwjgl.opengl.GL32C.glDeleteSync(fence);
+                fence = 0L;
+            }
+        }
+
+        void delete() {
+            dropFence();
+            if (pbo != 0) {
+                GL15C.glDeleteBuffers(pbo);
+                pbo = 0;
+            }
+            if (startQuery != 0) {
+                GL15C.glDeleteQueries(startQuery);
+                GL15C.glDeleteQueries(endQuery);
+                startQuery = 0;
+                endQuery = 0;
+            }
+        }
+    }
+
     private static final class Feed {
         NdiCameraBlockEntity be;
         DevolaySender sender;
         String senderName;
+        /** What the sender was asked to be called, before unsafe characters were taken out. */
+        String wantedName;
         double nextDue;
         final CameraChunks chunks = new CameraChunks();
         int failures;
@@ -299,24 +342,44 @@ public final class CameraFeedManager {
 
         // --- async GPU readback --------------------------------------------
         /**
-         * Pixel-pack buffer for this feed. glReadPixels into a PBO returns immediately
-         * instead of stalling the render thread until the GPU finishes the capture
-         * render; the pixels are collected on the feed's NEXT capture, by which point
-         * the GPU has long finished. Costs one feed-frame of latency, removes the
-         * biggest per-capture frame-time spike.
+         * Pictures on their way from the graphics card to NDI. glReadPixels into a pixel buffer
+         * returns at once, and the picture is sent some frames later, when the card has finished it.
+         * With several buffers the next capture never has to wait for that; while all of them are
+         * busy the feed skips its turn, so a card that cannot keep up is not given still more to do.
          */
-        int pbo;
-        int pboCapacity;
-        boolean pboPending;
-        int pboWidth;
-        int pboHeight;
-        int pboFps;
-        boolean pboPtz;
-        String pboName;
-        /** Passed once the graphics card has finished filling {@link #pbo}. */
-        long pboFence;
-        /** Copying the mapped {@link #pbo} out and handing it to NDI, on {@link #SENDERS}. */
+        final Readback[] readbacks = new Readback[3];
+        /** Filled or being filled by the graphics card, oldest first. */
+        final java.util.ArrayDeque<Readback> queued = new java.util.ArrayDeque<>(3);
+        /** Being copied out and handed to NDI on {@link #SENDERS}; stays mapped until that is done. */
+        Readback sendingFrom;
         java.util.concurrent.Future<?> sending;
+        /** The buffer whose capture is being timed, between its start and its readback. */
+        Readback timed;
+
+        boolean hasRoom() {
+            return queued.size() + (sendingFrom == null ? 0 : 1) < readbacks.length;
+        }
+
+        /** A buffer nothing uses. Only with {@link #hasRoom}. */
+        Readback freeReadback() {
+            for (int i = 0; i < readbacks.length; i++) {
+                if (readbacks[i] == null) {
+                    readbacks[i] = new Readback();
+                }
+                if (readbacks[i] != sendingFrom && !queued.contains(readbacks[i])) {
+                    return readbacks[i];
+                }
+            }
+            throw new IllegalStateException("every readback buffer is in use");
+        }
+
+        /** Forgets pictures that have not been sent yet. */
+        void dropQueued() {
+            for (Readback readback : queued) {
+                readback.dropFence();
+            }
+            queued.clear();
+        }
 
         /** Nothing may touch the sender or its buffers while a frame is still being handed over. */
         void awaitSend() {
@@ -331,9 +394,10 @@ public final class CameraFeedManager {
                 LOGGER.warn("[ndidisplays] sending a frame of '{}' failed: {}", senderName, e.getCause().toString());
             }
             sending = null;
-            GL15C.glBindBuffer(GL21C.GL_PIXEL_PACK_BUFFER, pbo);
+            GL15C.glBindBuffer(GL21C.GL_PIXEL_PACK_BUFFER, sendingFrom.pbo);
             GL15C.glUnmapBuffer(GL21C.GL_PIXEL_PACK_BUFFER);
             GL15C.glBindBuffer(GL21C.GL_PIXEL_PACK_BUFFER, 0);
+            sendingFrom = null;
         }
 
         // --- viewer gating ---------------------------------------------------
@@ -377,6 +441,7 @@ public final class CameraFeedManager {
 
         void closeSender() {
             awaitSend();
+            dropQueued();
             // The metadata frame's last buffer is owned by (and freed through) the sender,
             // so it must go first, while the sender is still alive.
             if (ptzMeta != null) {
@@ -396,13 +461,6 @@ public final class CameraFeedManager {
             }
         }
 
-        void dropFence() {
-            if (pboFence != 0L) {
-                org.lwjgl.opengl.GL32C.glDeleteSync(pboFence);
-                pboFence = 0L;
-            }
-        }
-
         /** Full teardown: the buffers are only safe to free once the sender is gone. */
         void release() {
             closeSender();
@@ -412,11 +470,12 @@ public final class CameraFeedManager {
                     sendBuffers[i] = null;
                 }
             }
-            if (pbo != 0) {
-                org.lwjgl.opengl.GL15C.glDeleteBuffers(pbo);
-                pbo = 0;
-                pboPending = false;
-                dropFence();
+            timed = null;
+            for (int i = 0; i < readbacks.length; i++) {
+                if (readbacks[i] != null) {
+                    readbacks[i].delete();
+                    readbacks[i] = null;
+                }
             }
         }
     }
@@ -526,9 +585,16 @@ public final class CameraFeedManager {
     private static String capturingSourceName;
 
     public static boolean isCapturingOwnSource(String sourceName) {
-        if (capturingSourceName == null || sourceName == null || sourceName.isBlank()) {
+        if (capturingSourceName == null || sourceName == null) {
             return false;
         }
+        return OWN_SOURCE.computeIfAbsent(sourceName, CameraFeedManager::namesCapturedSource);
+    }
+
+    /** Answers of {@link #isCapturingOwnSource} for this capture: every screen in shot asks, several times. */
+    private static final Map<String, Boolean> OWN_SOURCE = new java.util.HashMap<>();
+
+    private static boolean namesCapturedSource(String sourceName) {
         String wall = dev.nano.ndidisplays.client.ndi.NdiNames.safe(sourceName).trim();
         String live = capturingSourceName.trim();
         if (wall.isEmpty() || live.isEmpty()) {
@@ -543,6 +609,7 @@ public final class CameraFeedManager {
     }
 
     private static void beginCapturingSource(String sourceName) {
+        OWN_SOURCE.clear();
         // As published: a wall showing this feed names it the way the network does.
         capturingSourceName = dev.nano.ndidisplays.client.ndi.NdiNames.safe(sourceName);
     }
@@ -725,6 +792,13 @@ public final class CameraFeedManager {
     }
 
     private static final java.util.Set<String> HEALED_STAGES = new java.util.HashSet<>();
+    /**
+     * Until when the player's frames are checked: a while after each capture. Asking the driver for
+     * its state makes it finish what it was doing, so frames no capture can have disturbed are spared.
+     */
+    private static long healUntil;
+    private static final long HEAL_NANOS = 2_000_000_000L;
+    private static final int[] VIEWPORT = new int[4];
 
     /**
      * The player's own frame, guarded the same way captures are.
@@ -741,6 +815,9 @@ public final class CameraFeedManager {
      * are put back. Skipped under a shader pack, which owns its own framebuffers mid-frame.
      */
     private static void healPlayerFrame(net.minecraftforge.client.event.RenderLevelStageEvent event) {
+        if (System.nanoTime() - healUntil >= 0L) {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null
                 || dev.nano.ndidisplays.client.render.ShaderPackCompat.shaderPackActive()) {
@@ -756,13 +833,14 @@ public final class CameraFeedManager {
         if (main == null) {
             return;
         }
-        int[] vp = new int[4];
+        int[] vp = VIEWPORT;
         GL11C.glGetIntegerv(GL11C.GL_VIEWPORT, vp);
         boolean fboWrong = GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING) != main.frameBufferId;
         boolean viewportWrong = vp[0] != 0 || vp[1] != 0 || vp[2] != main.width || vp[3] != main.height;
         if (!fboWrong && !viewportWrong) {
             return;
         }
+        healUntil = System.nanoTime() + HEAL_NANOS;
         if (HEALED_STAGES.size() < 8 && HEALED_STAGES.add(String.valueOf(event.getStage()))) {
             LOGGER.info("[ndidisplays] player frame left with {} at stage {} (viewport {}x{},"
                             + " main {}x{}); restoring the main target",
@@ -895,25 +973,6 @@ public final class CameraFeedManager {
                         + " to {} fps total", (int) SHADER_CAPTURE_MAX_FPS);
             }
         }
-        // Web terminals first, and outside the rigs' budget. Publishing a page is a texture
-        // blit plus a readback — no nested world render — so it neither competes with the rigs
-        // for that budget nor is affected by a shader pack replacing the world pipeline.
-        tickWebTerminals(now);
-        tickComputers(now);
-        tickSwitchers(now);
-
-        // The handheld camera keeps the one-capture-per-frame budget: when it captured
-        // this frame, the block rigs wait for the next one. Under shaders the handheld
-        // is served by the RenderGuiEvent screen copy instead.
-        if (!shaders && tickHandheld(mc, player, now)) {
-            return;
-        }
-        // Drones are scheduled inside the budget loop below, against the rigs, so a live
-        // 60 fps drone shares the frame's capture slots instead of taking every one of them.
-        if (FEEDS.isEmpty() && DRONE_FEEDS.isEmpty() && ACTIVE_CAM_FEEDS.isEmpty()) {
-            return;
-        }
-
         // Frame-time tracking for the adaptive budget below.
         if (lastTickTime > 0.0) {
             double dt = now - lastTickTime;
@@ -922,6 +981,29 @@ public final class CameraFeedManager {
             }
         }
         lastTickTime = now;
+
+        // Web terminals first, and outside the rigs' budget. Publishing a page is a texture
+        // blit plus a readback — no nested world render — so it neither competes with the rigs
+        // for that budget nor is affected by a shader pack replacing the world pipeline.
+        tickWebTerminals(now);
+        tickComputers(now);
+        tickSwitchers(now);
+
+        // The handheld camera keeps the one-capture-per-frame budget: when it captured
+        // this frame, the block rigs wait for the next one, but not for two in a row: a handheld
+        // as fast as the game would keep them dark for good. Under shaders the handheld
+        // is served by the RenderGuiEvent screen copy instead.
+        boolean handheldFilmed = !shaders && tickHandheld(mc, player, now);
+        if (handheldFilmed && !rigsWaited) {
+            rigsWaited = true;
+            return;
+        }
+        rigsWaited = false;
+        // Drones are scheduled inside the budget loop below, against the rigs, so a live
+        // 60 fps drone shares the frame's capture slots instead of taking every one of them.
+        if (FEEDS.isEmpty() && DRONE_FEEDS.isEmpty() && ACTIVE_CAM_FEEDS.isEmpty()) {
+            return;
+        }
 
         // Housekeeping: PTZ polling, and bring every active in-range rig's sender online
         // so it is discoverable and can report viewers — without rendering anything yet.
@@ -951,7 +1033,7 @@ public final class CameraFeedManager {
                 adaptiveBudget--;
             }
         }
-        int budget = shaders ? 1
+        int budget = shaders || handheldFilmed ? 1
                 : (CAPTURES_PER_FRAME_OVERRIDE != null
                         ? Math.max(1, CAPTURES_PER_FRAME_OVERRIDE) : adaptiveBudget);
 
@@ -980,7 +1062,7 @@ public final class CameraFeedManager {
                 }
                 watched++;
                 watchedFps += be.getFps();
-                if (now >= feed.nextDue && (due == null || feed.nextDue < due.nextDue)) {
+                if (now >= feed.nextDue && feed.hasRoom() && (due == null || feed.nextDue < due.nextDue)) {
                     due = feed;
                 }
             }
@@ -1063,10 +1145,10 @@ public final class CameraFeedManager {
                 }
                 feed.delivered = 0;
             }
-            LOGGER.info("[ndidisplays] perf: game {} fps | capture {} ms | budget {}/frame"
+            LOGGER.info("[ndidisplays] perf: game {} fps | capture {} ms, graphics card {} ms | budget {}/frame"
                             + " | {} captures/s | cap {} fps/feed | {}",
                     String.format("%.0f", 1.0 / Math.max(frameTimeAvg, 1e-4)),
-                    String.format("%.1f", captureMsAvg), budget,
+                    String.format("%.1f", captureMsAvg), String.format("%.1f", captureGpuMsAvg), budget,
                     String.format("%.0f", capturesThisSecond / window),
                     String.format("%.0f", sustainableFeedFps()),
                     perFeed.length() == 0 ? "no watched rigs" : perFeed.toString().trim());
@@ -1212,7 +1294,7 @@ public final class CameraFeedManager {
         }
         handheldKeepUntil = GLFW.glfwGetTime() + HANDHELD_GRACE_SECONDS;
         double now = GLFW.glfwGetTime();
-        if (now < handheldDue) {
+        if (now < handheldDue || handheldFeed != null && !handheldFeed.hasRoom()) {
             return;
         }
         handheldDue = now + 1.0 / operatorFps(player);
@@ -1220,7 +1302,6 @@ public final class CameraFeedManager {
             handheldFeed = new Feed(null);
         }
         try {
-            completePendingReadback(handheldFeed);
             RenderTarget main = mc.getMainRenderTarget();
             captureTarget = main;
             readAndSend(handheldFeed, operatorFeedName(player),
@@ -1247,7 +1328,7 @@ public final class CameraFeedManager {
         ensureSender(handheldFeed, operatorFeedName(player), false, operatorWidth(player), operatorHeight(player),
                 operatorFps(player));
         boolean watched = hasViewers(handheldFeed, now);
-        if (now < handheldDue) {
+        if (now < handheldDue || watched && !handheldFeed.hasRoom()) {
             return false;
         }
         // Nobody receiving it leaves only the little monitor on the camera itself, which has to
@@ -1261,7 +1342,6 @@ public final class CameraFeedManager {
             width = FINDER_WIDTH;
         }
         try {
-            completePendingReadback(handheldFeed);
             captureTarget = acquireCaptureTarget(width, height);
             // Operator wobble: two incommensurate sines per axis so it never loops visibly.
             float wobbleYaw = (float) (Math.sin(now * 1.7) * 0.5 + Math.sin(now * 4.3) * 0.2);
@@ -1346,11 +1426,11 @@ public final class CameraFeedManager {
         int fps = rateFor(drone.getFps());
         frameTaken(due, 1.0 / fps, now);
         try {
-            completePendingReadback(due);
             int width = drone.getWidth();
             int height = drone.getHeight();
             captureTarget = acquireCaptureTarget(width, height);
             capturingDrone = drone;
+            startTiming(due);
             beginCapturingSource(drone.getEffectiveSourceName());
             try {
                 // The real partial tick, not 1.0F: a fixed value pins the gimbal pose to whole
@@ -1407,7 +1487,6 @@ public final class CameraFeedManager {
         int fps = rateFor(cam.getFps());
         frameTaken(due, 1.0 / fps, now);
         try {
-            completePendingReadback(due);
             int width = cam.getWidth();
             int height = cam.getHeight();
             captureTarget = acquireCaptureTarget(width, height);
@@ -1416,6 +1495,7 @@ public final class CameraFeedManager {
                 pose = cam.pose();
             }
             capturingActiveCam = cam.getBlockPos();
+            startTiming(due);
             beginCapturingSource(cam.getEffectiveSourceName());
             try {
                 renderView(mc, new NdiCameraBlockEntity.ViewState(pose.position(), pose.pan, pose.tilt),
@@ -1532,7 +1612,6 @@ public final class CameraFeedManager {
      */
     private static void publishSwitcherFrame(Feed feed,
             dev.nano.ndidisplays.block.SwitcherBlockEntity be) {
-        completePendingReadback(feed);
         captureTarget = acquireCaptureTarget(be.getWidth(), be.getHeight());
 
         Minecraft mc = Minecraft.getInstance();
@@ -1683,7 +1762,6 @@ public final class CameraFeedManager {
      */
     private static void publishComputerFrame(Feed feed,
             dev.nano.ndidisplays.block.ComputerBlockEntity be, int tex) {
-        completePendingReadback(feed);
         captureTarget = acquireCaptureTarget(be.getWidth(), be.getHeight());
 
         Matrix4f oldProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
@@ -1783,7 +1861,6 @@ public final class CameraFeedManager {
     private static void publishWebFrame(Feed feed,
             dev.nano.ndidisplays.block.WebTerminalBlockEntity be,
             dev.nano.ndidisplays.client.web.WebBrowsers.Session session) {
-        completePendingReadback(feed);
         int width = session.width();
         int height = session.height();
         captureTarget = acquireCaptureTarget(width, height);
@@ -2148,6 +2225,10 @@ public final class CameraFeedManager {
      * — so the sender exists first and captures follow demand.
      */
     private static void ensureSender(Feed feed, String wantedName, boolean ptz, int width, int height, int fps) {
+        if (feed.sender != null && java.util.Objects.equals(wantedName, feed.wantedName)) {
+            return;
+        }
+        feed.wantedName = wantedName;
         String name = dev.nano.ndidisplays.client.ndi.NdiNames.publishable(wantedName, "MC Camera");
         if (feed.sender != null && name.equals(feed.senderName)) {
             return;
@@ -2196,10 +2277,10 @@ public final class CameraFeedManager {
         ensureSender(feed, name, false, width, height, fps);
         if (!hasViewers(feed, now)) {
             feed.nextDue = now;
-            feed.pboPending = false;
+            feed.dropQueued();
             return false;
         }
-        return now >= feed.nextDue;
+        return now >= feed.nextDue && feed.hasRoom();
     }
 
     /** Owes the next frame one period on, without a burst to catch up after falling behind. */
@@ -2214,6 +2295,7 @@ public final class CameraFeedManager {
     private static void sendBlackFrame(Feed feed) {
         try {
             feed.awaitSend();
+            feed.dropQueued();
             int width = feed.be.getWidth();
             int height = feed.be.getHeight();
             int size = width * height * 4;
@@ -2248,7 +2330,6 @@ public final class CameraFeedManager {
      */
     private static void captureAndSendShaderMode(Minecraft mc, Feed feed) {
         NdiCameraBlockEntity be = feed.be;
-        completePendingReadback(feed);
         NdiCameraBlockEntity.ViewState view = be.getViewState(framePartialTick);
         beginCapturingSource(be.getEffectiveSourceName());
         try {
@@ -2270,10 +2351,11 @@ public final class CameraFeedManager {
         double now = GLFW.glfwGetTime();
         if (now - lastFeedLumLog > 2.0) {
             lastFeedLumLog = now;
+            feed.awaitSend();
             ByteBuffer buf = feed.sendBuffers[feed.sendIndex];
             long sum = 0;
             int samples = 0;
-            int size = main.viewWidth * main.viewHeight * 4;
+            int size = buf == null ? 0 : Math.min(buf.limit(), main.viewWidth * main.viewHeight * 4);
             for (int i = 0; i + 2 < size; i += 4097 * 4) {
                 sum += (buf.get(i) & 0xFF) + (buf.get(i + 1) & 0xFF) + (buf.get(i + 2) & 0xFF);
                 samples += 3;
@@ -2366,9 +2448,6 @@ public final class CameraFeedManager {
 
     private static void captureAndSend(Minecraft mc, Feed feed) {
         NdiCameraBlockEntity be = feed.be;
-        // Collect and send the PREVIOUS capture first — its GPU readback finished long
-        // ago, so this is a cheap map+copy rather than a pipeline stall.
-        completePendingReadback(feed);
         int width = be.getWidth();
         int height = be.getHeight();
 
@@ -2395,6 +2474,7 @@ public final class CameraFeedManager {
                     String.format("%.3f", mc.player.getZ()),
                     String.format("%.3f", mc.player.getEyeY()));
         }
+        startTiming(feed);
         beginCapturingSource(be.getEffectiveSourceName());
         try {
             renderView(mc, view, be.getFov(), feed.chunks, ALL);
@@ -2434,6 +2514,7 @@ public final class CameraFeedManager {
             String safe = feed.be.getEffectiveSourceName().replaceAll("[^A-Za-z0-9._-]", "_");
             java.awt.image.BufferedImage img =
                     new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            feed.awaitSend();
             ByteBuffer buf = feed.sendBuffers[feed.sendIndex]; // top-down BGRA, exactly as sent
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
@@ -2639,6 +2720,7 @@ public final class CameraFeedManager {
         }
 
         capturing = true;
+        healUntil = System.nanoTime() + HEAL_NANOS;
         captureFov = fov;
         captureTarget.clear(Minecraft.ON_OSX);
         captureTarget.bindWrite(true);
@@ -2838,20 +2920,22 @@ public final class CameraFeedManager {
      * Two-phase capture readback. Phase 1 (here): queue an asynchronous copy of the
      * capture target into the feed's pixel-pack buffer — returns without waiting for
      * the GPU. Phase 2 ({@link #startSending}) follows as soon as the GPU has
-     * finished, at the latest before the feed's next capture, and does the map + send. The old
+     * finished, and does the map + send. Only for a feed with {@link Feed#hasRoom}. The old
      * synchronous glReadPixels stalled the render thread until the whole capture
      * render completed, on every captured frame — the main source of camera lag.
      */
     private static void readAndSend(Feed feed, String name, int fps, boolean ptz, int width, int height) {
+        ensureSender(feed, name, ptz, width, height, fps);
         int size = width * height * 4;
-        if (feed.pbo == 0) {
-            feed.pbo = GL15C.glGenBuffers();
-            feed.pboCapacity = 0;
+        Readback readback = feed.timed != null ? feed.timed : feed.freeReadback();
+        if (readback.pbo == 0) {
+            readback.pbo = GL15C.glGenBuffers();
+            readback.capacity = 0;
         }
-        GL15C.glBindBuffer(GL21C.GL_PIXEL_PACK_BUFFER, feed.pbo);
-        if (feed.pboCapacity < size) {
+        GL15C.glBindBuffer(GL21C.GL_PIXEL_PACK_BUFFER, readback.pbo);
+        if (readback.capacity < size) {
             GL15C.glBufferData(GL21C.GL_PIXEL_PACK_BUFFER, size, GL15C.GL_STREAM_READ);
-            feed.pboCapacity = size;
+            readback.capacity = size;
         }
 
         // glReadPixels, not glGetTexImage: it writes exactly the requested rectangle,
@@ -2867,14 +2951,56 @@ public final class CameraFeedManager {
         GlStateManager._glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, 0);
         GL15C.glBindBuffer(GL21C.GL_PIXEL_PACK_BUFFER, 0);
 
-        feed.dropFence();
-        feed.pboFence = org.lwjgl.opengl.GL32C.glFenceSync(org.lwjgl.opengl.GL32C.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-        feed.pboPending = true;
-        feed.pboWidth = width;
-        feed.pboHeight = height;
-        feed.pboFps = fps;
-        feed.pboPtz = ptz;
-        feed.pboName = name;
+        readback.wasTimed = feed.timed != null;
+        if (readback.wasTimed) {
+            org.lwjgl.opengl.ARBTimerQuery.glQueryCounter(readback.endQuery,
+                    org.lwjgl.opengl.ARBTimerQuery.GL_TIMESTAMP);
+            feed.timed = null;
+        }
+        readback.dropFence();
+        readback.fence = org.lwjgl.opengl.GL32C.glFenceSync(org.lwjgl.opengl.GL32C.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        readback.width = width;
+        readback.height = height;
+        readback.fps = fps;
+        feed.queued.add(readback);
+    }
+
+    /**
+     * Notes when the graphics card begins on this feed's next picture; {@link #readAndSend} notes
+     * the end. Timestamps rather than an elapsed-time query, which cannot run inside the one the
+     * debug screen keeps open.
+     */
+    private static void startTiming(Feed feed) {
+        feed.timed = null;
+        var caps = org.lwjgl.opengl.GL.getCapabilities();
+        if (!caps.OpenGL33 && !caps.GL_ARB_timer_query) {
+            return;
+        }
+        Readback readback = feed.freeReadback();
+        if (readback.startQuery == 0) {
+            readback.startQuery = GL15C.glGenQueries();
+            readback.endQuery = GL15C.glGenQueries();
+        }
+        org.lwjgl.opengl.ARBTimerQuery.glQueryCounter(readback.startQuery,
+                org.lwjgl.opengl.ARBTimerQuery.GL_TIMESTAMP);
+        feed.timed = readback;
+    }
+
+    /** Only once the readback's fence has passed, so that the answer is there without waiting. */
+    private static void finishTiming(Readback readback) {
+        if (!readback.wasTimed) {
+            return;
+        }
+        readback.wasTimed = false;
+        if (GL15C.glGetQueryObjecti(readback.endQuery, GL15C.GL_QUERY_RESULT_AVAILABLE) == 0) {
+            return;
+        }
+        long nanos = org.lwjgl.opengl.ARBTimerQuery.glGetQueryObjecti64(readback.endQuery, GL15C.GL_QUERY_RESULT)
+                - org.lwjgl.opengl.ARBTimerQuery.glGetQueryObjecti64(readback.startQuery, GL15C.GL_QUERY_RESULT);
+        // Some drivers have the query but no clock behind it.
+        if (nanos > 0L && nanos < 500_000_000L) {
+            captureGpuMsAvg += (nanos / 1_000_000.0 - captureGpuMsAvg) * 0.1;
+        }
     }
 
     /** Sends every picture the graphics card has finished since the last frame. */
@@ -2894,19 +3020,13 @@ public final class CameraFeedManager {
         if (feed.sending != null && feed.sending.isDone()) {
             feed.awaitSend();
         }
-        if (feed.pboPending && feed.sending == null && feed.pboFence != 0L
-                && org.lwjgl.opengl.GL32C.glClientWaitSync(feed.pboFence, 0, 0L)
+        Readback next = feed.queued.peek();
+        if (next != null && feed.sending == null
+                && org.lwjgl.opengl.GL32C.glClientWaitSync(next.fence, 0, 0L)
                         != org.lwjgl.opengl.GL32C.GL_TIMEOUT_EXPIRED) {
-            startSending(feed);
-        }
-    }
-
-    /** Makes room for the next readback: sends what is still waiting, whether finished or not. */
-    private static void completePendingReadback(Feed feed) {
-        feed.awaitSend();
-        if (feed.pboPending && feed.pbo != 0) {
-            startSending(feed);
-            feed.awaitSend();
+            feed.queued.remove();
+            finishTiming(next);
+            startSending(feed, next);
         }
     }
 
@@ -2914,15 +3034,17 @@ public final class CameraFeedManager {
      * Phase 2: maps the previously queued readback and leaves the copying and sending to another
      * thread. The buffer stays mapped until {@link Feed#awaitSend} has seen that through.
      */
-    private static void startSending(Feed feed) {
-        feed.pboPending = false;
-        feed.dropFence();
-        int width = feed.pboWidth;
-        int height = feed.pboHeight;
-        int fps = feed.pboFps;
+    private static void startSending(Feed feed, Readback readback) {
+        readback.dropFence();
+        if (feed.sender == null) {
+            return; // taken off air meanwhile
+        }
+        int width = readback.width;
+        int height = readback.height;
+        int fps = readback.fps;
         int size = width * height * 4;
 
-        GL15C.glBindBuffer(GL21C.GL_PIXEL_PACK_BUFFER, feed.pbo);
+        GL15C.glBindBuffer(GL21C.GL_PIXEL_PACK_BUFFER, readback.pbo);
         ByteBuffer mapped = GL15C.glMapBuffer(GL21C.GL_PIXEL_PACK_BUFFER, GL15C.GL_READ_ONLY);
         if (mapped == null || mapped.capacity() < size) {
             GL15C.glUnmapBuffer(GL21C.GL_PIXEL_PACK_BUFFER);
@@ -2931,9 +3053,9 @@ public final class CameraFeedManager {
         }
         GL15C.glBindBuffer(GL21C.GL_PIXEL_PACK_BUFFER, 0);
 
-        ensureSender(feed, feed.pboName, feed.pboPtz, width, height, fps);
         ByteBuffer sendBuffer = feed.stagingBuffer(size);
         DevolaySender sender = feed.sender;
+        feed.sendingFrom = readback;
         feed.sending = SENDERS.submit(() -> {
             // GL rows are bottom-up; flip to top-down for NDI while copying out of the map.
             int stride = width * 4;

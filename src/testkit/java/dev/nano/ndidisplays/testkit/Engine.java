@@ -5,11 +5,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
-import org.apache.logging.log4j.Level;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.core.LogEvent;
-import org.apache.logging.log4j.core.appender.AbstractAppender;
-import org.apache.logging.log4j.core.config.Property;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -64,11 +59,12 @@ final class Engine {
 
     static void start() {
         Engine engine = new Engine();
-        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false,
+        // before the camera rigs film into the same target
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false,
                 TickEvent.RenderTickEvent.class, engine::onFrame);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false,
                 TickEvent.ClientTickEvent.class, engine::onTick);
-        engine.watchLog();
+        LogWatch.start(engine.problems::add);
         Thread thread = new Thread(engine::main, "ndi-testkit");
         thread.setDaemon(true);
         thread.start();
@@ -221,64 +217,13 @@ final class Engine {
         }
     }
 
+    static String trace(Throwable t) {
+        return LogWatch.trace(t);
+    }
+
     static Path artifact(String name) throws IOException {
         Files.createDirectories(OUT);
         return OUT.resolve(name);
-    }
-
-    static String trace(Throwable t) {
-        StringBuilder out = new StringBuilder(String.valueOf(t));
-        int shown = 0;
-        for (StackTraceElement frame : t.getStackTrace()) {
-            if (frame.getClassName().startsWith("dev.nano.ndidisplays") || shown < 2) {
-                out.append(" <- ").append(frame.getClassName().replaceFirst(".*\\.", "")).append('.')
-                        .append(frame.getMethodName()).append(':').append(frame.getLineNumber());
-                if (++shown >= 6) {
-                    break;
-                }
-            }
-        }
-        if (t.getCause() != null && t.getCause() != t) {
-            out.append(" | caused by ").append(trace(t.getCause()));
-        }
-        return out.toString();
-    }
-
-    private static boolean mentionsMod(Throwable t) {
-        for (; t != null; t = t.getCause() == t ? null : t.getCause()) {
-            for (StackTraceElement frame : t.getStackTrace()) {
-                if (frame.getClassName().startsWith("dev.nano.ndidisplays")
-                        && !frame.getClassName().startsWith("dev.nano.ndidisplays.testkit")) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private void watchLog() {
-        AbstractAppender appender = new AbstractAppender("ndi-testkit", null, null, true, Property.EMPTY_ARRAY) {
-            @Override
-            public void append(LogEvent event) {
-                if (!event.getLevel().isMoreSpecificThan(Level.WARN)
-                        || event.getLoggerName().contains("testkit")) {
-                    return;
-                }
-                Throwable thrown = event.getThrown();
-                String text = event.getMessage().getFormattedMessage();
-                boolean ours = event.getLoggerName().startsWith("dev.nano.ndidisplays");
-                if (thrown != null && mentionsMod(thrown)) {
-                    problems.add("exception logged: " + text.lines().findFirst().orElse("") + " | " + trace(thrown));
-                } else if (ours && event.getLevel().isMoreSpecificThan(Level.ERROR)) {
-                    problems.add("error logged: " + text);
-                } else if (ours && text.matches("(?s).*(failed|could not|cannot).*")
-                        && !text.contains("NDI")) {
-                    problems.add("warning logged: " + text);
-                }
-            }
-        };
-        appender.start();
-        ((org.apache.logging.log4j.core.Logger) LogManager.getRootLogger()).addAppender(appender);
     }
 
     // ------------------------------------------------------------------ main
@@ -326,7 +271,7 @@ final class Engine {
             problems.add(skip.getMessage());
             status = "SKIP";
         } catch (Throwable t) {
-            problems.add(trace(t));
+            problems.add(LogWatch.trace(t));
             status = "FAIL";
         }
         String details = String.join("\n", new java.util.LinkedHashSet<>(problems));
@@ -338,23 +283,6 @@ final class Engine {
     }
 
     private void report(boolean complete) throws IOException {
-        com.google.gson.JsonObject root = new com.google.gson.JsonObject();
-        root.addProperty("complete", complete);
-        root.addProperty("seed", seed);
-        com.google.gson.JsonArray mods = new com.google.gson.JsonArray();
-        net.minecraftforge.fml.ModList.get().getMods().forEach(m -> mods.add(m.getModId() + " " + m.getVersion()));
-        root.add("mods", mods);
-        com.google.gson.JsonArray list = new com.google.gson.JsonArray();
-        results.forEach((name, r) -> {
-            com.google.gson.JsonObject o = new com.google.gson.JsonObject();
-            o.addProperty("name", name);
-            o.addProperty("status", r[0]);
-            o.addProperty("ms", Long.parseLong(r[1]));
-            o.addProperty("details", r[2]);
-            list.add(o);
-        });
-        root.add("scenarios", list);
-        Files.writeString(artifact("report.json"),
-                new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(root));
+        LogWatch.report(artifact("report.json"), complete, seed, results);
     }
 }

@@ -1,16 +1,19 @@
 package dev.nano.ndidisplays.block;
 
 import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.compat.rackworks.Jack;
+import dev.nano.ndidisplays.compat.rackworks.VideoBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 import javax.annotation.Nullable;
+
+import java.util.List;
 
 /**
  * A vision switcher: eight NDI inputs, a program and a preview bus, and real transitions.
@@ -25,7 +28,7 @@ import javax.annotation.Nullable;
  * The server owns all of this state and syncs it, so two operators see the same buses and a
  * transition looks identical to everyone.
  */
-public class SwitcherBlockEntity extends BlockEntity {
+public class SwitcherBlockEntity extends VideoBlockEntity {
 
     public static final int INPUTS = 8;
     public static final int MAX_NAME = 64;
@@ -54,7 +57,7 @@ public class SwitcherBlockEntity extends BlockEntity {
     private int fps = 30;
 
     public SwitcherBlockEntity(BlockPos pos, BlockState state) {
-        super(NdiDisplays.SWITCHER_BE.get(), pos, state);
+        super(NdiDisplays.SWITCHER_BE.get(), pos, state, INPUTS);
         java.util.Arrays.fill(sources, "");
     }
 
@@ -203,6 +206,32 @@ public class SwitcherBlockEntity extends BlockEntity {
     }
 
     // ------------------------------------------------------------------ persistence
+
+    // ------------------------------------------------------------------ SDI sockets (RackWorks' cables)
+
+    private static final List<Jack> JACKS = Jack.row(INPUTS, 13.2, -0.8, 0.6, 10.9, 0.35);
+
+    @Override
+    public List<Jack> jacks() {
+        return JACKS;
+    }
+
+    @Override
+    public net.minecraft.world.phys.AABB getRenderBoundingBox() {
+        return withCables(new net.minecraft.world.phys.AABB(worldPosition));
+    }
+
+    @Override
+    public Direction jackFacing() {
+        return getFacing();
+    }
+
+    @Override
+    protected void videoIn(int input, String name, String before) {
+        if (!name.isEmpty() || sources[input].equals(before)) {
+            sources[input] = Clamps.name(name, 128);
+        }
+    }
 
     @Override
     protected void saveAdditional(CompoundTag tag) {

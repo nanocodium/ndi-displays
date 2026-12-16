@@ -1,12 +1,16 @@
 package dev.nano.ndidisplays.client.computer;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.nano.ndidisplays.client.computer.OsUi.Icon;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
 
 /**
  * Paint: a pixel canvas backed by a real texture. Strokes write into a NativeImage and re-upload,
@@ -15,27 +19,33 @@ import java.nio.file.Path;
  */
 class PaintApp extends OsApp {
 
-    private static final int CW = 192;
-    private static final int CH = 108;
-    private static final int[] PALETTE = {
-            0xFFFFFFFF, 0xFF101014, 0xFFC0392B, 0xFFE67E22, 0xFFF1C40F,
-            0xFF2ECC71, 0xFF3498DB, 0xFF9B59B6, 0xFFE84393, 0xFF95A5A6};
+    private enum Tool {BRUSH, RUBBER, BUCKET}
 
-    private final DynamicTexture canvas;
-    private final ResourceLocation loc;
-    private int colour = 0xFFFFFFFF;
-    private int brush = 2;
+    private static final int CW = 320;
+    private static final int CH = 180;
+    private static final int PAPER = 0xFFFFFFFF;
+    private static final int SIDE = 46;
+    private static final int[] PALETTE = {
+            0xFF15181E, 0xFFFFFFFF, 0xFF7B8494, 0xFF8A5A3C, 0xFFE5484D, 0xFFF2803A, 0xFFF5C83D,
+            0xFF3FB66B, 0xFF1FA3B5, 0xFF2F7DF6, 0xFF8B5CF6, 0xFFE0468C};
+
+    /** ARGB, a row after the other. */
+    private final int[] pixels = new int[CW * CH];
+    private final DynamicTexture canvas = new DynamicTexture(CW, CH, false);
+    private final Deque<int[]> undo = new ArrayDeque<>();
+    private Tool tool = Tool.BRUSH;
+    private int colour = PALETTE[0];
+    private double size = 0.15;
     private boolean drawing;
-    private boolean changed;
-    private String status = "";
-    private long statusUntil;
+    private boolean changed = true;
+    private int lastX;
+    private int lastY;
+    /** Where the canvas was drawn. */
+    private int[] at = {0, 0, 1, 1};
 
     PaintApp(ComputerOS os) {
         super(os);
-        NativeImage img = new NativeImage(CW, CH, false);
-        img.fillRect(0, 0, CW, CH, 0xFF141418); // ABGR fill; dark near-black canvas
-        canvas = new DynamicTexture(img);
-        loc = os.mc.getTextureManager().register("computer_paint", canvas);
+        Arrays.fill(pixels, PAPER);
     }
 
     @Override
@@ -45,57 +55,141 @@ class PaintApp extends OsApp {
 
     @Override
     int preferredW() {
-        return CW + 8;
+        return 400;
     }
 
     @Override
     int preferredH() {
-        return CH + 34;
+        return 226;
+    }
+
+    private int radius() {
+        return 1 + (int) Math.round(size * 19);
     }
 
     @Override
     void render(GuiGraphics g, int w, int h) {
-        // palette + brush + save
-        for (int i = 0; i < PALETTE.length; i++) {
-            int px = 2 + i * 13;
-            g.fill(px, 2, px + 11, 13, PALETTE[i]);
-            if (PALETTE[i] == colour) {
-                g.renderOutline(px - 1, 1, 13, 13, 0xFFFFFFFF);
-            }
-        }
-        int bx = 2 + PALETTE.length * 13 + 6;
-        g.fill(bx, 2, bx + 14, 13, ComputerOS.C_WIN2);
-        g.drawString(os.font, "B" + brush, bx + 2, 4, ComputerOS.C_TEXT, false);
-        g.fill(bx + 18, 2, bx + 46, 13, ComputerOS.C_ACCENT);
-        g.drawString(os.font, "Save", bx + 21, 4, 0xFFFFFFFF, false);
-        if (System.currentTimeMillis() < statusUntil) {
-            g.drawString(os.font, status, bx + 50, 4, ComputerOS.C_DIM, false);
-        }
-
         if (changed) {
+            NativeImage image = canvas.getPixels();
+            for (int i = 0; image != null && i < pixels.length; i++) {
+                image.setPixelRGBA(i % CW, i / CW, abgr(pixels[i]));
+            }
             canvas.upload();
             changed = false;
         }
-        g.blit(loc, 2, 16, 0, 0.0F, 0.0F, CW, CH, CW, CH);
-        g.renderOutline(1, 15, CW + 2, CH + 2, ComputerOS.C_EDGE);
+        g.fill(0, 0, w, h, 0xFF121419);
+        at = OsUi.whole(g, canvas.getId(), CW / (float) CH, SIDE + 6, 27, w - SIDE - 12, h - 33);
+
+        g.fill(0, 21, SIDE, h, ComputerOS.C_SIDE);
+        Icon[] icons = {Icon.BRUSH, Icon.RUBBER, Icon.BUCKET};
+        for (Tool t : Tool.values()) {
+            iconButton(g, 3 + t.ordinal() * 14, 25, 13, icons[t.ordinal()], tool == t, () -> tool = t);
+        }
+        for (int i = 0; i < PALETTE.length; i++) {
+            int x = 5 + i % 2 * 19;
+            int y = 44 + i / 2 * 19;
+            if (PALETTE[i] == colour) {
+                ui.round(g, x - 2, y - 2, 20, 20, 10, os.accent());
+            }
+            ui.framed(g, x, y, 16, 16, 8, PALETTE[i], 0xFF4A5261);
+            int to = PALETTE[i];
+            hit(x, y, 16, 16, () -> {
+                colour = to;
+                if (tool == Tool.RUBBER) {
+                    tool = Tool.BRUSH;
+                }
+            });
+        }
+
+        toolbar(g, w);
+        ui.text(g, "Size", 6, 6, ComputerOS.C_DIM);
+        slider(g, 32, 4, 80, size, v -> size = v);
+        float dot = Math.min(16, Math.max(2, radius() * 2.0F * at[2] / CW));
+        ui.round(g, 128 - dot / 2, 10 - dot / 2, dot, dot, dot / 2, tool == Tool.RUBBER ? ComputerOS.C_DIM : colour);
+        int x = button(g, w - 130, 3, "Undo", false, this::undo);
+        x = button(g, x, 3, "Clear", false, () -> {
+            remember();
+            Arrays.fill(pixels, PAPER);
+            changed = true;
+        });
+        button(g, x, 3, "Save", true, this::save);
     }
 
-    private void paint(int x, int y) {
-        int cx = x - 2;
-        int cy = y - 16;
-        NativeImage img = canvas.getPixels();
-        if (img == null) {
+    private static int abgr(int argb) {
+        return argb & 0xFF00FF00 | (argb & 255) << 16 | argb >> 16 & 255;
+    }
+
+    private void remember() {
+        undo.push(pixels.clone());
+        if (undo.size() > 20) {
+            undo.removeLast();
+        }
+    }
+
+    private void undo() {
+        if (!undo.isEmpty()) {
+            System.arraycopy(undo.pop(), 0, pixels, 0, pixels.length);
+            changed = true;
+        }
+    }
+
+    private int canvasX(int x) {
+        return Math.floorDiv((x - at[0]) * CW, at[2]);
+    }
+
+    private int canvasY(int y) {
+        return Math.floorDiv((y - at[1]) * CH, at[3]);
+    }
+
+    private void dab(int cx, int cy) {
+        int r = radius();
+        int ink = tool == Tool.RUBBER ? PAPER : colour;
+        for (int y = Math.max(0, cy - r + 1); y < Math.min(CH, cy + r); y++) {
+            for (int x = Math.max(0, cx - r + 1); x < Math.min(CW, cx + r); x++) {
+                if ((x - cx) * (x - cx) + (y - cy) * (y - cy) < r * r) {
+                    pixels[y * CW + x] = ink;
+                }
+            }
+        }
+        changed = true;
+    }
+
+    private void stroke(int cx, int cy) {
+        int steps = Math.max(1, Math.max(Math.abs(cx - lastX), Math.abs(cy - lastY)));
+        for (int i = 0; i <= steps; i++) {
+            dab(lastX + (cx - lastX) * i / steps, lastY + (cy - lastY) * i / steps);
+        }
+        lastX = cx;
+        lastY = cy;
+    }
+
+    private void pour(int cx, int cy) {
+        if (cx < 0 || cy < 0 || cx >= CW || cy >= CH) {
             return;
         }
-        // NativeImage wants ABGR; palette entries are ARGB.
-        int abgr = (colour & 0xFF00FF00) | ((colour & 0xFF) << 16) | ((colour >> 16) & 0xFF);
-        for (int dx = -brush + 1; dx < brush; dx++) {
-            for (int dy = -brush + 1; dy < brush; dy++) {
-                int px = cx + dx;
-                int py = cy + dy;
-                if (px >= 0 && px < CW && py >= 0 && py < CH) {
-                    img.setPixelRGBA(px, py, abgr);
-                }
+        int old = pixels[cy * CW + cx];
+        if (old == colour) {
+            return;
+        }
+        Deque<Integer> open = new ArrayDeque<>();
+        open.push(cy * CW + cx);
+        while (!open.isEmpty()) {
+            int i = open.pop();
+            if (pixels[i] != old) {
+                continue;
+            }
+            pixels[i] = colour;
+            if (i % CW > 0) {
+                open.push(i - 1);
+            }
+            if (i % CW < CW - 1) {
+                open.push(i + 1);
+            }
+            if (i >= CW) {
+                open.push(i - CW);
+            }
+            if (i < CW * (CH - 1)) {
+                open.push(i + CW);
             }
         }
         changed = true;
@@ -103,33 +197,24 @@ class PaintApp extends OsApp {
 
     @Override
     void mouseDown(int x, int y, int button) {
-        if (y < 15) {
-            for (int i = 0; i < PALETTE.length; i++) {
-                int px = 2 + i * 13;
-                if (x >= px && x < px + 11) {
-                    colour = PALETTE[i];
-                    return;
-                }
-            }
-            int bx = 2 + PALETTE.length * 13 + 6;
-            if (x >= bx && x < bx + 14) {
-                brush = brush % 4 + 1;
-                return;
-            }
-            if (x >= bx + 18 && x < bx + 46) {
-                save();
-                return;
-            }
+        if (x < SIDE || y < 21) {
             return;
         }
-        drawing = true;
-        paint(x, y);
+        remember();
+        lastX = canvasX(x);
+        lastY = canvasY(y);
+        if (tool == Tool.BUCKET) {
+            pour(lastX, lastY);
+        } else {
+            drawing = true;
+            dab(lastX, lastY);
+        }
     }
 
     @Override
     void mouseMove(int x, int y) {
-        if (drawing && y >= 15) {
-            paint(x, y);
+        if (drawing) {
+            stroke(canvasX(x), canvasY(y));
         }
     }
 
@@ -138,26 +223,44 @@ class PaintApp extends OsApp {
         drawing = false;
     }
 
+    @Override
+    void scroll(double amount) {
+        size = Math.max(0, Math.min(1, size + Math.signum(amount) * 0.05));
+    }
+
+    @Override
+    void keyDown(int key, int mods) {
+        if ((mods & GLFW.GLFW_MOD_CONTROL) != 0) {
+            if (key == GLFW.GLFW_KEY_Z) {
+                undo();
+            } else if (key == GLFW.GLFW_KEY_S) {
+                save();
+            }
+        }
+    }
+
     private void save() {
-        try {
+        try (NativeImage image = new NativeImage(CW, CH, false)) {
+            for (int i = 0; i < pixels.length; i++) {
+                image.setPixelRGBA(i % CW, i / CW, abgr(pixels[i]));
+            }
             Path dir = os.mc.gameDirectory.toPath().resolve("ndidisplays").resolve("computers");
             Files.createDirectories(dir);
-            String fname = "painting_" + (System.currentTimeMillis() % 100000) + ".png";
-            Path out = dir.resolve(fname);
-            NativeImage img = canvas.getPixels();
-            if (img != null) {
-                img.writeToFile(out);
-                os.saveFile(fname, "image", out.toUri().toString());
-                status = "saved ✓";
+            int n = 1;
+            while (Files.exists(dir.resolve("painting_" + n + ".png"))) {
+                n++;
             }
+            Path out = dir.resolve("painting_" + n + ".png");
+            image.writeToFile(out);
+            os.saveFile("painting " + n + ".png", "image", out.toUri().toString());
+            os.notify("Saved to Files");
         } catch (Exception e) {
-            status = "save failed";
+            os.notify("Could not save: " + e.getMessage());
         }
-        statusUntil = System.currentTimeMillis() + 1800;
     }
 
     @Override
     void onClose() {
-        os.mc.getTextureManager().release(loc);
+        canvas.close();
     }
 }

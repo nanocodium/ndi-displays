@@ -25,7 +25,7 @@ import net.minecraft.world.entity.LivingEntity;
  * the layer hides the ones it would otherwise draw.
  *
  * The geometry is the shoulder_rig OBJ mesh drawn through {@link ObjPartMesh}; the armour
- * texture camera_rig_layer_1.png is its material palette strip.
+ * texture shoulder_rig_atlas.png is baked for it.
  */
 public class ShoulderRigModel extends HumanoidModel<LivingEntity> {
 
@@ -102,9 +102,8 @@ public class ShoulderRigModel extends HumanoidModel<LivingEntity> {
             ShoulderRigFeed.noteWorn(pose);
         }
         ObjPartMesh mesh = ObjPartMesh.get("shoulder_rig");
-        mesh.render(pose, vc, light, n -> !n.equals("battery_led") && !n.equals("monitor_dot"));
-        mesh.render(pose, vc, LightTexture.FULL_BRIGHT,
-                n -> n.equals("battery_led") || n.equals("monitor_dot"));
+        mesh.render(pose, vc, light, n -> !ShoulderRigFeed.GLOW.contains(n));
+        mesh.render(pose, vc, LightTexture.FULL_BRIGHT, ShoulderRigFeed.GLOW::contains);
         pose.popPose();
     }
 }

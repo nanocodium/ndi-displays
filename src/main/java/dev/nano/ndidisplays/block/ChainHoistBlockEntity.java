@@ -106,6 +106,14 @@ public class ChainHoistBlockEntity extends BlockEntity {
     private boolean pendingLand;
     /** True after the motor has left its last rest, so arriving at a target triggers a land. */
     private boolean wasMoving;
+    /** {@link #restingState} of the rig when it last came through a whole tick at rest, or 0. */
+    private long settled;
+    /** The flying load this motor last found: the renderer asks every frame. */
+    @Nullable
+    private MovingRigEntity foundRig;
+
+    /** How often a running rig's motors correct their clients: often enough for a live readout. */
+    private static final int CREW_SYNC_TICKS = 4;
 
     public ChainHoistBlockEntity(BlockPos pos, BlockState state) {
         super(NdiDisplays.CHAIN_HOIST_BE.get(), pos, state);
@@ -734,10 +742,16 @@ public class ChainHoistBlockEntity extends BlockEntity {
         if (rigId == null || level == null) {
             return null;
         }
+        if (foundRig != null && !foundRig.isRemoved() && foundRig.level() == level
+                && rigId.equals(foundRig.rigId())) {
+            return foundRig;
+        }
+        foundRig = null;
         double reach = Math.max(chainLength, 8.0) + 64.0;
         for (MovingRigEntity candidate : level.getEntitiesOfClass(MovingRigEntity.class,
                 new AABB(worldPosition).inflate(reach))) {
             if (rigId.equals(candidate.rigId())) {
+                foundRig = candidate;
                 return candidate;
             }
         }
@@ -919,6 +933,10 @@ public class ChainHoistBlockEntity extends BlockEntity {
         }
 
         List<ChainHoistBlockEntity> crew = crew(server, rig);
+        // A truss that is parked stays as it is: the same chains would only give the same answer.
+        if (!pendingLand && settled != 0 && restingState(entity, crew) == settled) {
+            return;
+        }
         float[] before = new float[crew.size()];
         HoistStatus[] statusBefore = new HoistStatus[crew.size()];
         for (int i = 0; i < crew.size(); i++) {
@@ -981,6 +999,22 @@ public class ChainHoistBlockEntity extends BlockEntity {
             pendingLand = true;
         }
         wasMoving = !idle;
+        settled = idle ? restingState(entity, crew) : 0;
+    }
+
+    /** Everything a tick of {@link #driveRig} depends on, as one number; 0 while a chain still runs. */
+    private static long restingState(MovingRigEntity entity, List<ChainHoistBlockEntity> crew) {
+        long hash = 31L * entity.getId() + entity.position().hashCode();
+        hash = hash * 31 + Float.floatToIntBits(HoistConfig.maxTiltDegrees());
+        for (ChainHoistBlockEntity motor : crew) {
+            if (motor.velocity != 0 || motor.chainLength != motor.targetChain) {
+                return 0;
+            }
+            hash = hash * 31 + motor.worldPosition.hashCode();
+            hash = hash * 31 + java.util.Objects.hash(motor.chainLength, motor.minChain, motor.maxChain,
+                    motor.captureChain, motor.anchorOffset, motor.status);
+        }
+        return hash == 0 ? 1 : hash;
     }
 
     /**
@@ -1061,9 +1095,9 @@ public class ChainHoistBlockEntity extends BlockEntity {
      * Tells the followers' clients what changed.
      *
      * Followers are driven by the owner rather than ticked, so this is their only chance to
-     * say anything. They get a packet when their lamp changes and a correction once a
-     * second while they are running; in between, the client integrates the same motion
-     * profile from the same target and draws the chain itself.
+     * say anything. They get a packet when their lamp changes and a correction every few
+     * ticks while they are running. The chain itself is drawn to the load, which is an entity
+     * and moves smoothly by itself; this only keeps the numbers live.
      */
     private static void syncCrew(ServerLevel server, List<ChainHoistBlockEntity> crew,
                                  HoistStatus[] statusBefore) {
@@ -1072,7 +1106,7 @@ public class ChainHoistBlockEntity extends BlockEntity {
             motor.setChanged();
             boolean moving = motor.status.isMoving()
                     || Math.abs(motor.chainLength - motor.targetChain) > 1e-3F;
-            if (motor.status != statusBefore[i] || moving) {
+            if (motor.status != statusBefore[i] || moving && server.getGameTime() % CREW_SYNC_TICKS == 0) {
                 motor.sync();
             }
         }

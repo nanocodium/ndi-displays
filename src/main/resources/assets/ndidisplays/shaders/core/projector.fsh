@@ -75,6 +75,11 @@ void main() {
         discard;
     }
 
+    // A moving rig's mesh takes in faces the lens is only about to see.
+    if (dot(normalize(faceNormal), LensPos.xyz - localPos) <= 0.0) {
+        discard;
+    }
+
     // Shadow-map occlusion: the fragment is lit only if nothing sits nearer the lens along its
     // own ray. Grazing surfaces get two defences against acne — the lookup point is pushed off
     // the surface along its normal (more the shallower the beam), and the depth bias is

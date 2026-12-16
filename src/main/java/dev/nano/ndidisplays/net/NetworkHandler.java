@@ -15,7 +15,7 @@ public final class NetworkHandler {
     /** A radio remote reaches across a venue; the chunk sweep bounds it in practice. */
     private static final double MAX_REMOTE_DISTANCE_SQR = 192.0 * 192.0;
 
-    private static final String PROTOCOL = "1";
+    private static final String PROTOCOL = "3";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(NdiDisplays.MODID, "main"),
@@ -64,6 +64,20 @@ public final class NetworkHandler {
             return false;
         }
         return player.level().mayInteract(player, pos);
+    }
+
+    /** Aiming and driving a camera: from beside it, or from further off with a remote linked to it. */
+    public static boolean mayOperateCamera(ServerPlayer player, BlockPos pos) {
+        if (mayConfigure(player, pos)) {
+            return true;
+        }
+        for (net.minecraft.world.InteractionHand hand : net.minecraft.world.InteractionHand.values()) {
+            if (pos.equals(dev.nano.ndidisplays.item.CameraRemoteItem.linked(
+                    player.getItemInHand(hand), player.level()))) {
+                return mayOperateRemote(player, pos);
+            }
+        }
+        return false;
     }
 
     public static boolean mayConfigure(ServerPlayer player, BlockPos pos) {
@@ -175,10 +189,6 @@ public final class NetworkHandler {
                 UpdateProMonitorPacket::encode,
                 UpdateProMonitorPacket::decode,
                 UpdateProMonitorPacket::handle);
-        CHANNEL.registerMessage(id++, RackConfigPacket.class,
-                RackConfigPacket::encode,
-                RackConfigPacket::decode,
-                RackConfigPacket::handle);
         CHANNEL.registerMessage(id++, ChainHoistCommandPacket.class,
                 ChainHoistCommandPacket::encode,
                 ChainHoistCommandPacket::decode,
@@ -221,5 +231,19 @@ public final class NetworkHandler {
                 WinchMotionPacket::encode,
                 WinchMotionPacket::decode,
                 WinchMotionPacket::handle);
+        CHANNEL.registerMessage(id++, RelayCatalogPacket.class,
+                RelayCatalogPacket::encode, RelayCatalogPacket::decode, RelayCatalogPacket::handle);
+        CHANNEL.registerMessage(id++, RelaySubscribePacket.class,
+                RelaySubscribePacket::encode, RelaySubscribePacket::decode, RelaySubscribePacket::handle);
+        CHANNEL.registerMessage(id++, RelayOfferPacket.class,
+                RelayOfferPacket::encode, RelayOfferPacket::decode, RelayOfferPacket::handle);
+        CHANNEL.registerMessage(id++, RelayUploadPacket.class,
+                RelayUploadPacket::encode, RelayUploadPacket::decode, RelayUploadPacket::handle);
+        CHANNEL.registerMessage(id++, RelayChunkPacket.class,
+                RelayChunkPacket::encode, RelayChunkPacket::decode, RelayChunkPacket::handle);
+        CHANNEL.registerMessage(id++, CameraDrivePacket.class,
+                CameraDrivePacket::encode, CameraDrivePacket::decode, CameraDrivePacket::handle);
+        CHANNEL.registerMessage(id++, ScreenDmxPacket.class,
+                ScreenDmxPacket::encode, ScreenDmxPacket::decode, ScreenDmxPacket::handle);
     }
 }

@@ -27,12 +27,26 @@ public class ProMonitorRenderer implements BlockEntityRenderer<ProMonitorBlockEn
     private static final float SCR_Y1 = 0.758614F;
     private static final float SCR_Z0 = 0.600262F;
     private static final float SCR_Z1 = 0.550850F;
+    // The same for meshes/wedge_monitor.obj, which lies back fifty degrees.
+    private static final float WDG_X0 = 0.031250F;
+    private static final float WDG_X1 = 0.968750F;
+    private static final float WDG_Y0 = 0.093750F;
+    private static final float WDG_Y1 = 0.432721F;
+    private static final float WDG_Z0 = 0.850000F;
+    private static final float WDG_Z1 = 0.446030F;
     /** Clearance off the glass; polygon offset, not distance, is what keeps it in front. */
     private static final float LIFT = 0.0008F;
 
     @Override
     public void render(ProMonitorBlockEntity be, float partialTick, PoseStack pose,
                        MultiBufferSource buffers, int packedLight, int packedOverlay) {
+        if (be.sockets() != null) {
+            be.sockets().draw(pose, buffers);
+        }
+        if (be.getBlockState().getBlock() instanceof dev.nano.ndidisplays.block.UltrawideMonitorBlock) {
+            UltrawideRenderer.render(be, pose);
+            return;
+        }
         String source = be.getSourceName();
         if (source.isBlank()) {
             return; // the mesh's own dark glass reads as a monitor that is off
@@ -69,13 +83,20 @@ public class ProMonitorRenderer implements BlockEntityRenderer<ProMonitorBlockEn
         RenderSystem.disableCull();
         RenderSystem.enablePolygonOffset();
         RenderSystem.polygonOffset(-1.0F, -10.0F);
+        boolean wedge = be.isWedge();
+        float x0 = wedge ? WDG_X0 : SCR_X0;
+        float x1 = wedge ? WDG_X1 : SCR_X1;
+        float y0 = wedge ? WDG_Y0 : SCR_Y0;
+        float y1 = wedge ? WDG_Y1 : SCR_Y1;
+        float z0 = (wedge ? WDG_Z0 : SCR_Z0) + LIFT;
+        float z1 = (wedge ? WDG_Z1 : SCR_Z1) + LIFT;
         Matrix4f mat = pose.last().pose();
         BufferBuilder builder = Tesselator.getInstance().getBuilder();
         builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        builder.vertex(mat, SCR_X0, SCR_Y0, SCR_Z0 + LIFT).uv(u0, vBottom).endVertex();
-        builder.vertex(mat, SCR_X1, SCR_Y0, SCR_Z0 + LIFT).uv(u1, vBottom).endVertex();
-        builder.vertex(mat, SCR_X1, SCR_Y1, SCR_Z1 + LIFT).uv(u1, vTop).endVertex();
-        builder.vertex(mat, SCR_X0, SCR_Y1, SCR_Z1 + LIFT).uv(u0, vTop).endVertex();
+        builder.vertex(mat, x0, y0, z0).uv(u0, vBottom).endVertex();
+        builder.vertex(mat, x1, y0, z0).uv(u1, vBottom).endVertex();
+        builder.vertex(mat, x1, y1, z1).uv(u1, vTop).endVertex();
+        builder.vertex(mat, x0, y1, z1).uv(u0, vTop).endVertex();
         BufferUploader.drawWithShader(builder.end());
         RenderSystem.polygonOffset(0.0F, 0.0F);
         RenderSystem.disablePolygonOffset();

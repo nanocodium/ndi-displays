@@ -74,7 +74,7 @@ public class RouterConfigScreen extends NdiPickerScreen {
         addRenderableWidget(net.minecraft.client.gui.components.CycleButton.<Integer>builder(
                         r -> Component.literal(NdiRouterBlockEntity.RES_W[r] + "x"
                                 + NdiRouterBlockEntity.RES_H[r]))
-                .withValues(0, 1, 2)
+                .withValues(0, 1, 2, 3, 4)
                 .withInitialValue(patternResolution)
                 .create(width / 2 - 132, height - 54, 130, 20,
                         Component.translatable("gui.ndidisplays.router.pattern_res"),
@@ -86,7 +86,7 @@ public class RouterConfigScreen extends NdiPickerScreen {
                 .create(width / 2 + 2, height - 54, 130, 20,
                         Component.translatable("gui.ndidisplays.router.pattern_fps"),
                         (b, v) -> patternFps = v));
-        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.apply"), b -> apply())
+        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.winch.apply"), b -> apply())
                 .bounds(cx - 130, y, 128, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
                 .bounds(cx + 2, y, 128, 20).build());
@@ -94,7 +94,7 @@ public class RouterConfigScreen extends NdiPickerScreen {
 
     private void apply() {
         NetworkHandler.CHANNEL.sendToServer(new UpdateRouterConfigPacket(
-                router.getBlockPos(), outputName.trim(), source.trim(), pattern,
+                router.getBlockPos(), router.rackSlot(), outputName.trim(), source.trim(), pattern,
                 patternResolution, patternFps));
         onClose();
     }

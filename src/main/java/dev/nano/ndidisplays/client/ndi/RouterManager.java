@@ -24,12 +24,16 @@ public final class RouterManager {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
+    /** How long a router with no source waits before it looks again. */
+    private static final long RETRY_MS = 2_000;
+
     private static final class Entry {
         NdiRouterBlockEntity be;
         DevolayRouter router;
         String publishedName;
         String patchedSource;
         boolean live;
+        long retryAt;
         boolean dirty = true;
 
         // Generating mode. A router either forwards someone else's stream (DevolayRouter, no
@@ -79,13 +83,20 @@ public final class RouterManager {
         }
     }
 
-    private static final Map<BlockPos, Entry> ROUTERS = new ConcurrentHashMap<>();
+    private static final Map<Key, Entry> ROUTERS = new ConcurrentHashMap<>();
+
+    /** A block, or a unit in the rack at {@code pos}. */
+    private record Key(BlockPos pos, int slot) {
+        static Key of(NdiRouterBlockEntity be) {
+            return new Key(be.getBlockPos(), be.rackSlot());
+        }
+    }
 
     private RouterManager() {
     }
 
     public static void register(NdiRouterBlockEntity be) {
-        ROUTERS.compute(be.getBlockPos(), (pos, old) -> {
+        ROUTERS.compute(Key.of(be), (key, old) -> {
             if (old != null) {
                 old.be = be;
                 old.dirty = true;
@@ -96,16 +107,16 @@ public final class RouterManager {
     }
 
     public static void unregister(NdiRouterBlockEntity be) {
-        Entry entry = ROUTERS.get(be.getBlockPos());
+        Entry entry = ROUTERS.get(Key.of(be));
         if (entry != null && entry.be == be) {
-            ROUTERS.remove(be.getBlockPos());
+            ROUTERS.remove(Key.of(be));
             entry.close();
         }
     }
 
     /** Called when a config sync lands, so the repatch happens immediately. */
-    public static void markDirty(BlockPos pos) {
-        Entry entry = ROUTERS.get(pos);
+    public static void markDirty(NdiRouterBlockEntity be) {
+        Entry entry = ROUTERS.get(Key.of(be));
         if (entry != null) {
             entry.dirty = true;
         }
@@ -258,8 +269,10 @@ public final class RouterManager {
                 }
                 boolean sourceChanged = !wantedSource.equals(entry.patchedSource);
                 // Retry an unresolved patch periodically: the source may come online later.
-                if (entry.dirty || sourceChanged || !entry.live) {
+                long now = System.currentTimeMillis();
+                if (entry.dirty || sourceChanged || !entry.live && now >= entry.retryAt) {
                     entry.dirty = false;
+                    entry.retryAt = now + RETRY_MS;
                     entry.patchedSource = wantedSource;
                     boolean nowLive = NdiManager.routeTo(entry.router, wantedSource);
                     if (nowLive != entry.live) {

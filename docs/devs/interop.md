@@ -26,7 +26,7 @@ We already soft-depend on Theatrical, Extra Lights (via Theatrical fixtures), Sh
 - Depend on us as **`optional`** in `mods.toml` (`ndidisplays`). Call `ModList.get().isLoaded("ndidisplays")` before touching our classes.
 - Keep your own renderer for **lights**. Hang Extra Lights / Theatrical heads on our [kinetic winch](/blocks/kinetic-winch) hook or fly them on a [chain hoist](/blocks/chain-hoist) — we already keep DMX consumers alive in flight (`compat/theatrical`).
 - Add your immovable machinery to `#ndidisplays:hoist_immovable` (datapack tag, `replace: false`) so a hoist never picks up a grid motor or a world anchor.
-- Use our **NDI source names** as strings. Cameras and desks publish on the LAN; your GUI can list them the same way OBS does. Defaults: `MC Cam|PTZ|Jib|Dolly <pos>`, `MC Handheld <player>`, `MC Shoulder <player>`, `MC Drone <id>`, `MC Computer <name>`, `MC Switcher <name>`, `MC Rack Router <pos> U<n>`.
+- Use our **NDI source names** as strings. Cameras and desks publish on the LAN; your GUI can list them the same way OBS does. Defaults: `MC Cam|PTZ|Jib|Dolly <pos>`, `MC Handheld <player>`, `MC Shoulder <player>`, `MC Drone <id>`, `MC Computer <name>`, `MC Switcher <name>`.
 - Patch screens and winches with Theatrical’s card using the maps in [DMX](/kinetics/dmx). Do not invent a second Art-Net stack for the same block.
 
 ## Do not

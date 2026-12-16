@@ -1,29 +1,78 @@
 {
-    "__comment": "One metre of load chain: two crossed quads, drawn repeatedly by the hoist renderer between the load wheel and the hook.",
-    "textures": {
-        "particle": "ndidisplays:block/chain_link",
-        "all": "ndidisplays:block/chain_link"
+  "parent": "minecraft:block/block",
+  "loader": "forge:obj",
+  "model": "ndidisplays:meshes/chain_link.obj",
+  "flip_v": true,
+  "automatic_culling": false,
+  "textures": {
+    "atlas": "ndidisplays:block/chain_link_atlas",
+    "particle": "ndidisplays:block/camera_dark"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        205,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.62,
+        0.62,
+        0.62
+      ]
     },
-    "elements": [
-        {
-            "from": [6.5, 0, 8],
-            "to": [9.5, 16, 8],
-            "rotation": { "origin": [8, 8, 8], "axis": "y", "angle": 45 },
-            "shade": false,
-            "faces": {
-                "north": { "uv": [3, 0, 0, 16], "texture": "#all" },
-                "south": { "uv": [0, 0, 3, 16], "texture": "#all" }
-            }
-        },
-        {
-            "from": [8, 0, 6.5],
-            "to": [8, 16, 9.5],
-            "rotation": { "origin": [8, 8, 8], "axis": "y", "angle": 45 },
-            "shade": false,
-            "faces": {
-                "west": { "uv": [6, 0, 3, 16], "texture": "#all" },
-                "east": { "uv": [3, 0, 6, 16], "texture": "#all" }
-            }
-        }
-    ]
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "head": {
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.375,
+        0.375,
+        0.375
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
+    }
+  }
 }

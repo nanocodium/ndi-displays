@@ -66,8 +66,8 @@ export default defineConfig({
           { text: 'Multiview Monitor', link: '/blocks/multiview' },
           { text: 'Vision Switcher', link: '/blocks/vision-switcher' },
           { text: 'Pro Monitor', link: '/blocks/pro-monitor' },
+          { text: 'Ultrawide Monitor', link: '/blocks/ultrawide-monitor' },
           { text: 'Computer', link: '/blocks/computer' },
-          { text: 'Equipment Rack', link: '/blocks/equipment-rack' },
           { text: 'Web Terminal', link: '/blocks/web-terminal' },
           { text: 'Halogen Work Light', link: '/blocks/worklight' }
         ]
@@ -79,6 +79,7 @@ export default defineConfig({
           { text: 'Handheld Camera', link: '/items/handheld-camera' },
           { text: 'Shoulder Camera', link: '/items/shoulder-camera' },
           { text: 'NDI Drone', link: '/items/drone' },
+          { text: 'Camera Remote', link: '/items/camera-remote' },
           { text: 'Hoist Remote', link: '/items/hoist-remote' },
           { text: 'Work Light Remote', link: '/items/worklight-remote' }
         ]
@@ -94,7 +95,8 @@ export default defineConfig({
         text: 'On the same stage',
         items: [
           { text: 'Overview', link: '/stage/' },
-          { text: 'Extra Lights', link: '/stage/extra-lights' }
+          { text: 'Extra Lights', link: '/stage/extra-lights' },
+          { text: 'RackWorks', link: '/stage/rackworks' }
         ]
       },
       {

@@ -34,11 +34,36 @@ Each environment gets a folder with `testkit/report.json`, screenshots of anythi
 |-----------|--------------|
 | `frame.*` | Another mod leaves its framebuffer bound, or runs its own cameras. The player's screen must not show any of it |
 | `capture.*` | Camera feeds see the world, and leave the player's picture, chunks, graphics mode and view settings alone |
-| `compat.*` | Blocks of the other installed mods, seen through a camera |
+| `compat.*` | Blocks of the other installed mods, seen through a camera; RackWorks' cables, racks and laptop app |
 | `blocks.*` | Every state of every block, the edges of the world, pistons and explosions, and that each screen shows its picture on the side it was placed from |
 | `items.*`, `entities.*`, `gui.*` | Every item used on everything, every entity's life, random input in every screen |
+| `ui.*` | Every menu's text fits, every button does something, and the keys and screens on the blocks work |
+| `net.relay` | A camera's picture goes through the Minecraft server and back |
 | `net.*`, `save.*` | Damaged packets and save data, and positions in chunks that are not loaded |
+| `load.*` | What video, DMX, LED walls and hoists cost, with the times in the log |
 | `world.*` | Changing dimension, reloading resources |
+
+## A server full of players
+
+`tools/testserver.py` starts a real dedicated server with ten players on it. The players are network connections that log in as a Forge client does, not games, so it needs no window and no graphics card, and about 1.1 GB of memory in all.
+
+```bash
+tools/testserver.py --eula
+```
+
+`--eula` says that you agree to the [Minecraft EULA](https://aka.ms/MinecraftEULA), as every server needs. It needs a JDK 17. The server listens on this machine only, and closes when the test ends.
+
+| Scenario | What it does |
+|----------|--------------|
+| `server.join` | Everyone logs in |
+| `server.wall` | A DMX fade on 200 LED panels. Everyone must end on the right level, also a player who was far away |
+| `server.hoists` | Four trusses on 16 motors, run by players. Everyone must read the same chain length |
+| `server.relay` | One player's video to all the others. Every frame must arrive whole and in order, one slow player must not hold up the rest, and another player takes over when the sender leaves |
+| `server.leave` | Everyone leaves at once, and someone comes back |
+
+It also prints how long a server tick took, how much each player was sent, and how much memory was used. `--players 30` makes the crowd bigger. `--classes <folder>` tests the mod as compiled in another checkout, to compare two versions. An error that the mod logs fails the scenario.
+
+The players draw nothing, so this says nothing about frame rate or pictures. The scenarios are in `Crowd.java`.
 
 ## Adding a scenario
 

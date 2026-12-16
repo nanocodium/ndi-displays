@@ -76,12 +76,17 @@ public class ProMonitorBlock extends HorizontalDirectionalBlock implements Entit
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
+        return configure(level, pos, player, hand);
+    }
+
+    /** A card in hand sets the source; anything else opens the settings. Shared with the ultrawide. */
+    static InteractionResult configure(Level level, BlockPos pos, Player player, InteractionHand hand) {
         if (player.getItemInHand(hand).getItem() instanceof dev.nano.ndidisplays.item.NdiConfigCardItem) {
             if (!level.isClientSide && level.getBlockEntity(pos) instanceof ProMonitorBlockEntity mon) {
                 String source = dev.nano.ndidisplays.item.NdiConfigCardItem
                         .storedSource(player.getItemInHand(hand));
                 mon.applyNdiCard(source);
-                level.sendBlockUpdated(pos, state, state, 3);
+                level.sendBlockUpdated(pos, mon.getBlockState(), mon.getBlockState(), 3);
                 player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
                         "item.ndidisplays.ndi_config_card.applied", source), true);
             }

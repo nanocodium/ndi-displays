@@ -14,7 +14,9 @@ See [Recipes](/reference/recipes) (`handheld_camera.json`).
 
 ## Configuration
 
-No block GUI. Client config `broadcast.handheld` (default `true`) enables the sender. Resolution follows the camera capture path (round-robin with rigs).
+Press **V** to look through it. You keep walking and aiming as usual, the mouse wheel zooms, and **V** lowers it again. Other players see you holding the camera up.
+
+Right-click for its menu: live on/off, resolution (up to 5120x1440), frame rate and lens. The same settings are in the [client config](/reference/config).
 
 ## NDI behavior
 

@@ -67,6 +67,17 @@ vec3 patternColor(vec2 cell, vec2 grid) {
 }
 
 void main() {
+    // Pixel structure switched off in the options (negative gap): the picture as it comes, at
+    // the cost of one texture read.
+    if (LedParams.z < 0.0) {
+        vec3 whole = LedParams2.y < 0.5
+                ? texture(Sampler0, UvRegion.xy + texCoord0 * UvRegion.zw).rgb
+                : patternColor(floor(clamp(texCoord0 * LedParams.xy, vec2(0.0), LedParams.xy - 1.0)), LedParams.xy);
+        whole = pow(max(whole, vec3(0.0)), vec3(LedParams2.x / 2.2)) * LedParams.w;
+        fragColor = vec4(whole, 1.0) * vertexColor * ColorModulator;
+        bloomColor = vec4(fragColor.rgb * 0.4, 0.0);
+        return;
+    }
     vec2 grid = LedParams.xy;
     vec2 g = texCoord0 * grid;
     vec2 cell = floor(clamp(g, vec2(0.0), grid - 1.0));

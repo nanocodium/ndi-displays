@@ -9,13 +9,14 @@ outline: deep
 
 Crafts from `src/main/resources/data/ndidisplays/recipes/`. This table is regenerated on every `npm run docs:gen` / `docs:build`.
 
-**33** recipe files.
+**38** recipe files.
 
 | File | Type | Pattern | Keys / ingredients | Result |
 |------|------|---------|--------------------|--------|
 | `active_cam_controller` | shaped | IGI / RCR / III | I=`minecraft:iron_ingot`, G=`minecraft:glass_pane`, R=`minecraft:redstone`, C=`minecraft:comparator` | `ndidisplays:active_cam_controller` |
 | `blow_through_panel` | shaped | IGI / G G / IGI | I=`minecraft:iron_ingot`, G=`minecraft:glowstone_dust` | `ndidisplays:blow_through_panel ×8` |
 | `broadcast_camera` | shaped | IGI / IRI /  I  | I=`minecraft:iron_ingot`, G=`minecraft:glass`, R=`minecraft:redstone` | `ndidisplays:broadcast_camera` |
+| `camera_remote` | shaped | N N / IRI /  D  | N=`minecraft:stick`, I=`minecraft:iron_nugget`, R=`minecraft:redstone`, D=`minecraft:blue_dye` | `ndidisplays:camera_remote` |
 | `camera_track` | shaped | III / SSS | I=`minecraft:iron_ingot`, S=`minecraft:smooth_stone` | `ndidisplays:camera_track ×8` |
 | `camera_winch` | shaped | III / SPS /  I  | I=`minecraft:iron_ingot`, S=`minecraft:string`, P=`minecraft:piston` | `ndidisplays:camera_winch` |
 | `chain_hoist` | shaped | III / CPC /  C  | I=`minecraft:iron_ingot`, C=`minecraft:chain`, P=`minecraft:piston` | `ndidisplays:chain_hoist` |
@@ -23,7 +24,6 @@ Crafts from `src/main/resources/data/ndidisplays/recipes/`. This table is regene
 | `curved_screen` | shaped | L L /  R  / L L | L=`ndidisplays:led_panel`, R=`minecraft:redstone` | `ndidisplays:curved_screen` |
 | `drone_remote` | shaped |  I  / IRI /  B  | I=`minecraft:iron_ingot`, R=`minecraft:redstone`, B=`minecraft:stone_button` | `ndidisplays:drone_remote` |
 | `drone` | shaped | I I / IRI /  G  | I=`minecraft:iron_ingot`, R=`minecraft:redstone`, G=`minecraft:glass_pane` | `ndidisplays:drone` |
-| `equipment_rack` | shaped | IRI / I I / IRI | I=`minecraft:iron_ingot`, R=`minecraft:iron_bars` | `ndidisplays:equipment_rack` |
 | `handheld_camera` | shaped | III / IGR / III | I=`minecraft:iron_ingot`, G=`minecraft:glass_pane`, R=`minecraft:redstone` | `ndidisplays:handheld_camera` |
 | `hoist_remote` | shaped |  R  / IBI /  I  | R=`minecraft:redstone`, I=`minecraft:iron_nugget`, B=`minecraft:stone_button` | `ndidisplays:hoist_remote` |
 | `jib_camera` | shaped |   C / II  / RI  | I=`minecraft:iron_ingot`, C=`ndidisplays:broadcast_camera`, R=`minecraft:redstone` | `ndidisplays:jib_camera` |
@@ -36,14 +36,18 @@ Crafts from `src/main/resources/data/ndidisplays/recipes/`. This table is regene
 | `led_panel` | shaped | III / GRG / III | I=`minecraft:iron_ingot`, G=`minecraft:glowstone_dust`, R=`minecraft:redstone_block` | `ndidisplays:led_panel ×8` |
 | `multiview` | shaped | GGG / GRG / GGG | G=`minecraft:glass_pane`, R=`ndidisplays:led_panel` | `ndidisplays:multiview` |
 | `ndi_config_card` | shapeless | — | `minecraft:paper`, `minecraft:redstone`, `minecraft:iron_nugget` | `ndidisplays:ndi_config_card` |
+| `ndi_router_1u` | shaped | IRI | I=`minecraft:iron_ingot`, R=`ndidisplays:ndi_router` | `ndidisplays:ndi_router_1u` |
 | `ndi_router` | shaped | III / RCR / III | I=`minecraft:iron_ingot`, R=`minecraft:redstone`, C=`minecraft:comparator` | `ndidisplays:ndi_router` |
 | `pro_monitor` | shaped | GGG / IPI | G=`minecraft:glass`, I=`minecraft:iron_ingot`, P=`ndidisplays:led_panel` | `ndidisplays:pro_monitor` |
 | `projector` | shaped | III / GPI / III | I=`minecraft:iron_ingot`, G=`minecraft:glass`, P=`ndidisplays:led_panel` | `ndidisplays:projector` |
 | `ptz_camera` | shaped |  G  / IRI | I=`minecraft:iron_ingot`, G=`minecraft:glass`, R=`minecraft:redstone` | `ndidisplays:ptz_camera` |
 | `round_screen` | shaped |  L  / LRL /  L  | L=`ndidisplays:led_panel`, R=`minecraft:redstone` | `ndidisplays:round_screen` |
-| `sphere_screen` | shaped | LLL / LRL / LLL | L=`ndidisplays:led_panel`, R=`minecraft:redstone` | `ndidisplays:sphere_screen` |
 | `shoulder_camera` | shaped | LCB / IHI / III | L=`minecraft:spyglass`, C=`ndidisplays:handheld_camera`, B=`minecraft:redstone_block`, H=`minecraft:leather_chestplate`, I=`minecraft:iron_ingot` | `ndidisplays:shoulder_camera` |
+| `sphere_screen` | shaped | LLL / LRL / LLL | L=`ndidisplays:led_panel`, R=`minecraft:redstone` | `ndidisplays:sphere_screen` |
 | `track_camera` | shaped | C / I | I=`minecraft:iron_ingot`, C=`ndidisplays:broadcast_camera` | `ndidisplays:track_camera` |
+| `ultrawide_monitor` | shaped | MMM /  I  | M=`ndidisplays:pro_monitor`, I=`minecraft:iron_ingot` | `ndidisplays:ultrawide_monitor` |
 | `vision_switcher` | shaped | RGR / IPI | R=`minecraft:redstone`, G=`minecraft:glass`, I=`minecraft:iron_ingot`, P=`ndidisplays:led_panel` | `ndidisplays:vision_switcher` |
 | `web_terminal` | shaped | IGI / RCR / III | I=`minecraft:iron_ingot`, G=`minecraft:glass_pane`, R=`minecraft:redstone`, C=`minecraft:comparator` | `ndidisplays:web_terminal` |
 | `winch_park_monitor` | shaped | GGG / GKG / GGG | G=`minecraft:glass_pane`, K=`ndidisplays:kinetic_winch` | `ndidisplays:winch_park_monitor` |
+| `worklight_remote` | shaped |  R  / IBI /  Y  | R=`minecraft:redstone`, I=`minecraft:iron_nugget`, B=`minecraft:stone_button`, Y=`minecraft:yellow_dye` | `ndidisplays:worklight_remote` |
+| `worklight` | shaped | III / GBG /  I  | I=`minecraft:iron_ingot`, G=`minecraft:glass_pane`, B=`minecraft:blaze_rod` | `ndidisplays:worklight` |

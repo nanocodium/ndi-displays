@@ -33,7 +33,7 @@ import javax.annotation.Nullable;
  */
 public class ComputerBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
-    private static final VoxelShape SHAPE = Block.box(1, 0, 1, 15, 14, 15);
+    private static final VoxelShape SHAPE = Block.box(0, 0, 2, 16, 10, 15);
 
     public ComputerBlock(Properties properties) {
         super(properties);

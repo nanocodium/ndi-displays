@@ -37,6 +37,13 @@ public class ScreenDmxState {
     private int dimmer = 255;
     private final String[] slots = new String[SLOTS];
 
+    /** What the console last put on this panel's whole screen, and which screen that was. */
+    @Nullable
+    private Object appliedTo;
+    private int appliedDimmer;
+    @Nullable
+    private String appliedSlot;
+
     public ScreenDmxState() {
         for (int i = 0; i < SLOTS; i++) {
             slots[i] = "";
@@ -85,6 +92,18 @@ public class ScreenDmxState {
         }
         dimmer = clamped;
         return true;
+    }
+
+    /** Whether this very frame already reached every panel of {@code screen}. */
+    boolean alreadyApplied(Object screen, int dimmer, @Nullable String slot) {
+        return appliedTo != null && appliedTo.equals(screen) && appliedDimmer == dimmer
+                && java.util.Objects.equals(appliedSlot, slot);
+    }
+
+    void markApplied(Object screen, int dimmer, @Nullable String slot) {
+        appliedTo = screen;
+        appliedDimmer = dimmer;
+        appliedSlot = slot;
     }
 
     /** Brightness multiplier the renderer applies on top of the configured level. */

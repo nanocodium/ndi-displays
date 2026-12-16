@@ -88,7 +88,7 @@ None required.
 
 ![Jib camera](/img/blocks/jib_camera.png)
 
-Boom on a pedestal. The arm auto-sweeps; length, sweep range and period are configurable. The head hangs on the tip.
+Boom on a pedestal. The arm auto-sweeps; length, sweep range and period are configurable. The head hangs on the tip. **Take control** in the menu, or a [Camera Remote](/items/camera-remote), stops it and drives it by hand.
 
 ### Registry ID
 
@@ -122,9 +122,9 @@ None required.
 
 ## Track Dolly
 
-![Track dolly on camera track](/img/blocks/track_camera.png)
+![Robotic track camera](/img/blocks/track_camera.png)
 
-Lay **Camera Track** (straight or curved, including closed rings). The dolly follows a Catmull-Rom rail, leans into bends, and the column telescopes with the model. The motion clock survives server lag. Open runs ping-pong; rings loop.
+Lay **Camera Track** (straight or curved, including closed rings). The dolly follows a Catmull-Rom rail, leans into bends, and the column telescopes with the model. The motion clock survives server lag. Open runs ping-pong; rings loop. **Take control** in the menu, or a [Camera Remote](/items/camera-remote), stops it and drives it by hand.
 
 ### Registry ID
 

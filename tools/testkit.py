@@ -35,7 +35,8 @@ ENVIRONMENTS = {
     "concertstage": (["concertstage"], "Concert Stage alone, vanilla renderer"),
     "stage": (STAGE, "every stage mod, vanilla renderer"),
     "embeddium": (["embeddium"], "Embeddium replaces the chunk renderer"),
-    "stage-embeddium": (STAGE + ["embeddium", "entityculling", "ImmediatelyFast"], "stage mods and render optimisers"),
+    "stage-embeddium": (STAGE + ["embeddium", "entityculling", "ImmediatelyFast", "ok_zoomer"],
+                        "stage mods, render optimisers and a zoom mod"),
     "shimmer": (STAGE + ["Shimmer"], "stage mods with Shimmer's bloom"),
     "full": (None, "the whole pack"),
 }

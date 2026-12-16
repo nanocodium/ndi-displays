@@ -289,6 +289,25 @@ public final class WebBrowsers {
         invoke(mKeyTyped, s.browser, c, modifiers);
     }
 
+    public static void back(Session s) {
+        history(s, "goBack");
+    }
+
+    public static void forward(Session s) {
+        history(s, "goForward");
+    }
+
+    private static void history(Session s, String method) {
+        if (s == null) {
+            return;
+        }
+        try {
+            s.browser.getClass().getMethod(method).invoke(s.browser);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOGGER.warn("[ndidisplays] browser {} failed: {}", method, e.toString());
+        }
+    }
+
     public static void reload(Session s) {
         invoke(mLoadUrl, s.browser, s.url);
     }

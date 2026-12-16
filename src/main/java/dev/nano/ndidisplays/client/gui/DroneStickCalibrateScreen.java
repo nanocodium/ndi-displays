@@ -15,7 +15,7 @@ import javax.annotation.Nullable;
  * Walks the player through four stick pushes so we can record the real raw
  * GLFW axes — left/right labels are meaningless on D-input and many generic pads.
  */
-public class DroneStickCalibrateScreen extends Screen {
+public class DroneStickCalibrateScreen extends NdiScreen {
 
     private enum Step {
         REST,
@@ -166,7 +166,7 @@ public class DroneStickCalibrateScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(font, title, width / 2, 16, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
 
         String pad = DroneGamepad.activePadName();
         graphics.drawCenteredString(font,

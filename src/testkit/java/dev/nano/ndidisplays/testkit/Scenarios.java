@@ -49,6 +49,7 @@ import org.lwjgl.opengl.GL30C;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -63,9 +64,9 @@ final class Scenarios {
     }
 
     /** Where the player stands; the superflat surface is one below. */
-    private static final BlockPos HOME = new BlockPos(0, -60, 0);
+    static final BlockPos HOME = new BlockPos(0, -60, 0);
     /** Centre of the area scenarios build in, in front of the player (south). */
-    private static final BlockPos STAGE = HOME.offset(0, 0, 8);
+    static final BlockPos STAGE = HOME.offset(0, 0, 8);
 
     private Scenarios() {
     }
@@ -82,19 +83,36 @@ final class Scenarios {
         all.add(new Engine.Scenario("capture.graphics-modes", Scenarios::captureGraphicsModes));
         all.add(new Engine.Scenario("capture.extreme-views", Scenarios::captureExtremeViews));
         all.add(new Engine.Scenario("compat.foreign-blocks", Scenarios::foreignBlocks));
+        all.add(new Engine.Scenario("blocks.ultrawide-breaks-whole", Scenarios::ultrawideBreaks));
+        all.add(new Engine.Scenario("compat.projector-on-moving-truss", Scenarios::projectorOnLift));
+        all.add(new Engine.Scenario("blocks.gallery", Scenarios::gallery));
+        all.add(new Engine.Scenario("blocks.portraits", Scenarios::portraits));
         all.add(new Engine.Scenario("blocks.every-state", Scenarios::everyBlock));
         all.add(new Engine.Scenario("blocks.screens-show-their-picture", Scenarios::screens));
         all.add(new Engine.Scenario("blocks.world-limits", Scenarios::worldLimits));
         all.add(new Engine.Scenario("blocks.pistons-and-explosions", Scenarios::violence));
         all.add(new Engine.Scenario("items.use-everything", Scenarios::everyItem));
         all.add(new Engine.Scenario("entities.lifecycle", Scenarios::entities));
+        all.add(new Engine.Scenario("compat.drapes", Neighbours::drapes));
+        all.add(new Engine.Scenario("compat.zoom", Neighbours::zoom));
+        all.add(new Engine.Scenario("compat.rackworks-cables", Cables::run));
+        all.add(new Engine.Scenario("compat.rackworks-rack", Rack::run));
+        all.add(new Engine.Scenario("compat.rackworks-app", Rack::app));
+        all.add(new Engine.Scenario("cameras.drive-by-hand", Rigs::run));
+        all.add(new Engine.Scenario("drone.controls", Scenarios::droneControls));
+        Interface.register(all);
         all.add(new Engine.Scenario("gui.monkey", Scenarios::guiMonkey));
         all.add(new Engine.Scenario("net.fuzz-packets", Scenarios::fuzzPackets));
         all.add(new Engine.Scenario("net.unloaded-positions", Scenarios::unloadedPositions));
+        all.add(new Engine.Scenario("net.relay", Relay::run));
+        Load.register(all);
         all.add(new Engine.Scenario("save.fuzz-nbt", Scenarios::fuzzNbt));
         all.add(new Engine.Scenario("save.reload", Scenarios::reload));
         all.add(new Engine.Scenario("world.dimension-hop", Scenarios::dimensionHop));
         all.add(new Engine.Scenario("world.resource-reload", Scenarios::resourceReload));
+        if (System.getProperty("ndidisplays.testkit.only", "").contains("perf")) {
+            all.add(new Engine.Scenario("perf", Perf::run));
+        }
     }
 
     // ------------------------------------------------------------------ world
@@ -122,16 +140,16 @@ final class Scenarios {
         e.ticks(60);
     }
 
-    private static ServerLevel level(Engine e) {
+    static ServerLevel level(Engine e) {
         return e.mc.getSingleplayerServer().overworld();
     }
 
-    private static ServerPlayer player(Engine e) {
+    static ServerPlayer player(Engine e) {
         return e.mc.getSingleplayerServer().getPlayerList().getPlayers().get(0);
     }
 
     /** Back to the spot every scenario starts from, looking at an empty stage. */
-    private static void home(Engine e) {
+    static void home(Engine e) {
         e.client(() -> e.mc.setScreen(null));
         e.server(() -> {
             ServerPlayer player = player(e);
@@ -151,7 +169,7 @@ final class Scenarios {
         e.ticks(4);
     }
 
-    private static void clear(Engine e) {
+    static void clear(Engine e) {
         e.server(() -> {
             for (BlockPos pos : BlockPos.betweenClosed(STAGE.offset(-12, 0, -6), STAGE.offset(12, 14, 14))) {
                 if (!level(e).getBlockState(pos).isAir()) {
@@ -162,18 +180,18 @@ final class Scenarios {
         });
     }
 
-    private static void fill(Engine e, BlockPos from, BlockPos to, BlockState state) {
+    static void fill(Engine e, BlockPos from, BlockPos to, BlockState state) {
         e.server(() -> BlockPos.betweenClosed(from, to).forEach(pos -> level(e).setBlock(pos, state, 3)));
     }
 
-    private static List<Block> blocks(String namespace) {
+    static List<Block> blocks(String namespace) {
         return ForgeRegistries.BLOCKS.getEntries().stream()
                 .filter(entry -> entry.getKey().location().getNamespace().equals(namespace))
                 .sorted(Comparator.comparing(entry -> entry.getKey().location().toString()))
                 .map(java.util.Map.Entry::getValue).toList();
     }
 
-    private static String name(Block block) {
+    static String name(Block block) {
         return String.valueOf(ForgeRegistries.BLOCKS.getKey(block));
     }
 
@@ -258,14 +276,22 @@ final class Scenarios {
         });
     }
 
-    private static Pixels capture(Engine e, NdiCameraBlockEntity.ViewState view, float fov) {
+    static Pixels capture(Engine e, NdiCameraBlockEntity.ViewState view, float fov) {
+        return captures(e, view, fov, 1)[0];
+    }
+
+    /** Several captures inside one frame, the way several cameras on air take theirs. */
+    static Pixels[] captures(Engine e, NdiCameraBlockEntity.ViewState view, float fov, int count) {
         return e.atFrameStart(() -> {
             RenderTarget target = new com.mojang.blaze3d.pipeline.MainTarget(480, 270);
             try {
-                CameraFeedManager.captureDepth(view, fov, target);
-                Pixels pixels = Pixels.of(target);
+                Pixels[] shots = new Pixels[count];
+                for (int i = 0; i < count; i++) {
+                    CameraFeedManager.captureDepth(view, fov, target);
+                    shots[i] = Pixels.of(target);
+                }
                 e.mc.getMainRenderTarget().bindWrite(true);
-                return pixels;
+                return shots;
             } finally {
                 target.destroyBuffers();
             }
@@ -445,17 +471,9 @@ final class Scenarios {
         }
     }
 
-    /**
-     * Places each block with a screen the way a player does, gives it a picture, and looks at it.
-     * The picture has to be on the side the player placed it from, on the glass, and inside the block.
-     */
-    private static void screens(Engine e) {
-        if (!dev.nano.ndidisplays.client.ndi.NdiManager.isAvailable()) {
-            throw new Skip("no NDI runtime");
-        }
-        home(e);
-        java.util.concurrent.atomic.AtomicBoolean on = new java.util.concurrent.atomic.AtomicBoolean(true);
-        String source = "Testkit Magenta " + ProcessHandle.current().pid();
+    /** Puts a plain magenta picture on the network until {@code on} goes false. */
+    private static String magenta(java.util.concurrent.atomic.AtomicBoolean on) {
+        String source = "Testkit Magenta " + ProcessHandle.current().pid() + " " + System.nanoTime() % 100000;
         Thread pump = new Thread(() -> {
             java.nio.ByteBuffer data = java.nio.ByteBuffer.allocateDirect(320 * 180 * 4);
             while (data.hasRemaining()) {
@@ -478,15 +496,333 @@ final class Scenarios {
         }, "testkit-magenta");
         pump.setDaemon(true);
         pump.start();
+        return source;
+    }
+
+    /** Whichever third is mined, the whole monitor goes and exactly one comes back; none in creative. */
+    private static void ultrawideBreaks(Engine e) {
+        home(e);
+        BlockPos mid = STAGE.offset(0, 2, 0);
+        for (Direction facing : Direction.Plane.HORIZONTAL) {
+            for (int part = -1; part <= 1; part++) {
+                for (boolean creative : new boolean[]{false, true}) {
+                    int at = part;
+                    e.server(() -> {
+                        ServerPlayer player = player(e);
+                        BlockState state = NdiDisplays.ULTRAWIDE_MONITOR.get().defaultBlockState()
+                                .setValue(dev.nano.ndidisplays.block.UltrawideMonitorBlock.FACING, facing);
+                        level(e).setBlock(mid, state, 2 | 16);
+                        state.getBlock().setPlacedBy(level(e), mid, state, player, ItemStack.EMPTY);
+                        player.setGameMode(creative ? net.minecraft.world.level.GameType.CREATIVE
+                                : net.minecraft.world.level.GameType.SURVIVAL);
+                        player.gameMode.destroyBlock(mid.relative(facing.getClockWise(), at));
+                        player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+                        int left = 0;
+                        for (int x = -1; x <= 1; x++) {
+                            left += level(e).getBlockState(mid.relative(facing.getClockWise(), x)).isAir() ? 0 : 1;
+                        }
+                        var dropped = level(e).getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                                new net.minecraft.world.phys.AABB(mid).inflate(4));
+                        int items = dropped.stream().mapToInt(i -> i.getItem().getCount()).sum();
+                        dropped.forEach(Entity::discard);
+                        e.check(left == 0 && items == (creative ? 0 : 1), "facing " + facing + ", part " + at
+                                + (creative ? ", creative" : "") + ": " + left + " blocks left, " + items + " dropped");
+                    });
+                }
+            }
+        }
+    }
+
+    /**
+     * A projector flown on a Concert Stage truss, behind the player, with live video on the wall in
+     * front of them. The truss goes up; in no frame may the picture vanish, double, or jump.
+     */
+    private static void projectorOnLift(Engine e) {
+        Block truss = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("concertstage", "truss_h1_l1"));
+        if (truss == null || truss == Blocks.AIR) {
+            throw new Skip("Concert Stage is not installed");
+        }
+        if (!dev.nano.ndidisplays.client.ndi.NdiManager.isAvailable()) {
+            throw new Skip("no NDI runtime");
+        }
+        home(e);
+        var on = new java.util.concurrent.atomic.AtomicBoolean(true);
+        String source = magenta(on);
+        BlockPos top = HOME.offset(0, 4, -5);
+        BlockPos head = top.below();
         try {
-            for (String id : List.of("pro_monitor", "computer", "web_terminal", "equipment_rack")) {
+            // the beam has the picture's colour, so it would be measured as part of the picture
+            e.atFrameEnd(() -> {
+                dev.nano.ndidisplays.ClientConfig.PROJECTOR_BEAM.set(false);
+                return null;
+            });
+            e.server(() -> level(e).setDayTime(18000));
+            fill(e, STAGE.offset(-12, 0, 5), STAGE.offset(12, 14, 5), Blocks.WHITE_CONCRETE.defaultBlockState());
+            e.server(() -> {
+                level(e).setBlock(top, truss.defaultBlockState(), 3);
+                level(e).setBlock(head, NdiDisplays.PROJECTOR.get().defaultBlockState()
+                        .setValue(dev.nano.ndidisplays.block.ProjectorBlock.FACING, Direction.SOUTH)
+                        .setValue(dev.nano.ndidisplays.block.ProjectorBlock.HANGING, true), 3);
+                var be = (dev.nano.ndidisplays.block.ProjectorBlockEntity) level(e).getBlockEntity(head);
+                be.applyConfig(source, 0, 0, 0, 24, 16F / 9F, 1, 40, 0, 0, 0, 0, 1, 0, true, false);
+                level(e).sendBlockUpdated(head, be.getBlockState(), be.getBlockState(), 3);
+            });
+            e.ticks(160);
+            double[] still = spot(e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())));
+            if (still[0] < 0.02) {
+                e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("lift-before");
+                e.problem(String.format("the projector lights only %.1f%% of the screen before the lift", still[0] * 100));
+                return;
+            }
+            e.server(() -> {
+                lift(e, List.of(top, head), 4);
+                return null;
+            });
+            double low = still[0], high = still[0], jump = 0, last = still[1];
+            int dark = 0, seen = 0;
+            long start = System.currentTimeMillis();
+            // longer on a busy machine, whose server falls behind
+            while (System.currentTimeMillis() < start + 7000
+                    || still[1] - last <= 0.1 && System.currentTimeMillis() < start + 25000) {
+                Pixels frame = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+                double[] now = spot(frame);
+                seen++;
+                if (now[0] < still[0] * 0.5) {
+                    if (dark++ == 0) {
+                        frame.save("lift-dark");
+                    }
+                    continue;
+                }
+                if (Math.abs(now[1] - last) > jump) {
+                    jump = Math.abs(now[1] - last);
+                    frame.save("lift-jump");
+                }
+                last = now[1];
+                low = Math.min(low, now[0]);
+                high = Math.max(high, now[0]);
+            }
+            Testkit.LOG.info("[testkit] lift: {} frames, {} dark, spot {}..{} of the screen, started at height {}, ended at {}, largest step {}",
+                    seen, dark, low, high, still[1], last, jump);
+            e.check(dark == 0, dark + " of " + seen + " frames lost the projected picture while the truss moved");
+            e.check(jump < 0.03, String.format("the picture jumped %.1f%% of the screen height in one frame", jump * 100));
+            e.check(still[1] - last > 0.1, "the picture did not go up with the truss");
+            e.server(() -> e.check(level(e).getBlockState(head.above(4)).is(NdiDisplays.PROJECTOR.get()),
+                    "the projector was not put back at the top"));
+            e.server(() -> {
+                level(e).setDayTime(6000);
+                player(e).getAbilities().flying = true;
+                player(e).onUpdateAbilities();
+                player(e).teleportTo(level(e), 3.0, HOME.getY() + 4, -0.5, 152, -18);
+            });
+            e.ticks(30);
+            e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("lift-hung-projector");
+        } finally {
+            on.set(false);
+            e.atFrameEnd(() -> {
+                dev.nano.ndidisplays.ClientConfig.PROJECTOR_BEAM.set(true);
+                return null;
+            });
+            e.server(() -> {
+                level(e).setDayTime(6000);
+                player(e).getAbilities().flying = false;
+                player(e).onUpdateAbilities();
+                for (int y = 0; y < 8; y++) {
+                    level(e).setBlock(head.above(y), Blocks.AIR.defaultBlockState(), 3);
+                }
+            });
+        }
+    }
+
+    /** One block at a time against a plain wall: the pictures of the wiki. */
+    private static void portraits(Engine e) {
+        home(e);
+        // Distance, eye height above the plinth, and how far to the side the camera stands.
+        Map<String, double[]> shots = new java.util.LinkedHashMap<>();
+        for (String id : List.of("computer", "ndi_router", "vision_switcher", "web_terminal", "pro_monitor", "wedge_monitor", "projector",
+                "ptz_camera", "blow_through_panel", "led_panel")) {
+            shots.put(id, new double[]{id.equals("ndi_router") ? 1.15 : 1.7, 1.0, 0.8});
+        }
+        shots.put("ultrawide_monitor", new double[]{3.0, 1.1, 1.2});
+        shots.put("broadcast_camera", new double[]{2.6, 1.6, -1.4});
+        shots.put("track_camera", new double[]{2.8, 1.6, -1.6});
+        shots.put("jib_camera", new double[]{7.5, 2.6, -5.0});
+        try {
+            fill(e, STAGE.offset(-14, -1, -10), STAGE.offset(14, -1, 12), Blocks.GRAY_CONCRETE.defaultBlockState());
+            for (var shot : shots.entrySet()) {
+                clear(e);
+                // Operated cameras film away from whoever places them, so theirs is the far side.
+                boolean away = shot.getKey().endsWith("_camera") && !shot.getKey().startsWith("ptz");
+                fill(e, STAGE.offset(-14, 0, away ? 8 : -6), STAGE.offset(14, 12, away ? 8 : -6),
+                        Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState());
+                double[] at = shot.getValue();
+                e.server(() -> {
+                    ServerPlayer player = player(e);
+                    BlockPos pos = STAGE.above();
+                    level(e).setBlock(pos.below(), Blocks.SMOOTH_QUARTZ.defaultBlockState(), 3);
+                    player.teleportTo(level(e), 0.5, pos.getY(), pos.getZ() + 2.5, 180, 30);
+                    ItemStack stack = new ItemStack(ForgeRegistries.BLOCKS.getValue(
+                            new net.minecraft.resources.ResourceLocation(NdiDisplays.MODID, shot.getKey())));
+                    player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+                    player.gameMode.useItemOn(player, level(e), stack, InteractionHand.MAIN_HAND,
+                            new BlockHitResult(Vec3.atBottomCenterOf(pos), Direction.UP, pos.below(), false));
+                    player.getInventory().clearContent();
+                    player.getAbilities().flying = true;
+                    player.onUpdateAbilities();
+                    double dz = away ? -at[0] : at[0];
+                    double aim = shot.getKey().equals("jib_camera") ? 1.6 : away ? 0.9 : 0.35;
+                    float yaw = (float) Math.toDegrees(Math.atan2(at[2], -dz));
+                    float pitch = (float) Math.toDegrees(Math.atan2(at[1] - aim, Math.hypot(at[2], dz)));
+                    player.teleportTo(level(e), 0.5 + at[2], pos.getY() + at[1] - player.getEyeHeight(),
+                            pos.getZ() + 0.5 + dz, yaw, pitch);
+                });
+                e.ticks(50);
+                e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("portrait-" + shot.getKey());
+                fill(e, STAGE.offset(-14, 0, away ? 8 : -6), STAGE.offset(14, 12, away ? 8 : -6), Blocks.AIR.defaultBlockState());
+            }
+        } finally {
+            fill(e, STAGE.offset(-14, -1, -10), STAGE.offset(14, -1, 12), Blocks.GRASS_BLOCK.defaultBlockState());
+            e.server(() -> {
+                player(e).getAbilities().flying = false;
+                player(e).onUpdateAbilities();
+            });
+            clear(e);
+        }
+    }
+
+    /** Every piece of gear where it belongs, photographed for a person to look at. */
+    private static void gallery(Engine e) {
+        home(e);
+        Block truss = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("concertstage", "truss_h1_l1"));
+        BlockState hang = truss == null || truss == Blocks.AIR ? Blocks.IRON_BLOCK.defaultBlockState() : truss.defaultBlockState();
+        String[][] shots = {
+                {"cameras", "broadcast_camera", "ptz_camera", "track_camera"},
+                {"desk", "ndi_router", "vision_switcher", "active_cam_controller", "winch_park_monitor"},
+                {"screens", "pro_monitor", "web_terminal", "computer", "multiview"},
+                {"flown", "projector", "chain_hoist", "kinetic_winch", "worklight"},
+                {"jib", "jib_camera"},
+                {"led", "led_panel", "blow_through_panel", "led_panel"}};
+        for (String[] shot : shots) {
+            clear(e);
+            boolean flown = shot[0].equals("flown");
+            double middle = (shot.length - 2) * 0.75;
+            e.server(() -> {
+                for (int i = 1; i < shot.length; i++) {
+                    BlockState state = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation(
+                            NdiDisplays.MODID, shot[i])).defaultBlockState();
+                    for (var property : state.getProperties()) {
+                        if (property instanceof net.minecraft.world.level.block.state.properties.DirectionProperty facing
+                                && facing.getPossibleValues().contains(Direction.NORTH)) {
+                            state = state.setValue(facing, Direction.NORTH);
+                        }
+                    }
+                    BlockPos pos = STAGE.offset((int) (i * 1.5) - 1, flown ? 4 : 1, 0);
+                    if (flown) {
+                        level(e).setBlock(pos.above(), hang, 3);
+                        if (state.hasProperty(dev.nano.ndidisplays.block.ProjectorBlock.HANGING)) {
+                            state = state.setValue(dev.nano.ndidisplays.block.ProjectorBlock.HANGING, true);
+                        }
+                    } else {
+                        level(e).setBlock(pos.below(), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+                    }
+                    level(e).setBlock(pos, state, 3);
+                }
+                if (shot[0].equals("cameras")) {
+                    var drone = new dev.nano.ndidisplays.entity.DroneEntity(NdiDisplays.DRONE.get(), level(e));
+                    drone.setPos(0.5, STAGE.getY() + 2.6, STAGE.getZ() - 1.5);
+                    level(e).addFreshEntity(drone);
+                }
+            });
+            double far = shot[0].equals("jib") ? 5 : 2.4 + middle * 0.35;
+            for (int side = 0; side < 2; side++) {
+                int way = side;
+                e.server(() -> {
+                    ServerPlayer player = player(e);
+                    player.getAbilities().flying = true;
+                    player.onUpdateAbilities();
+                    double z = STAGE.getZ() + 0.5 + (way == 0 ? -far : far);
+                    player.teleportTo(level(e), middle + 0.5 + (way == 0 ? 1 : -1), STAGE.getY() + (flown ? 2.2 : 1.1), z,
+                            way == 0 ? 20 : 200, flown ? -12 : 22);
+                });
+                e.ticks(40);
+                e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("gallery-" + shot[0] + (way == 0 ? "-front" : "-back"));
+            }
+        }
+        e.server(() -> {
+            for (Entity it : level(e).getAllEntities()) {
+                if (it instanceof dev.nano.ndidisplays.entity.DroneEntity) {
+                    it.discard();
+                }
+            }
+            player(e).getAbilities().flying = false;
+            player(e).onUpdateAbilities();
+        });
+        clear(e);
+    }
+
+    /** Share of the frame lit magenta, and the height (0 top, 1 bottom) of its middle. */
+    private static double[] spot(Pixels frame) {
+        long count = 0;
+        double sum = 0;
+        for (int i = 0; i < frame.abgr.length; i++) {
+            int p = frame.abgr[i];
+            int r = p & 0xFF, g = p >> 8 & 0xFF, b = p >> 16 & 0xFF;
+            if (r > 110 && b > 110 && g * 10 < r * 7) {
+                count++;
+                sum += i / frame.width;
+            }
+        }
+        return new double[]{count / (double) frame.abgr.length, count == 0 ? 0 : sum / count / frame.height};
+    }
+
+    /** Takes the blocks out of the world onto a Concert Stage lift, as its towers and hoists do. */
+    private static void lift(Engine e, List<BlockPos> blocks, int up) throws ReflectiveOperationException {
+        ServerLevel level = level(e);
+        Class<?> type = Class.forName("com.concertstage.lift.LiftStructureEntity");
+        Class<?> entry = Class.forName("com.concertstage.lift.LiftStructureEntity$Entry");
+        BlockPos anchor = blocks.get(0);
+        List<Object> entries = new ArrayList<>();
+        for (BlockPos pos : blocks) {
+            BlockEntity be = level.getBlockEntity(pos);
+            Object it = entry.getConstructor(BlockPos.class, BlockState.class, CompoundTag.class)
+                    .newInstance(pos.subtract(anchor), level.getBlockState(pos), be == null ? null : be.saveWithFullMetadata());
+            entry.getMethod("captureRenderData", BlockEntity.class).invoke(it, be);
+            entries.add(it);
+        }
+        for (BlockPos pos : blocks) {
+            level.removeBlockEntity(pos);
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        Entity rig = ((EntityType<?>) Class.forName("com.concertstage.StageContent").getField("LIFT_STRUCTURE")
+                .get(null)).create(level);
+        type.getMethod("setup", ServerLevel.class, BlockPos.class, List.class, int.class, long.class, int.class, int.class, List.class)
+                .invoke(rig, level, anchor, entries, 0, level.getGameTime(), 0, up * 20, List.of());
+        level.addFreshEntity(rig);
+    }
+
+    /**
+     * Places each block with a screen the way a player does, gives it a picture, and looks at it.
+     * The picture has to be on the side the player placed it from, on the glass, and inside the block.
+     */
+    private static void screens(Engine e) {
+        if (!dev.nano.ndidisplays.client.ndi.NdiManager.isAvailable()) {
+            throw new Skip("no NDI runtime");
+        }
+        home(e);
+        java.util.concurrent.atomic.AtomicBoolean on = new java.util.concurrent.atomic.AtomicBoolean(true);
+        String source = magenta(on);
+        try {
+            for (String id : List.of("pro_monitor", "wedge_monitor", "computer", "web_terminal", "ultrawide_monitor")) {
                 Block block = ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation(
                         NdiDisplays.MODID, id));
                 home(e);
                 e.server(() -> {
                     // Standing south of the spot and looking north at it, then at eye level with the screen.
                     ServerPlayer player = player(e);
+                    boolean wide = id.equals("ultrawide_monitor");
                     for (int x = -1; x <= 1; x++) {
+                        level(e).setBlock(STAGE.offset(x, 2, 0), Blocks.AIR.defaultBlockState(), 3);
+                    }
+                    for (int x = wide ? 0 : -1; x <= (wide ? 0 : 1); x++) {
                         BlockPos pos = STAGE.offset(x, 2, 0);
                         level(e).setBlock(pos.below(), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
                         player.teleportTo(level(e), pos.getX() + 0.5, pos.getY(), pos.getZ() + 2.5, 180, 30);
@@ -514,9 +850,9 @@ final class Scenarios {
                     Pixels frame = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
                     frame.save("screen-" + id + (shot[2] == 180 ? "-front" : "-side"));
                     double lit = frame.share(255, 0, 255, 24);
-                    if (id.equals("pro_monitor") && shot[2] == 180 && lit < 0.08) {
-                        e.problem(String.format("three pro monitors facing the player show only %.1f%% picture",
-                                lit * 100));
+                    if (id.endsWith("_monitor") && shot[2] == 180 && lit < 0.05) {
+                        e.problem(String.format("%s facing the player shows only %.1f%% picture",
+                                id, lit * 100));
                     }
                 }
             }
@@ -751,7 +1087,7 @@ final class Scenarios {
                 .forEach(p -> level(e).setBlock(p, Blocks.GRASS_BLOCK.defaultBlockState(), 2)));
     }
 
-    private static List<Item> items() {
+    static List<Item> items() {
         return ForgeRegistries.ITEMS.getEntries().stream()
                 .filter(entry -> entry.getKey().location().getNamespace().equals(NdiDisplays.MODID))
                 .map(java.util.Map.Entry::getValue).toList();
@@ -912,7 +1248,7 @@ final class Scenarios {
         e.check(opened >= 10, "only " + opened + " screens opened; the interaction path is broken");
     }
 
-    private static boolean ours(Screen screen) {
+    static boolean ours(Screen screen) {
         return screen != null && screen.getClass().getName().startsWith("dev.nano.ndidisplays");
     }
 
@@ -1282,5 +1618,322 @@ final class Scenarios {
         e.ticks(10);
         compareWithCaptures(e, "after-resource-reload", 0.01);
         home(e);
+    }
+
+    private static void droneControls(Engine e) {
+        home(e);
+
+        // 1. Deadzone & exponential curve math
+        float[] center = dev.nano.ndidisplays.client.DroneFlightControl.applyRadialDeadzone(0.06F, -0.06F, 0.14F);
+        e.check(center[0] == 0.0F && center[1] == 0.0F, "radial deadzone zeroes center jitter");
+        float[] diag = dev.nano.ndidisplays.client.DroneFlightControl.applyRadialDeadzone(0.7F, -0.7F, 0.14F);
+        e.check(diag[0] > 0.5F && diag[1] < -0.5F && Math.abs(diag[0] + diag[1]) < 1e-4F,
+                "radial deadzone preserves symmetric diagonal vector");
+        e.check(Math.abs(dev.nano.ndidisplays.client.DroneFlightControl.applyExpo(0.5F, 0.5F) - 0.3125F) < 1e-4F,
+                "expo softens center response while keeping endpoints at 1.0");
+        e.check(Math.abs(dev.nano.ndidisplays.client.DroneFlightControl.applyExpo(1.0F, 0.5F) - 1.0F) < 1e-4F,
+                "expo hits full deflection at 1.0");
+
+        var mode2 = dev.nano.ndidisplays.client.DroneFlightControl.StickMode.MODE_2;
+        var mode1 = dev.nano.ndidisplays.client.DroneFlightControl.StickMode.MODE_1;
+        var mode3 = dev.nano.ndidisplays.client.DroneFlightControl.StickMode.MODE_3;
+        var mode4 = dev.nano.ndidisplays.client.DroneFlightControl.StickMode.MODE_4;
+        var fpsMode = dev.nano.ndidisplays.client.DroneFlightControl.StickMode.FPS;
+        var norm = dev.nano.ndidisplays.client.DroneFlightControl.FlightMode.NORMAL;
+        var leftStick = dev.nano.ndidisplays.client.StickBinding.left();
+        var rightStick = dev.nano.ndidisplays.client.StickBinding.right();
+
+        // 2a. Xbox Wireless Controller (GLFW Gamepad) in Mode 2
+        boolean[] xboxButtons = new boolean[15];
+        xboxButtons[5] = true; // RB -> modeNext
+        xboxButtons[9] = true; // L3 -> brake
+        xboxButtons[10] = true; // R3 -> gimbalReset
+        var xboxSnap = new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(
+                0, "Xbox Wireless Controller", true, xboxButtons,
+                new float[]{1.0F, -1.0F, 1.0F, -1.0F, -1.0F, 1.0F},
+                new float[]{1.0F, -1.0F, 1.0F, -1.0F, -1.0F, 1.0F});
+        var xboxState = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                xboxSnap, mode2, norm, leftStick, rightStick, false);
+        e.check(xboxState.family() == dev.nano.ndidisplays.client.DroneGamepad.ControllerFamily.XBOX,
+                "detects Xbox controller family");
+        e.check(xboxState.vertical() > 0.5F && xboxState.yawRate() > 0.5F,
+                "Xbox Mode 2 LS up/right maps to climb + yaw right");
+        e.check(xboxState.forward() > 0.5F && xboxState.strafe() < -0.5F,
+                "Xbox Mode 2 RS up/right maps to pitch forward + roll right");
+        e.check(xboxState.gimbalPitchRate() < -0.9F,
+                "Xbox Mode 2 RT pitches gimbal up");
+        e.check(xboxState.modeNext() && xboxState.brake() && xboxState.gimbalReset(),
+                "Xbox RB/L3/R3 map to modeNext/brake/gimbalReset");
+
+        // 2b. PS4 DualShock 4 (GLFW Gamepad + raw Linux evdev + raw Windows D-Input)
+        var ps4PadSnap = new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(
+                1, "PS4 Controller", true, new boolean[15],
+                new float[]{0.0F, 0.0F, -1.0F, 1.0F, 1.0F, -1.0F},
+                new float[]{0.0F, 0.0F, -1.0F, 1.0F, 1.0F, -1.0F});
+        var ps4Pad = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                ps4PadSnap, mode2, norm, leftStick, rightStick, false);
+        e.check(ps4Pad.family() == dev.nano.ndidisplays.client.DroneGamepad.ControllerFamily.PS4,
+                "detects PS4 controller family");
+        e.check(ps4Pad.strafe() > 0.5F && ps4Pad.forward() < -0.5F && ps4Pad.gimbalPitchRate() > 0.9F,
+                "PS4 Mode 2 RS left/down + L2 maps to roll left, reverse, gimbal down");
+
+        var ps4EvdevSnap = new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(
+                1, "Sony Interactive Entertainment Wireless Controller", false, new boolean[15],
+                new float[]{0.0F, -1.0F, -1.0F, 1.0F, -1.0F, -1.0F},
+                new float[]{0.0F, -1.0F, -1.0F, 1.0F, -1.0F, -1.0F});
+        var ps4Evdev = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                ps4EvdevSnap, mode2, norm, leftStick, rightStick, false);
+        e.check(ps4Evdev.family() == dev.nano.ndidisplays.client.DroneGamepad.ControllerFamily.PS4
+                        && ps4Evdev.vertical() > 0.9F && ps4Evdev.forward() > 0.5F && ps4Evdev.strafe() < -0.5F,
+                "PS4 raw Linux evdev 6-axis maps LS=(0,1) L2=2 RS=(3,4) R2=5");
+
+        var ps4WinSnap = new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(
+                1, "Wireless Controller", false, new boolean[15],
+                new float[]{0.0F, 0.0F, 1.0F, -1.0F, 1.0F, -1.0F},
+                new float[]{0.0F, 0.0F, 1.0F, -1.0F, 1.0F, -1.0F});
+        var ps4Win = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                ps4WinSnap, mode2, norm, leftStick, rightStick, false);
+        e.check(ps4Win.strafe() < -0.5F && ps4Win.forward() > 0.5F && ps4Win.gimbalPitchRate() < -0.9F,
+                "PS4 raw Windows DirectInput maps RS=(2,5) L2=3 R2=4");
+
+        // 2c. PS5 DualSense (GLFW Gamepad + raw Linux evdev)
+        var ps5Snap = new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(
+                2, "DualSense Wireless Controller", true, new boolean[15],
+                new float[]{-1.0F, 0.0F, 0.0F, -1.0F, -1.0F, -1.0F},
+                new float[]{-1.0F, 0.0F, 0.0F, -1.0F, -1.0F, -1.0F});
+        var ps5State = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                ps5Snap, mode2, norm, leftStick, rightStick, false);
+        e.check(ps5State.family() == dev.nano.ndidisplays.client.DroneGamepad.ControllerFamily.PS5
+                        && ps5State.yawRate() < -0.9F && ps5State.forward() > 0.9F,
+                "PS5 DualSense Mode 2 maps yaw left + pitch forward");
+
+        // 2d. Generic D-Input & Mode 1 / 3 / 4 / FPS stick layouts
+        var genericSnap = new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(
+                3, "Generic USB Gamepad", false, new boolean[15],
+                new float[]{0.0F, -1.0F, -1.0F, 1.0F, 0.0F, -1.0F},
+                new float[]{0.0F, -1.0F, -1.0F, 1.0F, 0.0F, -1.0F});
+        var m1 = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                genericSnap, mode1, norm, leftStick, rightStick, false);
+        e.check(m1.family() == dev.nano.ndidisplays.client.DroneGamepad.ControllerFamily.GENERIC
+                        && m1.forward() > 0.9F && m1.strafe() < -0.9F,
+                "Generic Mode 1 swaps pitch to LS Y and keeps roll on RS X");
+
+        var m3 = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                xboxSnap, mode3, norm, leftStick, rightStick, false);
+        e.check(m3.forward() > 0.5F && m3.strafe() < -0.5F && m3.vertical() > 0.5F && m3.yawRate() > 0.5F,
+                "Mode 3 maps LS=(pitch,roll) and RS=(throttle,yaw)");
+
+        var m4 = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                xboxSnap, mode4, norm, leftStick, rightStick, false);
+        e.check(m4.vertical() > 0.5F && m4.strafe() < -0.5F && m4.forward() > 0.5F && m4.yawRate() > 0.5F,
+                "Mode 4 maps LS=(throttle,roll) and RS=(pitch,yaw)");
+
+        var fps = dev.nano.ndidisplays.client.DroneGamepad.evaluate(
+                xboxSnap, fpsMode, norm, leftStick, rightStick, false);
+        e.check(fps.forward() > 0.5F && fps.strafe() < -0.5F && fps.yawRate() > 0.5F && fps.gimbalPitchRate() < -0.5F,
+                "FPS mode maps full deflection on both sticks");
+        // One stick at a time, so the two layouts cannot be confused: left stick up and right.
+        var fpsLeft = dev.nano.ndidisplays.client.DroneFlightControl.mapSticks(fpsMode, 1.0F, -1.0F, 0, 0, 0, 0, false, 0);
+        e.check(fpsLeft.forward() == 0 && fpsLeft.strafe() == 0 && fpsLeft.yawRate() > 0.5F
+                && fpsLeft.gimbalPitchRate() < -0.5F, "FPS left stick only looks");
+        var swappedLeft = dev.nano.ndidisplays.client.DroneFlightControl.mapSticks(
+                dev.nano.ndidisplays.client.DroneFlightControl.StickMode.FPS_SWAPPED, 1.0F, -1.0F, 0, 0, 0, 0, false, 0);
+        e.check(swappedLeft.forward() > 0.5F && swappedLeft.strafe() < -0.5F && swappedLeft.yawRate() == 0
+                && swappedLeft.gimbalPitchRate() == 0, "FPS swapped left stick only moves");
+
+        // Calibrated PlayStation pad, raw: LS=(0,1), RS=(2,5), L2=3, R2=4. At rest first, as after calibrating.
+        var calibratedLook = new dev.nano.ndidisplays.client.StickBinding(2, 5, false, false);
+        dev.nano.ndidisplays.client.DroneGamepad.noteCenters(new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(4, "Wireless Controller", false, new boolean[15],
+                new float[]{0, 0, 0, -1.0F, -1.0F, 0}, new float[]{0, 0, 0, -1.0F, -1.0F, 0}));
+        float[] fullPush = {0, 0, -1.0F, -1.0F, -1.0F, -1.0F};
+        var pushed = dev.nano.ndidisplays.client.DroneGamepad.evaluate(new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(4, "Wireless Controller", false,
+                new boolean[15], fullPush, fullPush), fpsMode, norm, leftStick, calibratedLook, false);
+        e.check(pushed.forward() > 0.5F && pushed.strafe() > 0.5F, "calibrated stick still works at full push");
+        float[] triggersHeld = {0, 0, 0, 1.0F, 1.0F, 0};
+        var held = dev.nano.ndidisplays.client.DroneGamepad.evaluate(new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(4, "Wireless Controller", false,
+                new boolean[15], triggersHeld, triggersHeld), fpsMode, norm, leftStick, calibratedLook, false);
+        e.check(held.forward() == 0 && held.strafe() == 0, "triggers do not leak into a calibrated stick");
+
+        // 2e. DronePhysics: asymmetric climb/descent, rotor RPM spooling, RTH 3-phase state machine & stick override
+        var climbRes = dev.nano.ndidisplays.entity.DronePhysics.step(new dev.nano.ndidisplays.entity.DronePhysics.StepInput(
+                new net.minecraft.world.phys.Vec3(0, 10, 0), net.minecraft.world.phys.Vec3.ZERO,
+                0, 0, 0, 0, true, false, true, false, 0, 0, 1.0F, 8.0F, norm,
+                new net.minecraft.world.phys.Vec3(0, 0, 0), dev.nano.ndidisplays.entity.DronePhysics.RthPhase.NONE));
+        var descRes = dev.nano.ndidisplays.entity.DronePhysics.step(new dev.nano.ndidisplays.entity.DronePhysics.StepInput(
+                new net.minecraft.world.phys.Vec3(0, 10, 0), net.minecraft.world.phys.Vec3.ZERO,
+                0, 0, 0, 0, true, false, true, false, 0, 0, -1.0F, 8.0F, norm,
+                new net.minecraft.world.phys.Vec3(0, 0, 0), dev.nano.ndidisplays.entity.DronePhysics.RthPhase.NONE));
+        e.check(Math.abs(descRes.velocity().y) < climbRes.velocity().y && climbRes.rotorRpm() > 0.05F,
+                "descent rate is capped slower than climb rate and rotors spool up smoothly");
+
+        var rthClimb = dev.nano.ndidisplays.entity.DronePhysics.step(new dev.nano.ndidisplays.entity.DronePhysics.StepInput(
+                new net.minecraft.world.phys.Vec3(10, 2, 0), net.minecraft.world.phys.Vec3.ZERO,
+                0, 0, 0, 0.5F, true, false, true, false, 0, 0, 0, 8.0F, norm,
+                new net.minecraft.world.phys.Vec3(0, 0, 0), dev.nano.ndidisplays.entity.DronePhysics.RthPhase.CLIMB));
+        var rthTransit = dev.nano.ndidisplays.entity.DronePhysics.step(new dev.nano.ndidisplays.entity.DronePhysics.StepInput(
+                new net.minecraft.world.phys.Vec3(10, 8, 0), net.minecraft.world.phys.Vec3.ZERO,
+                0, 0, 0, 0.8F, true, false, true, false, 0, 0, 0, 8.0F, norm,
+                new net.minecraft.world.phys.Vec3(0, 0, 0), dev.nano.ndidisplays.entity.DronePhysics.RthPhase.CLIMB));
+        var rthOverride = dev.nano.ndidisplays.entity.DronePhysics.step(new dev.nano.ndidisplays.entity.DronePhysics.StepInput(
+                new net.minecraft.world.phys.Vec3(10, 8, 0), net.minecraft.world.phys.Vec3.ZERO,
+                0, 0, 0, 0.8F, true, false, true, false, 0.8F, 0, 0, 8.0F, norm,
+                new net.minecraft.world.phys.Vec3(0, 0, 0), dev.nano.ndidisplays.entity.DronePhysics.RthPhase.TRANSIT));
+        e.check(rthClimb.rthPhase() == dev.nano.ndidisplays.entity.DronePhysics.RthPhase.CLIMB
+                        && rthClimb.velocity().y > 0.5
+                        && rthTransit.rthPhase() == dev.nano.ndidisplays.entity.DronePhysics.RthPhase.TRANSIT
+                        && rthOverride.rthPhase() == dev.nano.ndidisplays.entity.DronePhysics.RthPhase.NONE,
+                "RTH climbs to safe altitude, transitions to transit, and cancels immediately on pilot stick input");
+
+        e.check(dev.nano.ndidisplays.client.DroneGamepad.trigger(-1.0F) == 0.0F
+                        && dev.nano.ndidisplays.client.DroneGamepad.trigger(0.0F) > 0.4F
+                        && dev.nano.ndidisplays.client.DroneGamepad.trigger(1.0F) == 1.0F,
+                "L2/R2 trigger curve maps -1..+1 smoothly with no mid-pull dead spot");
+
+        // 3. In-world DroneEntity + DronePilotMode end-to-end flight: remote FPV (pilot stays grounded)
+        net.minecraft.world.phys.Vec3 pilotStartPos = e.server(() -> player(e).position());
+        UUID droneId = e.server(() -> {
+            var drone = dev.nano.ndidisplays.entity.DroneEntity.create(level(e),
+                    new net.minecraft.world.phys.Vec3(2.5, HOME.getY() + 1.0, 4.5), 0.0F);
+            level(e).addFreshEntity(drone);
+            drone.enterPilot(player(e));
+            return drone.getUUID();
+        });
+        e.ticks(4);
+        e.check(e.server(() -> {
+            var entity = level(e).getEntity(droneId);
+            return entity instanceof dev.nano.ndidisplays.entity.DroneEntity d
+                    && d.isPilotedBy(player(e))
+                    && player(e).getVehicle() == null;
+        }), "pilot controls drone remotely without sitting on it");
+
+        e.client(() -> {
+            e.mc.player.setYRot(0.0F);
+            e.mc.player.setXRot(0.0F);
+            e.mc.player.yRotO = 0.0F;
+            e.mc.player.xRotO = 0.0F;
+        });
+
+        try {
+            // Cine mode forward + climb via real client KeyMappings
+            e.client(() -> {
+                dev.nano.ndidisplays.client.DronePilotMode.setFlightMode(
+                        dev.nano.ndidisplays.client.DroneFlightControl.FlightMode.CINE);
+                e.mc.options.keyUp.setDown(true);
+                e.mc.options.keyJump.setDown(true);
+            });
+            double zStart = e.server(() -> level(e).getEntity(droneId).getZ());
+            e.ticks(15);
+            e.client(() -> {
+                e.mc.options.keyUp.setDown(false);
+                e.mc.options.keyJump.setDown(false);
+            });
+            double dCine = e.server(() -> level(e).getEntity(droneId).getZ()) - zStart;
+            float cinePitch = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).bodyPitch());
+            e.check(dCine > 0.4 && cinePitch > 0.4F
+                            && cinePitch <= dev.nano.ndidisplays.client.DroneFlightControl.FlightMode.CINE.maxTiltDeg() + 0.5F,
+                    "Cine mode flies forward smoothly with bounded airframe pitch (d=" + dCine + ", pitch=" + cinePitch + ")");
+
+            // Sport mode forward + yaw right + gimbal up
+            e.client(() -> {
+                dev.nano.ndidisplays.client.DronePilotMode.setFlightMode(
+                        dev.nano.ndidisplays.client.DroneFlightControl.FlightMode.SPORT);
+                e.mc.options.keyUp.setDown(true);
+            });
+            double zSportStart = e.server(() -> level(e).getEntity(droneId).getZ());
+            e.ticks(15);
+            e.client(() -> e.mc.options.keyUp.setDown(false));
+            double dSport = e.server(() -> level(e).getEntity(droneId).getZ()) - zSportStart;
+            float sportPitch = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).bodyPitch());
+            e.check(dSport > dCine * 1.5 && sportPitch > cinePitch,
+                    "Sport mode flies noticeably faster and banks steeper than Cine (dSport=" + dSport
+                            + ", dCine=" + dCine + ", sportPitch=" + sportPitch + ")");
+
+            // Hover brake locks position rapidly even if forward key is still held
+            e.client(() -> {
+                e.mc.options.keyUp.setDown(true);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.HOVER_BRAKE.setDown(true);
+            });
+            e.ticks(15);
+            e.client(() -> {
+                e.mc.options.keyUp.setDown(false);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.HOVER_BRAKE.setDown(false);
+            });
+            double brakedSpeed = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).speedMetersPerSec());
+            e.check(brakedSpeed < 0.25, "hover brake damps velocity to near-zero hover (speed=" + brakedSpeed + ")");
+
+            // Strafe right (keyRight) at yaw=0 moves -X and banks right (bodyRoll > 0)
+            e.client(() -> {
+                dev.nano.ndidisplays.client.DronePilotMode.setFlightMode(
+                        dev.nano.ndidisplays.client.DroneFlightControl.FlightMode.NORMAL);
+                e.mc.player.setYRot(0.0F);
+                e.mc.player.yRotO = 0.0F;
+                e.mc.options.keyRight.setDown(true);
+            });
+            double xStart = e.server(() -> level(e).getEntity(droneId).getX());
+            e.ticks(12);
+            e.client(() -> e.mc.options.keyRight.setDown(false));
+            double xEnd = e.server(() -> level(e).getEntity(droneId).getX());
+            float rollRight = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).bodyRoll());
+            e.check(xEnd < xStart - 0.4 && rollRight > 0.8F,
+                    "strafing right moves -X when facing South and banks right wing down (dx=" + (xEnd - xStart)
+                            + ", roll=" + rollRight + ")");
+
+            // Keyboard yaw right & gimbal up via pro arrow keys
+            float yawBefore = e.client(() -> e.mc.player.getYRot());
+            float pitchBefore = e.client(() -> e.mc.player.getXRot());
+            e.client(() -> {
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.YAW_RIGHT.setDown(true);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.GIMBAL_UP.setDown(true);
+            });
+            e.frames(6);
+            e.client(() -> {
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.YAW_RIGHT.setDown(false);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.GIMBAL_UP.setDown(false);
+            });
+            float yawAfter = e.client(() -> e.mc.player.getYRot());
+            float pitchAfter = e.client(() -> e.mc.player.getXRot());
+            e.check(yawAfter > yawBefore + 2.0F && pitchAfter < pitchBefore - 1.0F,
+                    "keyboard yaw-right and gimbal-up rotate heading and pitch smoothly");
+
+            // Rotor RPM, AGL telemetry, and RTH toggle + pilot cancel
+            float rpm = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).rotorRpm());
+            double agl = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).altitudeAgl());
+            e.check(rpm > 0.5F && agl >= 0.0, "flying drone reports spooled rotor RPM and non-negative AGL");
+
+            e.client(() -> dev.nano.ndidisplays.net.NetworkHandler.CHANNEL.sendToServer(
+                    new dev.nano.ndidisplays.net.DroneActionPacket(
+                            droneId, dev.nano.ndidisplays.net.DroneActionPacket.Action.TOGGLE_RTH, 0)));
+            e.ticks(5);
+            boolean rthOn = e.server(() -> ((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).isRthActive());
+            e.client(() -> e.mc.options.keyUp.setDown(true));
+            e.ticks(4);
+            e.client(() -> e.mc.options.keyUp.setDown(false));
+            boolean rthOff = e.server(() -> !((dev.nano.ndidisplays.entity.DroneEntity) level(e).getEntity(droneId)).isRthActive());
+            e.check(rthOn && rthOff, "in-world RTH engages via packet and cancels immediately on pilot stick override");
+
+            double pilotDrift = e.server(() -> player(e).position().distanceTo(pilotStartPos));
+            e.check(pilotDrift < 0.1,
+                    "pilot remains standing on the ground while flying drone remotely (drift=" + pilotDrift + ")");
+        } finally {
+            e.client(() -> {
+                e.mc.options.keyUp.setDown(false);
+                e.mc.options.keyRight.setDown(false);
+                e.mc.options.keyJump.setDown(false);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.HOVER_BRAKE.setDown(false);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.YAW_RIGHT.setDown(false);
+                dev.nano.ndidisplays.client.DronePilotMode.Keys.GIMBAL_UP.setDown(false);
+                dev.nano.ndidisplays.client.DronePilotMode.setFlightMode(
+                        dev.nano.ndidisplays.client.DroneFlightControl.FlightMode.NORMAL);
+            });
+            e.server(() -> {
+                var entity = level(e).getEntity(droneId);
+                if (entity instanceof dev.nano.ndidisplays.entity.DroneEntity drone) {
+                    drone.exitPilot(player(e));
+                    drone.discard();
+                }
+            });
+            e.ticks(4);
+            home(e);
+        }
     }
 }

@@ -1741,6 +1741,19 @@ final class Scenarios {
         e.check(swappedLeft.forward() > 0.5F && swappedLeft.strafe() < -0.5F && swappedLeft.yawRate() == 0
                 && swappedLeft.gimbalPitchRate() == 0, "FPS swapped left stick only moves");
 
+        // Calibrated PlayStation pad, raw: LS=(0,1), RS=(2,5), L2=3, R2=4. At rest first, as after calibrating.
+        var calibratedLook = new dev.nano.ndidisplays.client.StickBinding(2, 5, false, false);
+        dev.nano.ndidisplays.client.DroneGamepad.noteCenters(new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(4, "Wireless Controller", false, new boolean[15],
+                new float[]{0, 0, 0, -1.0F, -1.0F, 0}, new float[]{0, 0, 0, -1.0F, -1.0F, 0}));
+        float[] fullPush = {0, 0, -1.0F, -1.0F, -1.0F, -1.0F};
+        var pushed = dev.nano.ndidisplays.client.DroneGamepad.evaluate(new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(4, "Wireless Controller", false,
+                new boolean[15], fullPush, fullPush), fpsMode, norm, leftStick, calibratedLook, false);
+        e.check(pushed.forward() > 0.5F && pushed.strafe() > 0.5F, "calibrated stick still works at full push");
+        float[] triggersHeld = {0, 0, 0, 1.0F, 1.0F, 0};
+        var held = dev.nano.ndidisplays.client.DroneGamepad.evaluate(new dev.nano.ndidisplays.client.DroneGamepad.Snapshot(4, "Wireless Controller", false,
+                new boolean[15], triggersHeld, triggersHeld), fpsMode, norm, leftStick, calibratedLook, false);
+        e.check(held.forward() == 0 && held.strafe() == 0, "triggers do not leak into a calibrated stick");
+
         // 2e. DronePhysics: asymmetric climb/descent, rotor RPM spooling, RTH 3-phase state machine & stick override
         var climbRes = dev.nano.ndidisplays.entity.DronePhysics.step(new dev.nano.ndidisplays.entity.DronePhysics.StepInput(
                 new net.minecraft.world.phys.Vec3(0, 10, 0), net.minecraft.world.phys.Vec3.ZERO,

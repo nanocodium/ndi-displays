@@ -157,8 +157,7 @@ public final class DroneGamepad {
         if (bestSnap == null) {
             return null;
         }
-        noteCenters(bestSnap.axes, CENTERED_MAPPED);
-        noteCenters(bestSnap.rawAxes, CENTERED_RAW);
+        noteCenters(bestSnap);
         return evaluateConfigured(bestSnap, flightMode);
     }
 
@@ -171,8 +170,7 @@ public final class DroneGamepad {
             return null;
         }
 
-        noteCenters(bestSnap.axes, CENTERED_MAPPED);
-        noteCenters(bestSnap.rawAxes, CENTERED_RAW);
+        noteCenters(bestSnap);
 
         State raw = evaluateConfigured(bestSnap, flightMode);
         lastState = new State(
@@ -247,8 +245,11 @@ public final class DroneGamepad {
             lt = trigger(snap.rawAxes[3]);
             rt = trigger(snap.rawAxes[4]);
         } else {
-            leftXY = bestRawMove(snap, move);
-            rightXY = bestRawLook(snap, look);
+            // A calibrated stick reads only its own raw axes, so a trigger cannot leak into it.
+            leftXY = defaultLeft ? bestRawMove(snap, move)
+                    : rawLookPair(snap.rawAxes, CENTERED_RAW, move.xAxis(), move.yAxis(), move.invertX(), move.invertY());
+            rightXY = defaultRight ? bestRawLook(snap, look)
+                    : rawLookPair(snap.rawAxes, CENTERED_RAW, look.xAxis(), look.yAxis(), look.invertX(), look.invertY());
             if (snap.isGamepad) {
                 lt = trigger(axisAt(snap.axes, 4));
                 rt = trigger(axisAt(snap.axes, 5));
@@ -329,6 +330,12 @@ public final class DroneGamepad {
             best = strongerPair(best, rawLookPair(snap.rawAxes, CENTERED_RAW, p[0], p[1], false, false));
         }
         return best;
+    }
+
+    /** Remembers which axes have rested near 0, so are sticks and not triggers. */
+    public static void noteCenters(Snapshot snap) {
+        noteCenters(snap.axes, CENTERED_MAPPED);
+        noteCenters(snap.rawAxes, CENTERED_RAW);
     }
 
     private static void noteCenters(float[] axes, boolean[] centered) {
@@ -553,20 +560,6 @@ public final class DroneGamepad {
         for (int i = 0; i < axes.length; i++) {
             axes[i] = PAD.axes(i);
         }
-        if (Math.abs(axes[1]) < DEADZONE) {
-            if (buttons[GLFW.GLFW_GAMEPAD_BUTTON_DPAD_UP]) {
-                axes[1] = -1.0F;
-            } else if (buttons[GLFW.GLFW_GAMEPAD_BUTTON_DPAD_DOWN]) {
-                axes[1] = 1.0F;
-            }
-        }
-        if (Math.abs(axes[0]) < DEADZONE) {
-            if (buttons[GLFW.GLFW_GAMEPAD_BUTTON_DPAD_LEFT]) {
-                axes[0] = -1.0F;
-            } else if (buttons[GLFW.GLFW_GAMEPAD_BUTTON_DPAD_RIGHT]) {
-                axes[0] = 1.0F;
-            }
-        }
         float[] raw = readRawAxes(jid);
         if (raw.length < 2) {
             raw = axes.clone();
@@ -589,24 +582,6 @@ public final class DroneGamepad {
         }
         float[] axes = new float[Math.max(6, raw.length)];
         System.arraycopy(raw, 0, axes, 0, raw.length);
-        ByteBuffer hats = GLFW.glfwGetJoystickHats(jid);
-        if (hats != null && hats.limit() > 0) {
-            byte hat = hats.get(0);
-            if (Math.abs(axes[1]) < DEADZONE) {
-                if ((hat & GLFW.GLFW_HAT_UP) != 0) {
-                    axes[1] = -1.0F;
-                } else if ((hat & GLFW.GLFW_HAT_DOWN) != 0) {
-                    axes[1] = 1.0F;
-                }
-            }
-            if (Math.abs(axes[0]) < DEADZONE) {
-                if ((hat & GLFW.GLFW_HAT_LEFT) != 0) {
-                    axes[0] = -1.0F;
-                } else if ((hat & GLFW.GLFW_HAT_RIGHT) != 0) {
-                    axes[0] = 1.0F;
-                }
-            }
-        }
         return new Snapshot(jid, safeName(jid), false, buttons, axes, raw);
     }
 

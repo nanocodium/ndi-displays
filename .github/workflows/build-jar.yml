@@ -16,6 +16,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Theatrical API (build.gradle reads ../Theatrical-official-1.20.1)
+        run: |
+          git clone --depth 1 -b ver/1.20.1 https://github.com/nanocodium/Theatrical.git ../Theatrical-official-1.20.1
+          cd ../Theatrical-official-1.20.1 && chmod +x gradlew && ./gradlew --console=plain --no-daemon :common:compileJava
       - name: Build
         run: chmod +x gradlew && ./gradlew --console=plain --no-daemon build
       - uses: actions/upload-artifact@v4

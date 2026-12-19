@@ -225,7 +225,8 @@ final class ServerNdi {
                     || data.capacity() < (long) stride * h) {
                 return null;
             }
-            return encoder.encode(data, w, h, stride, RelayConfig.maxWidth(), RelayConfig.quality());
+            return encoder.encode(data, w, h, stride, RelayConfig.maxWidth(), RelayConfig.quality(),
+                    RelayServer.budgetFor(name));
         }
     }
 }

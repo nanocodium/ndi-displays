@@ -3,6 +3,7 @@ package dev.nano.ndidisplays.relay;
 import com.mojang.logging.LogUtils;
 import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.net.NetworkHandler;
+import dev.nano.ndidisplays.net.RelayAckPacket;
 import dev.nano.ndidisplays.net.RelayCatalogPacket;
 import dev.nano.ndidisplays.net.RelayChunkPacket;
 import dev.nano.ndidisplays.net.RelayUploadPacket;
@@ -39,9 +40,14 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * For every source some player is drawing but cannot receive locally, one feeder is chosen:
  * the dedicated server's own NDI receiver when it sees the source, otherwise one player who
- * offered it. The feeder's JPEG frames are forwarded slice by slice to every viewer, straight
- * from the network thread. A viewer whose connection is still busy with the previous frame
- * skips the next one whole, so the relay drops frames rather than building up delay.
+ * offered it. The feeder's JPEG frames are forwarded slice by slice to every viewer.
+ *
+ * Every viewer acknowledges each frame it gets whole, and a {@link RelayPacer} per viewer sends
+ * the next frame only while that viewer's link has no real queue; otherwise the frame is skipped
+ * whole, so the relay drops frames rather than building up delay in front of the player's game
+ * packets. The skips feed one {@link RelayBudget} per source, which the feeder's encoder meets by
+ * lowering quality and size: a slow link gets the full frame rate at a smaller picture instead of
+ * one frame now and then. The server acknowledges uploaded frames to the feeder the same way.
  */
 @Mod.EventBusSubscriber(modid = NdiDisplays.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class RelayServer {
@@ -51,6 +57,10 @@ public final class RelayServer {
     private static final long SUBSCRIPTION_TIMEOUT_MS = 12_000;
     /** A source nobody has watched for this long is stopped. */
     private static final int MAINTAIN_INTERVAL_TICKS = 20;
+    /** How often links are looked at and frame budgets adjusted (ticks). */
+    private static final int BUDGET_INTERVAL_TICKS = 10;
+    /** The feeder hears about a new budget once it differs this much from the last one it got. */
+    private static final double BUDGET_RESEND_CHANGE = 0.1;
 
     /** The feeder id used when the server's own NDI receiver feeds a source. Random, as some clients join with an all-zero id. */
     static final UUID SERVER_FEEDER = UUID.randomUUID();
@@ -67,6 +77,12 @@ public final class RelayServer {
         volatile List<ServerPlayer> viewers = List.of();
         /** Per viewer: the frame currently being forwarded to them, or absent while skipping. */
         final Map<UUID, Integer> forwarding = new ConcurrentHashMap<>();
+        /** Per viewer: whether their link can take the next frame, from their acknowledgements. */
+        final Map<UUID, RelayPacer> pacers = new ConcurrentHashMap<>();
+        /** Bytes per frame that the viewers' links can take. */
+        final RelayBudget budget = new RelayBudget();
+        /** The budget last sent to an uploading feeder. Game thread. */
+        int toldBudget;
         /** Server-fed sources number their own frames. */
         int nextFrameId;
 
@@ -83,6 +99,7 @@ public final class RelayServer {
     private static volatile boolean catalogEnabled;
     private static volatile MinecraftServer server;
     private static int tickCounter;
+    private static int budgetCounter;
 
     private RelayServer() {
     }
@@ -137,6 +154,10 @@ public final class RelayServer {
             tickCounter = 0;
             maintain();
         }
+        if (++budgetCounter >= BUDGET_INTERVAL_TICKS) {
+            budgetCounter = 0;
+            adjustBudgets();
+        }
     }
 
     // ---- client requests (game thread) -----------------------------------------------------
@@ -165,7 +186,34 @@ public final class RelayServer {
         if (feed == null || !player.getUUID().equals(feed.feeder)) {
             return;
         }
-        forward(feed, chunk);
+        // Slices are cut to one size, so the first one tells the whole frame's size closely enough.
+        int frameBytes = chunk.count() * chunk.data().length;
+        if (chunk.index() == 0) {
+            feed.budget.sent(frameBytes);
+        }
+        forward(feed, chunk, frameBytes);
+        if (chunk.index() == chunk.count() - 1) {
+            // The whole frame is here (slices arrive in order): the feeder paces its uploads by this.
+            NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                    new RelayAckPacket(chunk.name(), chunk.frameId()));
+        }
+    }
+
+    /** A viewer has a whole frame. */
+    public static void onAck(ServerPlayer player, String name, int frameId) {
+        Feed feed = FEEDS.get(name);
+        if (feed != null) {
+            RelayPacer pacer = feed.pacers.get(player.getUUID());
+            if (pacer != null) {
+                pacer.ack(System.currentTimeMillis(), frameId);
+            }
+        }
+    }
+
+    /** Bytes per frame the source's viewers can take, for the server's own encoder; 0 when nobody watches. */
+    static int budgetFor(String name) {
+        Feed feed = FEEDS.get(name);
+        return feed == null ? 0 : feed.budget.get();
     }
 
     /** A whole frame from the server's own NDI receiver. */
@@ -180,9 +228,10 @@ public final class RelayServer {
         if (count > RelayChunkPacket.MAX_CHUNKS) {
             return;
         }
+        feed.budget.sent(jpeg.length);
         for (int i = 0; i < count; i++) {
             byte[] part = Arrays.copyOfRange(jpeg, i * size, Math.min(jpeg.length, (i + 1) * size));
-            forward(feed, new RelayChunkPacket(name, frameId, i, count, part));
+            forward(feed, new RelayChunkPacket(name, frameId, i, count, part), jpeg.length);
         }
     }
 
@@ -190,8 +239,13 @@ public final class RelayServer {
     static boolean hasViewers(String name) {
         Feed feed = FEEDS.get(name);
         if (feed != null) {
+            long now = System.currentTimeMillis();
             for (ServerPlayer viewer : feed.viewers) {
-                if (!viewer.hasDisconnected() && viewer.connection.connection.channel().isWritable()) {
+                if (viewer.hasDisconnected()) {
+                    continue;
+                }
+                RelayPacer pacer = feed.pacers.get(viewer.getUUID());
+                if (pacer == null || pacer.wouldAdmit(now)) {
                     return true;
                 }
             }
@@ -199,8 +253,9 @@ public final class RelayServer {
         return false;
     }
 
-    private static void forward(Feed feed, RelayChunkPacket chunk) {
+    private static void forward(Feed feed, RelayChunkPacket chunk, int frameBytes) {
         Packet<?> packet = null; // written out once, however many are watching
+        long now = System.currentTimeMillis();
         for (ServerPlayer viewer : feed.viewers) {
             if (viewer.hasDisconnected()) {
                 continue;
@@ -208,9 +263,10 @@ public final class RelayServer {
             UUID id = viewer.getUUID();
             if (chunk.index() == 0) {
                 // Decide per frame, never per slice: half a frame is useless to the viewer.
-                // A connection still flushing the last frame skips this one, which keeps the
-                // delay at one frame instead of letting a backlog grow behind a slow link.
-                if (viewer.connection.connection.channel().isWritable()) {
+                // A link that has a queue skips this one whole, so the delay stays near the
+                // link's own round trip instead of growing behind a slow line.
+                RelayPacer pacer = feed.pacers.computeIfAbsent(id, k -> new RelayPacer());
+                if (pacer.admit(now, chunk.frameId(), frameBytes)) {
                     feed.forwarding.put(id, chunk.frameId());
                 } else {
                     feed.forwarding.remove(id);
@@ -306,6 +362,53 @@ public final class RelayServer {
             Set<UUID> ids = new HashSet<>();
             feed.viewers.forEach(p -> ids.add(p.getUUID()));
             feed.forwarding.keySet().retainAll(ids);
+            feed.pacers.keySet().retainAll(ids);
+        }
+    }
+
+    /**
+     * Twice a second: how each viewer's link coped, turned into the next frame budget per source.
+     * An uploading player is told when it changes enough to matter; the server's own receiver
+     * reads it for every frame.
+     */
+    private static void adjustBudgets() {
+        MinecraftServer srv = server;
+        if (srv == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (Feed feed : FEEDS.values()) {
+            int links = 0;
+            int congested = 0;
+            for (ServerPlayer viewer : feed.viewers) {
+                RelayPacer pacer = feed.pacers.get(viewer.getUUID());
+                if (pacer == null) {
+                    continue;
+                }
+                RelayPacer.Report report = pacer.takeReport();
+                if (report.offered() == 0 && report.inFlight() == 0) {
+                    continue; // nothing was sent: says nothing about the link
+                }
+                links++;
+                if (report.congested()) {
+                    congested++;
+                }
+            }
+            int budget = feed.budget.update(now, congested, links);
+            if (SERVER_FEEDER.equals(feed.feeder)) {
+                continue;
+            }
+            if (feed.toldBudget > 0
+                    && Math.abs(budget - feed.toldBudget) < feed.toldBudget * BUDGET_RESEND_CHANGE) {
+                continue;
+            }
+            ServerPlayer uploader = srv.getPlayerList().getPlayer(feed.feeder);
+            if (uploader != null) {
+                feed.toldBudget = budget;
+                NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> uploader),
+                        new RelayUploadPacket(feed.name, true, RelayConfig.maxWidth(), RelayConfig.fps(),
+                                RelayConfig.quality(), budget));
+            }
         }
     }
 
@@ -338,9 +441,10 @@ public final class RelayServer {
         if (uploader != null) {
             LOGGER.info("[ndidisplays] relaying NDI source '{}' uploaded by {}", feed.name,
                     uploader.getGameProfile().getName());
+            feed.toldBudget = feed.budget.get();
             NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> uploader),
                     new RelayUploadPacket(feed.name, true, RelayConfig.maxWidth(), RelayConfig.fps(),
-                            RelayConfig.quality()));
+                            RelayConfig.quality(), feed.toldBudget));
         }
     }
 
@@ -353,7 +457,7 @@ public final class RelayServer {
         ServerPlayer uploader = srv.getPlayerList().getPlayer(feed.feeder);
         if (uploader != null) {
             NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> uploader),
-                    new RelayUploadPacket(feed.name, false, 0, 0, 0.0F));
+                    new RelayUploadPacket(feed.name, false, 0, 0, 0.0F, 0));
         }
     }
 

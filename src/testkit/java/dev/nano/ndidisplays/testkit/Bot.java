@@ -2,6 +2,7 @@ package dev.nano.ndidisplays.testkit;
 
 import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.net.NetworkHandler;
+import dev.nano.ndidisplays.net.RelayAckPacket;
 import dev.nano.ndidisplays.net.RelayChunkPacket;
 import dev.nano.ndidisplays.net.RelayUploadPacket;
 import dev.nano.ndidisplays.net.ScreenDmxPacket;
@@ -74,7 +75,7 @@ final class Bot extends SimpleChannelInboundHandler<ByteBuf> {
     private static final Int2ObjectMap<Class<? extends Packet<?>>> INCOMING =
             ConnectionProtocol.PLAY.getPacketsByIds(PacketFlow.CLIENTBOUND);
     static final int CHUNK = kind(new RelayChunkPacket("", 0, 0, 1, new byte[1]));
-    private static final int UPLOAD = kind(new RelayUploadPacket("", false, 0, 0, 0));
+    private static final int UPLOAD = kind(new RelayUploadPacket("", false, 0, 0, 0, 0));
     private static final int SCREEN_DMX = screenDmx();
 
     final String name;
@@ -328,6 +329,8 @@ final class Bot extends SimpleChannelInboundHandler<ByteBuf> {
                 System.arraycopy(part, 0, whole, at, part.length);
                 at += part.length;
             }
+            // As a real client does: the server paces the next frames by these.
+            send(new RelayAckPacket(chunk.name(), chunk.frameId()));
             FrameSink to = sink;
             if (to != null) {
                 to.frame(this, chunk.name(), chunk.frameId(), whole);

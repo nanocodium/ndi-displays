@@ -50,7 +50,9 @@ Format and cost are the server's call, in `config/ndidisplays-relay.toml`:
 | `fps` | `30` | Highest frame rate per source. |
 | `quality` | `0.72` | JPEG quality. |
 
-At the defaults, each viewer of a source costs about **1 MB/s** of server upload. Delay is one network round trip plus about 40 ms of encode and decode. A viewer on a slow link loses frames; the delay does not grow. The feeder's upload is about the same as one viewer, whatever the number of viewers.
+At the defaults, each viewer of moving video costs up to about **2.5 MB/s** (20 Mbit/s) of server upload; a still picture costs almost nothing. The feeder's upload is about the same as one viewer, whatever the number of viewers.
+
+Every player acknowledges each frame. A link with a queue skips frames until it is clear, and the server shrinks the frames until the links keep up: JPEG quality first, then width, down to 320 px. So a slow link, or a server hosted on a home connection, keeps the frame rate at a softer picture, and the delay stays near one network round trip plus about 40 ms of encode and decode. In a small group one slow player pulls the size down for everyone; from eight players up, one slow player only loses frames.
 
 ::: warning Sharing is public to the server
 With `share = "ALWAYS"`, anyone on the server can put any NDI source on your LAN on a wall. Turn it on only on a machine whose sources are meant for the show.

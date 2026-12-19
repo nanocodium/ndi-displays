@@ -15,7 +15,7 @@ public final class NetworkHandler {
     /** A radio remote reaches across a venue; the chunk sweep bounds it in practice. */
     private static final double MAX_REMOTE_DISTANCE_SQR = 192.0 * 192.0;
 
-    private static final String PROTOCOL = "3";
+    private static final String PROTOCOL = "4";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(NdiDisplays.MODID, "main"),
@@ -245,5 +245,7 @@ public final class NetworkHandler {
                 CameraDrivePacket::encode, CameraDrivePacket::decode, CameraDrivePacket::handle);
         CHANNEL.registerMessage(id++, ScreenDmxPacket.class,
                 ScreenDmxPacket::encode, ScreenDmxPacket::decode, ScreenDmxPacket::handle);
+        CHANNEL.registerMessage(id++, RelayAckPacket.class,
+                RelayAckPacket::encode, RelayAckPacket::decode, RelayAckPacket::handle);
     }
 }

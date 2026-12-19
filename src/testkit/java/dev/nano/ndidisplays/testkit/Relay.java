@@ -77,9 +77,26 @@ final class Relay {
             }
             e.check(RelayCodec.decodeJpeg(jpeg) == null, "a giant picture is unpacked");
             encoder(e);
+            pacing(e);
         } catch (java.io.IOException ex) {
             throw new Engine.Failure("codec: " + ex);
         }
+    }
+
+    /**
+     * Pacing and frame budget over modelled links: a fast one keeps full quality, a home upload
+     * keeps the frame rate at a smaller picture with no backlog, and even a very thin one never
+     * builds up seconds of delay (the old relay did: one frame now and then, seconds late).
+     */
+    private static void pacing(Engine e) {
+        var lan = RelayLinkModel.run(200e6 / 8, 2, 85_000, 30);
+        e.check(lan.fps() > 29 && lan.lastBudget() >= 85_000, "fast link lost quality or frames: " + lan);
+        var home = RelayLinkModel.run(10e6 / 8, 80, 85_000, 30);
+        e.check(home.fps() > 27 && home.worstDelayMs() < 400, "10 Mbit link: " + home);
+        var thin = RelayLinkModel.run(1.5e6 / 8, 200, 85_000, 30);
+        e.check(thin.fps() > 15 && thin.worstDelayMs() < 800, "1.5 Mbit link: " + thin);
+        Testkit.LOG.info("[testkit] relay pacing: LAN {} fps; 10 Mbit {} fps, worst {} ms; 1.5 Mbit {} fps, worst {} ms",
+                lan.fps(), home.fps(), home.worstDelayMs(), thin.fps(), thin.worstDelayMs());
     }
 
     /** A still picture goes out now and then, a changed one at once; and how fast both are. */

@@ -12,9 +12,10 @@ import java.util.function.Supplier;
  * One slice of one relayed JPEG frame, in either direction: an uploading client to the server,
  * or the server to a viewer.
  *
- * Frames are sliced because vanilla caps a client-to-server custom payload at 32 KiB. Both
- * handlers run straight on the network thread instead of queueing onto the game thread, which
- * would add up to a full tick of latency to every frame; they only touch concurrent state.
+ * Frames are sliced because vanilla caps a client-to-server custom payload at 32 KiB. Neither
+ * handler queues onto the game thread itself, which would add up to a full tick of latency to
+ * every frame; they only touch concurrent state. Each whole frame is acknowledged back to its
+ * sender ({@link RelayAckPacket}), which paces the next ones by it.
  */
 public record RelayChunkPacket(String name, int frameId, int index, int count, byte[] data) {
 

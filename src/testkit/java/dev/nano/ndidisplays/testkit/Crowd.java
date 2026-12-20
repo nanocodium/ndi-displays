@@ -1,0 +1,472 @@
+package dev.nano.ndidisplays.testkit;
+
+import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.block.ChainHoistBlockEntity;
+import dev.nano.ndidisplays.block.LedPanelBlock;
+import dev.nano.ndidisplays.block.LedPanelBlockEntity;
+import dev.nano.ndidisplays.net.ChainHoistCommandPacket;
+import dev.nano.ndidisplays.net.RelayChunkPacket;
+import dev.nano.ndidisplays.net.RelayOfferPacket;
+import dev.nano.ndidisplays.net.RelaySubscribePacket;
+import dev.nano.ndidisplays.relay.RelayCodec;
+import io.netty.channel.nio.NioEventLoopGroup;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStartedEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * The dedicated server's side of the test engine: a real server with a crowd of {@link Bot}s on it.
+ * See {@code tools/testserver.py}.
+ */
+final class Crowd {
+
+    private static final int PLAYERS = Integer.getInteger("ndidisplays.testkit.players", 10);
+    private static final BlockPos WALL = new BlockPos(-10, -58, 12);
+    private static final BlockPos RIG = new BlockPos(-22, -56, -24);
+    private static final String SOURCE = "TESTKIT (Crowd)";
+
+    private static final Path REPORT = Path.of("testkit", "report.json");
+
+    private interface Body {
+        void run() throws Exception;
+    }
+
+    private final MinecraftServer server;
+    private final List<Bot> bots = new ArrayList<>();
+    private final NioEventLoopGroup loop = new NioEventLoopGroup(2);
+    private final Queue<String> problems = new ConcurrentLinkedQueue<>();
+    private final Map<String, String[]> results = new LinkedHashMap<>();
+    private final AtomicLong ticks = new AtomicLong();
+    private final long[] spent = new long[20 * 120];
+    private volatile int measured = -1;
+    private long tickStart;
+
+    private Crowd(MinecraftServer server) {
+        this.server = server;
+    }
+
+    static void start() {
+        MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> {
+            Crowd crowd = new Crowd(event.getServer());
+            MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, TickEvent.ServerTickEvent.class, crowd::tickStarts);
+            MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, TickEvent.ServerTickEvent.class, crowd::tickEnds);
+            LogWatch.start(crowd.problems::add);
+            Thread thread = new Thread(crowd::main, "ndi-testkit");
+            thread.setDaemon(true);
+            thread.start();
+        });
+    }
+
+    private void tickStarts(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) {
+            tickStart = System.nanoTime();
+        }
+    }
+
+    private void tickEnds(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            int n = measured;
+            if (n >= 0 && n < spent.length) {
+                spent[n] = System.nanoTime() - tickStart;
+                measured = n + 1;
+            }
+            ticks.incrementAndGet();
+        }
+    }
+
+    // ------------------------------------------------------------------ steps
+
+    private <T> T onServer(Callable<T> job) throws Exception {
+        CompletableFuture<T> done = new CompletableFuture<>();
+        server.execute(() -> {
+            try {
+                done.complete(job.call());
+            } catch (Throwable t) {
+                done.completeExceptionally(t);
+            }
+        });
+        return done.get(60, TimeUnit.SECONDS);
+    }
+
+    private void ticks(int n) throws Exception {
+        long until = ticks.get() + n;
+        until("the server to tick", 60, () -> ticks.get() >= until);
+    }
+
+    private void until(String what, int seconds, Callable<Boolean> condition) throws Exception {
+        long deadline = System.nanoTime() + seconds * 1_000_000_000L;
+        while (!condition.call()) {
+            if (System.nanoTime() > deadline) {
+                throw new IllegalStateException("gave up waiting for " + what);
+            }
+            Thread.sleep(5);
+        }
+    }
+
+    private void check(boolean ok, String message) {
+        if (!ok) {
+            problems.add(message);
+        }
+    }
+
+    private static void say(String format, Object... args) {
+        Testkit.LOG.info("[testkit] server: {}", String.format(Locale.ROOT, format, args));
+    }
+
+    private void measure() {
+        bots.forEach(Bot::forget);
+        measured = 0;
+    }
+
+    /** What the phase since {@link #measure} cost the server and each player. */
+    private void tell(String what, String... kinds) {
+        int n = measured;
+        measured = -1;
+        long[] times = Arrays.copyOf(spent, n);
+        Arrays.sort(times);
+        StringBuilder out = new StringBuilder();
+        for (String kind : kinds) {
+            out.append(String.format(Locale.ROOT, "; %s %.0f packets, %.1f KB", kind,
+                    bots.stream().mapToLong(b -> b.packets(kind)).average().orElse(0),
+                    bots.stream().mapToLong(b -> b.bytes(kind)).average().orElse(0) / 1024));
+        }
+        say("%s: tick %.2f ms, longest %.1f ms; each player: %.1f KB in %d ticks%s", what,
+                Arrays.stream(times).average().orElse(0) / 1e6, n == 0 ? 0 : times[n - 1] / 1e6,
+                bots.stream().mapToLong(b -> b.wire.get()).average().orElse(0) / 1024, n, out);
+        for (Bot bot : bots) {
+            check(bot.lost == null, bot.name + " is gone: " + bot.lost);
+        }
+    }
+
+    private static void memory(String when) throws Exception {
+        System.gc();
+        Thread.sleep(200);
+        Runtime rt = Runtime.getRuntime();
+        String process = Files.isReadable(Path.of("/proc/self/status"))
+                ? Files.readAllLines(Path.of("/proc/self/status")).stream().filter(l -> l.startsWith("VmRSS"))
+                .map(l -> Long.parseLong(l.replaceAll("\\D", "")) / 1024 + " MB in all").findFirst().orElse("") : "";
+        say("memory %s: %d MB in use, %s", when, (rt.totalMemory() - rt.freeMemory()) >> 20, process);
+    }
+
+    // ------------------------------------------------------------------ main
+
+    private void main() {
+        boolean failed = false;
+        Map<String, Body> all = new LinkedHashMap<>();
+        all.put("server.join", this::join);
+        all.put("server.wall", this::wall);
+        all.put("server.hoists", this::hoists);
+        all.put("server.relay", this::relay);
+        all.put("server.leave", this::leave);
+        try {
+            Files.createDirectories(REPORT.getParent());
+            for (Map.Entry<String, Body> scenario : all.entrySet()) {
+                boolean ok = runOne(scenario.getKey(), scenario.getValue());
+                failed |= !ok;
+                if (!ok && scenario.getKey().equals("server.join")) {
+                    break;
+                }
+            }
+            LogWatch.report(REPORT, true, 0, results);
+        } catch (Throwable t) {
+            Testkit.LOG.error("[testkit] engine died", t);
+        }
+        Testkit.LOG.info("[testkit] finished, {}", failed ? "something failed" : "all passed");
+        loop.shutdownGracefully();
+        server.halt(false);
+    }
+
+    private boolean runOne(String name, Body body) throws Exception {
+        Testkit.LOG.info("[testkit] >>> {}", name);
+        problems.clear();
+        results.put(name, new String[]{"RUNNING", "0", ""});
+        LogWatch.report(REPORT, false, 0, results);
+        long from = System.nanoTime();
+        try {
+            body.run();
+        } catch (Throwable t) {
+            problems.add(LogWatch.trace(t));
+        }
+        boolean ok = problems.isEmpty();
+        results.put(name, new String[]{ok ? "PASS" : "FAIL", String.valueOf((System.nanoTime() - from) / 1_000_000L),
+                String.join("\n", new LinkedHashSet<>(problems))});
+        Testkit.LOG.info("[testkit] <<< {} {}", name, ok ? "PASS" : "FAIL");
+        LogWatch.report(REPORT, false, 0, results);
+        return ok;
+    }
+
+    // ------------------------------------------------------------------ scenarios
+
+    private Bot enter(String name, int x) throws Exception {
+        Bot bot = new Bot(name);
+        bot.connect(loop, server.getPort());
+        until(name + " to join", 40, () -> {
+            if (bot.lost != null) {
+                throw new IllegalStateException(name + " could not join: " + bot.lost);
+            }
+            return bot.playing && player(bot) != null;
+        });
+        place(bot, x);
+        return bot;
+    }
+
+    private ServerPlayer player(Bot bot) {
+        return server.getPlayerList().getPlayerByName(bot.name);
+    }
+
+    private void place(Bot bot, int x) throws Exception {
+        onServer(() -> {
+            player(bot).setGameMode(GameType.CREATIVE);
+            player(bot).teleportTo(server.overworld(), x + 0.5, -60, 0.5, 0, 0);
+            return null;
+        });
+        until(bot.name + " to arrive", 20, () -> onServer(() ->
+                server.overworld().getChunkSource().chunkMap.getPlayers(new net.minecraft.world.level.ChunkPos(x >> 4, 0), false)
+                        .contains(player(bot))));
+    }
+
+    private void join() throws Exception {
+        memory("before anyone joins");
+        for (int i = 0; i < PLAYERS; i++) {
+            bots.add(enter("Crowd" + i, i - PLAYERS / 2));
+        }
+        ticks(100);
+        measure();
+        ticks(100);
+        tell(PLAYERS + " players, nothing going on");
+        memory("with " + PLAYERS + " players");
+    }
+
+    /** A DMX fade on a patched LED wall, with one player too far away to see it. */
+    private void wall() throws Exception {
+        ServerLevel level = server.overworld();
+        List<BlockPos> panels = BlockPos.betweenClosedStream(WALL, WALL.offset(19, 9, 0)).map(BlockPos::immutable).toList();
+        onServer(() -> {
+            for (BlockPos pos : panels) {
+                level.setBlock(pos, NdiDisplays.LED_PANEL.get().defaultBlockState().setValue(LedPanelBlock.FACING, Direction.NORTH), 3);
+            }
+            return null;
+        });
+        Bot far = bots.get(bots.size() - 1);
+        place(far, 1000);
+        ticks(40);
+        far.dimmers.clear();
+        measure();
+        for (int i = 0; i < 100; i++) {
+            int dimmer = 250 - i * 2;
+            onServer(() -> {
+                panels.forEach(pos -> ((LedPanelBlockEntity) level.getBlockEntity(pos)).applyDmxFrame(dimmer, 0));
+                return null;
+            });
+            ticks(1);
+        }
+        ticks(10);
+        tell("DMX fade on 200 panels", "screens", "blocks");
+        check(far.dimmers.isEmpty(), "a player 1000 blocks away is told about the wall");
+        place(far, 4);
+        until("the wall to reach who comes back", 20, () -> far.dimmers.size() >= panels.size());
+        for (Bot bot : bots) {
+            long wrong = panels.stream().filter(pos -> bot.dimmers.getOrDefault(pos, -1) != 52).count();
+            check(wrong == 0, bot.name + " sees " + wrong + " of 200 panels at the wrong level");
+        }
+    }
+
+    /** Four trusses on four motors each, run by four players from their pendants. */
+    private void hoists() throws Exception {
+        ServerLevel level = server.overworld();
+        List<List<BlockPos>> rigs = new ArrayList<>();
+        onServer(() -> {
+            for (int r = 0; r < 4; r++) {
+                BlockPos truss = RIG.offset(r * 12, 0, 0);
+                for (BlockPos pos : BlockPos.betweenClosed(truss, truss.offset(8, 0, 4))) {
+                    level.setBlock(pos, Blocks.OAK_PLANKS.defaultBlockState(), 3);
+                }
+                List<BlockPos> motors = List.of(truss.offset(0, 9, 0), truss.offset(8, 9, 0), truss.offset(0, 9, 4), truss.offset(8, 9, 4));
+                motors.forEach(pos -> level.setBlock(pos, NdiDisplays.CHAIN_HOIST.get().defaultBlockState(), 3));
+                rigs.add(motors);
+            }
+            return null;
+        });
+        List<BlockPos> all = rigs.stream().flatMap(List::stream).toList();
+        ticks(10);
+        for (int r = 0; r < 4; r++) {
+            Bot rigger = bots.get(r % bots.size());
+            for (BlockPos motor : rigs.get(r)) {
+                rigger.send(ChainHoistCommandPacket.configure(motor, 0, 16, 0.5F, "truss " + r));
+            }
+            rigger.send(ChainHoistCommandPacket.of(rigs.get(r).get(0), ChainHoistCommandPacket.Action.ATTACH));
+        }
+        ticks(20);
+        check(onServer(() -> all.stream().allMatch(pos -> hoist(level, pos).isAttached())), "not every motor holds its truss");
+        measure();
+        ticks(100);
+        tell("4 parked trusses", "blocks");
+        float before = onServer(() -> hoist(level, all.get(0)).getChainLength());
+        measure();
+        for (int r = 0; r < 4; r++) {
+            bots.get(r % bots.size()).send(ChainHoistCommandPacket.of(rigs.get(r).get(0), ChainHoistCommandPacket.Action.GROUP_UP));
+        }
+        ticks(80);
+        tell("4 trusses going up", "blocks");
+        for (int r = 0; r < 4; r++) {
+            bots.get(r % bots.size()).send(ChainHoistCommandPacket.of(rigs.get(r).get(0), ChainHoistCommandPacket.Action.GROUP_STOP));
+        }
+        ticks(20);
+        float[] there = onServer(() -> {
+            float[] out = new float[all.size()];
+            for (int i = 0; i < out.length; i++) {
+                out[i] = hoist(level, all.get(i)).getChainLength();
+            }
+            return out;
+        });
+        check(before - there[0] > 0.5F, "the trusses did not go up: " + before + " to " + there[0]);
+        for (Bot bot : bots) {
+            for (int i = 0; i < there.length; i++) {
+                float here = bot.chains.getOrDefault(all.get(i), -1F);
+                check(Math.abs(here - there[i]) < 0.01F, bot.name + " reads " + here + " on a motor at " + there[i]);
+            }
+        }
+    }
+
+    private static ChainHoistBlockEntity hoist(ServerLevel level, BlockPos pos) {
+        return (ChainHoistBlockEntity) level.getBlockEntity(pos);
+    }
+
+    /** One player's video to all the others, one of whom stops keeping up; then the sender leaves. */
+    private void relay() throws Exception {
+        byte[][] frames = new byte[30][];
+        for (int f = 0; f < frames.length; f++) {
+            int[] rgb = new int[960 * 540];
+            java.util.Random noise = new java.util.Random(f);
+            for (int i = 0; i < rgb.length; i++) {
+                rgb[i] = ((i % 960 + f * 16) / 4 & 0xFF) * 0x010001 + (noise.nextInt(48) << 8);
+            }
+            frames[f] = RelayCodec.encodeJpeg(rgb, 960, 540, 0.72F);
+        }
+        List<Bot> viewers = List.copyOf(bots.subList(1, bots.size()));
+        Bot feeder = bots.get(0);
+        Bot spare = bots.get(1);
+        Bot slow = bots.get(bots.size() - 1);
+        Map<Integer, Long> sentAt = new ConcurrentHashMap<>();
+        Map<Bot, AtomicInteger> got = new ConcurrentHashMap<>();
+        Map<Bot, Integer> newest = new ConcurrentHashMap<>();
+        List<Long> delays = java.util.Collections.synchronizedList(new ArrayList<>());
+        viewers.forEach(b -> got.put(b, new AtomicInteger()));
+        Bot.FrameSink sink = (bot, name, id, jpeg) -> {
+            if (!Arrays.equals(jpeg, frames[id % frames.length])) {
+                problems.add(bot.name + " got a damaged frame " + id);
+            }
+            Integer last = newest.put(bot, id);
+            if (last != null && last >= id) {
+                problems.add(bot.name + " got frame " + id + " after " + last);
+            }
+            if (bot != slow) {
+                delays.add(System.nanoTime() - sentAt.get(id));
+            }
+            got.get(bot).incrementAndGet();
+        };
+        viewers.forEach(b -> b.sink = sink);
+        feeder.send(new RelayOfferPacket(List.of(SOURCE)));
+        until("the server to list the source", 10, () -> feeder.packets("mod") > 0);
+        ticks(25);
+        viewers.forEach(b -> b.send(new RelaySubscribePacket(List.of(SOURCE))));
+        until("the server to ask for the picture", 10, () -> feeder.uploads.getOrDefault(SOURCE, false));
+        ticks(25);
+
+        memory("before the relay");
+        measure();
+        int next = 0;
+        int[] mark = new int[2];
+        for (int phase = 0; phase < 3; phase++) {
+            // keeping up, not reading for a while, keeping up again
+            slow.read(phase != 1);
+            mark[0] = got.get(slow).get();
+            for (int i = 0; i < (phase == 1 ? 300 : 150); i++, next++) {
+                if (next % 100 == 0) {
+                    viewers.forEach(b -> b.send(new RelaySubscribePacket(List.of(SOURCE))));
+                }
+                sentAt.put(next, System.nanoTime());
+                upload(feeder, next, frames[next % frames.length]);
+                Thread.sleep(33);
+            }
+            mark[1] = got.get(slow).get() - mark[0];
+            if (phase == 1) {
+                memory("while one player does not keep up");
+            }
+        }
+        Thread.sleep(500);
+        long[] sorted = delays.stream().mapToLong(Long::longValue).sorted().toArray();
+        tell("relay of " + next + " frames of " + frames[0].length / 1024 + " KB to " + viewers.size() + " players", "relay");
+        say("relay: %d to %d frames arrived; the slow player got %d; delay %.1f ms, worst 1%% %.1f ms",
+                viewers.stream().filter(b -> b != slow).mapToInt(b -> got.get(b).get()).min().orElse(0),
+                viewers.stream().filter(b -> b != slow).mapToInt(b -> got.get(b).get()).max().orElse(0), got.get(slow).get(),
+                sorted.length == 0 ? 0 : sorted[sorted.length / 2] / 1e6, sorted.length == 0 ? 0 : sorted[sorted.length * 99 / 100] / 1e6);
+        for (Bot bot : viewers) {
+            if (bot != slow) {
+                check(got.get(bot).get() > next * 9 / 10, bot.name + " got " + got.get(bot).get() + " of " + next + " frames");
+            }
+        }
+        check(newest.getOrDefault(slow, 0) > next - 30, "the slow player never caught up: frame " + newest.get(slow) + " of " + next);
+        check(got.get(slow).get() < next, "the slow player was sent everything, so nothing was skipped");
+
+        // The sender leaves: another player who has the source takes over.
+        spare.send(new RelayOfferPacket(List.of(SOURCE)));
+        ticks(25);
+        feeder.leave();
+        bots.remove(feeder);
+        until("another player to take over", 10, () -> spare.uploads.getOrDefault(SOURCE, false));
+        viewers.forEach(b -> b.sink = null);
+        viewers.forEach(b -> b.send(new RelaySubscribePacket(List.of())));
+        until("the picture to stop when nobody watches", 10, () -> !spare.uploads.get(SOURCE));
+    }
+
+    private static void upload(Bot from, int id, byte[] jpeg) {
+        int size = RelayChunkPacket.UPLOAD_CHUNK;
+        int count = (jpeg.length + size - 1) / size;
+        for (int i = 0; i < count; i++) {
+            from.send(new RelayChunkPacket(SOURCE, id, i, count, Arrays.copyOfRange(jpeg, i * size, Math.min(jpeg.length, (i + 1) * size))));
+        }
+    }
+
+    /** Everyone leaves at once, and someone comes back. */
+    private void leave() throws Exception {
+        for (Bot bot : bots) {
+            bot.leave();
+        }
+        until("the server to be empty", 20, () -> server.getPlayerCount() == 0);
+        bots.clear();
+        Bot back = enter("Crowd0", 0);
+        until("the wall to reach who comes back", 20, () -> back.dimmers.size() >= 200 && back.chains.size() >= 16);
+        check(back.dimmers.values().stream().allMatch(d -> d == 52), "the wall is at the wrong level for a new player");
+        bots.add(back);
+        ticks(40);
+        memory("after everyone left");
+        back.leave();
+    }
+}

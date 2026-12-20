@@ -2,7 +2,7 @@
 
 ![Vision switcher](/img/blocks/vision_switcher.png)
 
-ATEM-style desk: **eight NDI inputs**, a **program** bus and a **preview** bus, and real transitions. Right-click sits at the panel. The program output broadcasts whether or not anyone is at the desk.
+ATEM-style desk: **eight NDI inputs**, a **program** bus and a **preview** bus, and real transitions. The keys on the desk work where they stand: the preview and program rows, CUT, AUTO, FTB, the transition, the rate and ON AIR. Right-click beside them to sit at the panel. The program output broadcasts whether or not anyone is at the desk.
 
 CUT swaps the buses instantly. AUTO runs the selected transition (mix, dip to black, or wipe) over the set rate, then program and preview have traded places — flip-flop, like the hardware.
 
@@ -45,4 +45,4 @@ One [broadcast](/guide/multiplayer) client publishes. Bus state is server-author
 
 ## Integrations
 
-None required. Point walls at the switcher name the same way you would point them at OBS.
+With [RackWorks](/stage/rackworks), BNC cables feed the eight inputs and take the program out. Point walls at the switcher name the same way you would point them at OBS.

@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "facing=north,part=left": {
+      "model": "ndidisplays:block/ultrawide_monitor_left"
+    },
+    "facing=north,part=center": {
+      "model": "ndidisplays:block/ultrawide_monitor_center"
+    },
+    "facing=north,part=right": {
+      "model": "ndidisplays:block/ultrawide_monitor_right"
+    },
+    "facing=east,part=left": {
+      "model": "ndidisplays:block/ultrawide_monitor_left",
+      "y": 90
+    },
+    "facing=east,part=center": {
+      "model": "ndidisplays:block/ultrawide_monitor_center",
+      "y": 90
+    },
+    "facing=east,part=right": {
+      "model": "ndidisplays:block/ultrawide_monitor_right",
+      "y": 90
+    },
+    "facing=south,part=left": {
+      "model": "ndidisplays:block/ultrawide_monitor_left",
+      "y": 180
+    },
+    "facing=south,part=center": {
+      "model": "ndidisplays:block/ultrawide_monitor_center",
+      "y": 180
+    },
+    "facing=south,part=right": {
+      "model": "ndidisplays:block/ultrawide_monitor_right",
+      "y": 180
+    },
+    "facing=west,part=left": {
+      "model": "ndidisplays:block/ultrawide_monitor_left",
+      "y": 270
+    },
+    "facing=west,part=center": {
+      "model": "ndidisplays:block/ultrawide_monitor_center",
+      "y": 270
+    },
+    "facing=west,part=right": {
+      "model": "ndidisplays:block/ultrawide_monitor_right",
+      "y": 270
+    }
+  }
+}

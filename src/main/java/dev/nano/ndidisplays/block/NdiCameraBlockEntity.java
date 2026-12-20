@@ -1,25 +1,28 @@
 package dev.nano.ndidisplays.block;
 
 import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.compat.rackworks.Jack;
+import dev.nano.ndidisplays.compat.rackworks.VideoBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 
+import java.util.List;
+
 /**
  * Shared block entity for all camera rigs. Stores the NDI/output config
  * (server-authoritative, synced to clients) and computes the camera's view
  * position/rotation over time, including the jib sweep and track dolly motion.
  */
-public class NdiCameraBlockEntity extends BlockEntity {
+public class NdiCameraBlockEntity extends VideoBlockEntity {
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
@@ -27,8 +30,14 @@ public class NdiCameraBlockEntity extends BlockEntity {
     public record ViewState(Vec3 pos, float yaw, float pitch) {
     }
 
-    public static final int[] RES_W = {960, 1280, 1920};
-    public static final int[] RES_H = {540, 720, 1080};
+    /** The last two are 32:9, the shape of the ultrawide monitor. */
+    public static final int[] RES_W = {960, 1280, 1920, 2560, 5120};
+    public static final int[] RES_H = {540, 720, 1080, 720, 1440};
+
+    /** "1080p", or "1440p 32:9" for the wide ones. */
+    public static String resolutionName(int index) {
+        return RES_H[index] + "p" + (RES_W[index] > RES_H[index] * 2 ? " 32:9" : "");
+    }
 
     /** Matches the wire limit in {@code UpdateCameraConfigPacket} and the GUI edit box. */
     public static final int MAX_SOURCE_NAME = 128;
@@ -80,6 +89,33 @@ public class NdiCameraBlockEntity extends BlockEntity {
     private float trackSpeed = DEFAULT_TRACK_SPEED;
     private float trackColumn = DEFAULT_TRACK_COLUMN;
 
+    /**
+     * Driven by hand rather than moving by itself. Where the operator last had it, how fast it was
+     * going, and when that was: every client works out the rest, so a drive is a packet now and then.
+     * For a jib: degrees of swing from the way it faces, and of lift. For a dolly: metres of rail.
+     */
+    private boolean manual;
+    private double rigA;
+    private double rigB;
+    private float rigSpeedA;
+    private float rigSpeedB;
+    private long rigSince;
+    /** The operator repeats itself sooner than this; a rig nobody is driving any more stops. */
+    private static final int DRIVE_TICKS = 30;
+    /** Seconds the rig takes to settle into a new speed, so that it starts and stops softly. */
+    public static final double RIG_WEIGHT = 0.18;
+    /** Seconds over which it finds its way back into the automatic movement. */
+    private static final double RIG_RETURN = 2.5;
+
+    // Where the rig is drawn (not saved/synced)
+    private double shownA;
+    private double shownB;
+    private long shownNanos;
+    private Boolean shownAuto;
+    private double awayA;
+    private double awayB;
+    private long awayNanos;
+
     // Client-side PTZ easing state (not saved/synced)
     private float easedPan;
     private float easedTilt;
@@ -91,7 +127,7 @@ public class NdiCameraBlockEntity extends BlockEntity {
     private long trackCacheTime = Long.MIN_VALUE;
 
     public NdiCameraBlockEntity(BlockPos pos, BlockState state) {
-        super(NdiDisplays.CAMERA_BE.get(), pos, state);
+        super(NdiDisplays.CAMERA_BE.get(), pos, state, 0);
         tilt = defaultTilt();
     }
 
@@ -215,6 +251,7 @@ public class NdiCameraBlockEntity extends BlockEntity {
             }
         }
         setChanged();
+        videoOutChanged();
     }
 
     /** Live lens controls, independent of output and motion configuration. */
@@ -348,8 +385,87 @@ public class NdiCameraBlockEntity extends BlockEntity {
         float[] arm = getJibArmAngles(partialTick);
         double rad = Math.toRadians(arm[0]);
         Vec3 forward = new Vec3(-Math.sin(rad), 0.0, Math.cos(rad));
-        // Behind the pivot, a little below the arm — the counterweight end.
-        return pivot.add(forward.scale(-1.6)).add(0.0, -0.35, 0.0);
+        // Behind the pivot, at the counterweight end. A rider is drawn sitting well above their own
+        // position, so this is low enough to put them on the cushion and not in the air over it.
+        return pivot.add(forward.scale(-1.6)).add(0.0, -1.03, 0.0);
+    }
+
+    public boolean isManual() {
+        return manual;
+    }
+
+    /** Whether this kind of rig moves at all, and so can be stopped and driven. */
+    public boolean canDrive() {
+        return getKind() == CameraKind.JIB || getKind() == CameraKind.TRACK;
+    }
+
+    /** Where the rig is right now, in the terms {@link #drive} takes. */
+    public double[] rigPosition() {
+        if (getKind() == CameraKind.JIB) {
+            getJibArmAngles(0);
+        } else if (getKind() == CameraKind.TRACK) {
+            dollyDistance(0);
+        }
+        return new double[]{shownA, shownB};
+    }
+
+    /** Takes the rig over at a position and speed, or with {@code manual} false lets it go again. */
+    public void drive(boolean manual, double a, double b, float speedA, float speedB) {
+        if (!canDrive()) {
+            return;
+        }
+        this.manual = manual;
+        rigA = Double.isFinite(a) ? Mth.clamp(a, -1.0E6, 1.0E6) : 0;
+        rigB = Double.isFinite(b) ? Mth.clamp(b, JIB_MIN_ELEV, JIB_MAX_ELEV) : 0;
+        rigSpeedA = Clamps.f(speedA, -60, 60, 0);
+        rigSpeedB = Clamps.f(speedB, -60, 60, 0);
+        rigSince = level != null ? level.getGameTime() : 0;
+        setChanged();
+    }
+
+    /** The operator got out of the jib's seat: one that is worked by hand stays where they left it. */
+    public void leaveJibAt(float yaw, float elev) {
+        if (manual && level != null) {
+            drive(true, Mth.wrapDegrees(yaw - facingYaw(getFacing())), elev, 0, 0);
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
+        }
+    }
+
+    /**
+     * Moves what is drawn toward the operator's position, or along with the automatic movement.
+     *
+     * @param turn length of a full turn, in which case the short way round is taken; 0 for none
+     */
+    private void showRig(double autoA, double autoB, double turn, double minA, double maxA, float partialTick) {
+        long now = System.nanoTime();
+        boolean first = shownAuto == null;
+        if (manual) {
+            double t = level == null ? 0
+                    : Mth.clamp(level.getGameTime() - rigSince + partialTick, 0.0, DRIVE_TICKS) / 20.0;
+            double a = Mth.clamp(rigA + rigSpeedA * t, minA, maxA);
+            double b = Mth.clamp(rigB + rigSpeedB * t, JIB_MIN_ELEV, JIB_MAX_ELEV);
+            if (turn > 0) {
+                a = shownA + Math.IEEEremainder(a - shownA, turn);
+            }
+            double part = first ? 1.0 : 1.0 - Math.exp(-(now - shownNanos) / 1.0E9 / RIG_WEIGHT);
+            shownA += (a - shownA) * part;
+            shownB += (b - shownB) * part;
+        } else {
+            if (!first && !shownAuto) {
+                awayA = turn > 0 ? Math.IEEEremainder(shownA - autoA, turn) : shownA - autoA;
+                awayB = shownB - autoB;
+                awayNanos = now;
+            }
+            double t = Math.min(1.0, (now - awayNanos) / 1.0E9 / RIG_RETURN);
+            double left = first ? 0.0 : 1.0 - t * t * (3.0 - 2.0 * t);
+            if (first) {
+                awayA = awayB = 0.0;
+            }
+            shownA = autoA + awayA * left;
+            shownB = autoB + awayB * left;
+        }
+        shownAuto = !manual;
+        shownNanos = now;
     }
 
     /** Jib arm state: [armYawDeg, armElevDeg]. The arm sweeps and gently breathes. */
@@ -362,11 +478,16 @@ public class NdiCameraBlockEntity extends BlockEntity {
             // direction is deliberately not involved, so they can watch the shot while driving the
             // crane. The automatic sweep is suspended entirely — a crane that kept oscillating
             // under the operator would be unusable.
-            return seat.armAngles(partialTick);
+            float[] flown = seat.armAngles(partialTick);
+            shownA = Mth.wrapDegrees(flown[0] - facingYaw(getFacing()));
+            shownB = flown[1];
+            shownNanos = System.nanoTime();
+            shownAuto = false; // it goes back into the sweep from here, without a jump
+            return flown;
         }
-        float armYaw = facingYaw(getFacing()) + (float) (Math.sin(s * w) * jibSweep * 0.5);
-        float armElev = 20.0F + (float) (Math.sin(s * w * 0.5 + 0.8) * 10.0);
-        return new float[]{armYaw, armElev};
+        showRig(Math.sin(s * w) * jibSweep * 0.5, 20.0 + Math.sin(s * w * 0.5 + 0.8) * 10.0, 360.0,
+                Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, partialTick);
+        return new float[]{facingYaw(getFacing()) + (float) shownA, (float) shownB};
     }
 
     /**
@@ -394,7 +515,20 @@ public class NdiCameraBlockEntity extends BlockEntity {
         if (trackPath == null || !trackPath.isUsable()) {
             return new Vec3(worldPosition.getX() + 0.5, worldPosition.getY(), worldPosition.getZ() + 0.5);
         }
-        return trackPath.positionAt(motionSeconds(partialTick) * trackSpeed);
+        return trackPath.positionAt(dollyDistance(partialTick));
+    }
+
+    /** Metres along the rail, whoever is moving it. */
+    private double dollyDistance(float partialTick) {
+        ensureTrackScan();
+        if (trackPath == null || !trackPath.isUsable()) {
+            return 0.0;
+        }
+        boolean ring = trackPath.isLoop();
+        double length = trackPath.length();
+        showRig(trackPath.normalise(motionSeconds(partialTick) * trackSpeed), 0.0, ring ? length : 0.0,
+                ring ? Double.NEGATIVE_INFINITY : 0.0, ring ? Double.POSITIVE_INFINITY : length, partialTick);
+        return ring ? shownA : Mth.clamp(shownA, 0.0, length);
     }
 
     /**
@@ -407,7 +541,7 @@ public class NdiCameraBlockEntity extends BlockEntity {
         if (trackPath == null || !trackPath.isUsable()) {
             return facingYaw(getFacing());
         }
-        return trackPath.yawAt(motionSeconds(partialTick) * trackSpeed);
+        return trackPath.yawAt(dollyDistance(partialTick));
     }
 
     /** The camera eye position + rotation for capture and for the renderer's head aim. */
@@ -438,9 +572,8 @@ public class NdiCameraBlockEntity extends BlockEntity {
                 float yaw = baseYaw + pt[0];
                 float pitch = -pt[1];
                 Vec3 fwd = Vec3.directionFromRotation(pitch, yaw);
-                // Eye sits just in front of the lens (tilt pivot at y=0.50,
-                // glass at local +Z 0.24) so the feed is not the inside of the barrel.
-                return new ViewState(center.add(0, 0.50, 0).add(fwd.scale(0.26)), yaw, pitch);
+                // Just ahead of the glass, on the height of the tilt axis the head is drawn about.
+                return new ViewState(center.add(0, 0.42, 0).add(fwd.scale(0.26)), yaw, pitch);
             }
             case JIB -> {
                 float[] arm = getJibArmAngles(partialTick);
@@ -478,6 +611,35 @@ public class NdiCameraBlockEntity extends BlockEntity {
 
     // --- NBT / sync -------------------------------------------------------
 
+    // ------------------------------------------------------------------ SDI out (RackWorks' cables)
+
+    // Places from tools/models/cameras.py. None of them is on a part that moves.
+    private static final List<Jack> PTZ_JACK = List.of(Jack.camera(-6.4, 8.2, -22.8, 1.6));
+    private static final List<Jack> TRIPOD_JACK = List.of(Jack.camera(0.0, 75.0, -13.0, 1.6));
+    private static final List<Jack> JIB_JACK = List.of(Jack.camera(0.0, 44.0, -12.5, 1.6));
+    private static final List<Jack> TRACK_JACK = List.of(Jack.camera(0.0, 3.0, -19.0, 1.6));
+
+    @Override
+    public List<Jack> jacks() {
+        return switch (getKind()) {
+            case BROADCAST -> TRIPOD_JACK;
+            case PTZ -> PTZ_JACK;
+            case JIB -> JIB_JACK;
+            case TRACK -> TRACK_JACK;
+        };
+    }
+
+    /** The dolly's station is drawn the same way round whichever way the rig faces. */
+    @Override
+    public Direction jackFacing() {
+        return getKind() == CameraKind.TRACK ? Direction.SOUTH : getFacing();
+    }
+
+    @Override
+    public String videoOut() {
+        return getEffectiveSourceName();
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
@@ -494,6 +656,14 @@ public class NdiCameraBlockEntity extends BlockEntity {
         tag.putFloat("JibPeriod", jibPeriod);
         tag.putFloat("TrackSpeed", trackSpeed);
         tag.putFloat("TrackColumn", trackColumn);
+        tag.putBoolean("Manual", manual);
+        if (manual) {
+            tag.putDouble("RigA", rigA);
+            tag.putDouble("RigB", rigB);
+            tag.putFloat("RigSpeedA", rigSpeedA);
+            tag.putFloat("RigSpeedB", rigSpeedB);
+            tag.putLong("RigSince", rigSince);
+        }
     }
 
     /**
@@ -532,6 +702,9 @@ public class NdiCameraBlockEntity extends BlockEntity {
                 0.1F, 4.0F, DEFAULT_TRACK_SPEED);
         trackColumn = Clamps.f(tag.contains("TrackColumn") ? tag.getFloat("TrackColumn") : DEFAULT_TRACK_COLUMN,
                 0.0F, MAX_TRACK_COLUMN, DEFAULT_TRACK_COLUMN);
+        drive(tag.getBoolean("Manual"), tag.getDouble("RigA"), tag.getDouble("RigB"),
+                tag.getFloat("RigSpeedA"), tag.getFloat("RigSpeedB"));
+        rigSince = tag.getLong("RigSince");
     }
 
     @Override
@@ -566,7 +739,7 @@ public class NdiCameraBlockEntity extends BlockEntity {
                 box = box.minmax(trackPath.bounds().inflate(2.0));
             }
         }
-        return box;
+        return withCables(box);
     }
 
     @Override

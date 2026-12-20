@@ -2,7 +2,7 @@
 
 ![NDI router](/img/blocks/ndi_router.png)
 
-Publishes a **stable output name** and forwards whichever source is patched to it. Uses NDI routing — no decode, no re-encode, no extra GPU cost.
+A little square box that sits on a table or a front-of-house desk. It publishes a **stable output name** and forwards whichever source is patched to it. Uses NDI routing — no decode, no re-encode, no extra GPU cost.
 
 Rename the output once in OBS; re-patch the router when the show changes.
 
@@ -16,7 +16,7 @@ See [Recipes](/reference/recipes) (`ndi_router.json`).
 
 ## Configuration
 
-Right-click → output name, patched source, optional resolution metadata (`1280` / `1920` / `2560` width presets in code).
+Press the numbered keys on the front to pick a source; the small screen shows what is patched. Right-click anywhere else for the settings: output name, patched source and test pattern.
 
 ## NDI behavior
 
@@ -32,4 +32,4 @@ Routing still needs the Runtime. No LED simulation on the block itself.
 
 ## Integrations
 
-None required.
+Optional: [RackWorks](/stage/rackworks) adds two BNC inputs, one output, and a 1U version for racks.

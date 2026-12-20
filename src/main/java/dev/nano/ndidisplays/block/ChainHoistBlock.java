@@ -122,8 +122,12 @@ public class ChainHoistBlock extends HorizontalDirectionalBlock implements Entit
         }
 
         if (level.isClientSide) {
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
-                    dev.nano.ndidisplays.client.ClientHooks.openChainHoistConfig(pos));
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+                // the keys on it work by themselves; anywhere else opens the menu
+                if (player.isShiftKeyDown() || !dev.nano.ndidisplays.client.face.ControlFaces.press(pos)) {
+                    dev.nano.ndidisplays.client.ClientHooks.openChainHoistConfig(pos);
+                }
+            });
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

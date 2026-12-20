@@ -15,7 +15,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
 
@@ -26,7 +25,7 @@ import org.joml.Matrix4f;
  * takes it to air through the selected transition; program-bus keys hot-cut, as they do on a
  * real desk. Input assignment: select an input key, then pick its NDI source from the list.
  */
-public class SwitcherScreen extends Screen {
+public class SwitcherScreen extends NdiScreen {
 
     private static final int C_PANEL = 0xFF17171D;
     private static final int C_KEY = 0xFF2A2A34;
@@ -63,6 +62,11 @@ public class SwitcherScreen extends Screen {
     }
 
     private int topPad = 8;
+
+    @Override
+    protected boolean hasPanel() {
+        return false;
+    }
 
     @Override
     protected void init() {

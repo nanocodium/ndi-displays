@@ -40,4 +40,8 @@ One source per block. Use a [Multiview](/blocks/multiview) when you need 2×2 / 
 
 ## Integrations
 
-None required. Hung under a [Concert Stage Craft](/reference/integrations) truss, it rides the truss.
+With [RackWorks](/stage/rackworks), a BNC cable patches it directly. Hung under a [Concert Stage Craft](/reference/integrations) truss, it rides the truss.
+
+## Floor Wedge Monitor
+
+`ndidisplays:wedge_monitor` is the same screen in a wedge that lies on the stage, leaning back 50° so a performer can look down at it. It has the same menu, takes the NDI Config Card and has an SDI socket on its back. Craft it from a Pro Monitor over three iron ingots.

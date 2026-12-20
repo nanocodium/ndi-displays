@@ -1,23 +1,59 @@
 {
-    "parent": "block/block",
-    "textures": {
+  "parent": "minecraft:block/block",
+  "loader": "forge:composite",
+  "textures": {
+    "particle": "ndidisplays:block/led_panel_side"
+  },
+  "children": {
+    "shell": {
+      "parent": "minecraft:block/block",
+      "textures": {
         "front": "ndidisplays:block/led_panel_front",
-        "back": "ndidisplays:block/led_panel_back",
         "side": "ndidisplays:block/led_panel_side",
         "particle": "ndidisplays:block/led_panel_side"
-    },
-    "elements": [
+      },
+      "elements": [
         {
-            "from": [0, 0, 14],
-            "to": [16, 16, 16],
-            "faces": {
-                "north": { "texture": "#front" },
-                "south": { "texture": "#back" },
-                "east": { "texture": "#side" },
-                "west": { "texture": "#side" },
-                "up": { "texture": "#side" },
-                "down": { "texture": "#side" }
+          "from": [
+            0,
+            0,
+            14
+          ],
+          "to": [
+            16,
+            16,
+            16
+          ],
+          "faces": {
+            "east": {
+              "texture": "#side"
+            },
+            "west": {
+              "texture": "#side"
+            },
+            "up": {
+              "texture": "#side"
+            },
+            "down": {
+              "texture": "#side"
+            },
+            "north": {
+              "texture": "#front"
             }
+          }
         }
-    ]
+      ]
+    },
+    "back": {
+      "parent": "minecraft:block/block",
+      "loader": "forge:obj",
+      "model": "ndidisplays:meshes/led_panel_back.obj",
+      "flip_v": true,
+      "automatic_culling": false,
+      "textures": {
+        "atlas": "ndidisplays:block/led_cabinet_atlas",
+        "particle": "ndidisplays:block/led_panel_side"
+      }
+    }
+  }
 }

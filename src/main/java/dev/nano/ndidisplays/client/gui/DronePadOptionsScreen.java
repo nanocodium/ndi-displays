@@ -1,6 +1,7 @@
 package dev.nano.ndidisplays.client.gui;
 
 import dev.nano.ndidisplays.ClientConfig;
+import dev.nano.ndidisplays.client.DroneFlightControl;
 import dev.nano.ndidisplays.client.DroneGamepad;
 import dev.nano.ndidisplays.client.PadBinding;
 import dev.nano.ndidisplays.client.StickBinding;
@@ -13,8 +14,8 @@ import net.minecraftforge.common.ForgeConfigSpec;
 
 import javax.annotation.Nullable;
 
-/** Bind each drone action to a controller button or trigger. */
-public class DronePadOptionsScreen extends Screen {
+/** Bind each drone action to a controller button or trigger and pick the RC stick mode. */
+public class DronePadOptionsScreen extends NdiScreen {
 
     private final Screen parent;
     @Nullable
@@ -30,53 +31,68 @@ public class DronePadOptionsScreen extends Screen {
     @Override
     protected void init() {
         int cx = width / 2;
-        int left = cx - 160;
-        int y = 32;
+        int colLeft = cx - 210;
+        int colRight = cx + 6;
+        int topY = 26;
+        int rowStep = 21;
 
-        y = bindRow(left, y, "gui.ndidisplays.pad.climb", ClientConfig.DRONE_PAD_CLIMB);
-        y = bindRow(left, y, "gui.ndidisplays.pad.descend", ClientConfig.DRONE_PAD_DESCEND);
-        y = bindRow(left, y, "gui.ndidisplays.pad.exit", ClientConfig.DRONE_PAD_EXIT);
-        y = bindRow(left, y, "gui.ndidisplays.pad.waypoint", ClientConfig.DRONE_PAD_WAYPOINT);
-        y = bindRow(left, y, "gui.ndidisplays.pad.menu", ClientConfig.DRONE_PAD_MENU);
-        y = bindRow(left, y, "gui.ndidisplays.pad.path_play", ClientConfig.DRONE_PAD_PATH_PLAY);
-        y = bindRow(left, y, "gui.ndidisplays.pad.path_stop", ClientConfig.DRONE_PAD_PATH_STOP);
-        y += 6;
+        bindCell(colLeft, topY, "gui.ndidisplays.pad.climb", ClientConfig.DRONE_PAD_CLIMB);
+        bindCell(colRight, topY, "gui.ndidisplays.pad.descend", ClientConfig.DRONE_PAD_DESCEND);
+        bindCell(colLeft, topY + rowStep, "gui.ndidisplays.pad.mode_next", ClientConfig.DRONE_PAD_MODE_NEXT);
+        bindCell(colRight, topY + rowStep, "gui.ndidisplays.pad.mode_prev", ClientConfig.DRONE_PAD_MODE_PREV);
+        bindCell(colLeft, topY + rowStep * 2, "gui.ndidisplays.pad.brake", ClientConfig.DRONE_PAD_BRAKE);
+        bindCell(colRight, topY + rowStep * 2, "gui.ndidisplays.pad.gimbal_reset", ClientConfig.DRONE_PAD_GIMBAL_RESET);
+        bindCell(colLeft, topY + rowStep * 3, "gui.ndidisplays.pad.waypoint", ClientConfig.DRONE_PAD_WAYPOINT);
+        bindCell(colRight, topY + rowStep * 3, "gui.ndidisplays.pad.menu", ClientConfig.DRONE_PAD_MENU);
+        bindCell(colLeft, topY + rowStep * 4, "gui.ndidisplays.pad.path_play", ClientConfig.DRONE_PAD_PATH_PLAY);
+        bindCell(colRight, topY + rowStep * 4, "gui.ndidisplays.pad.path_stop", ClientConfig.DRONE_PAD_PATH_STOP);
+        bindCell(colLeft, topY + rowStep * 5, "gui.ndidisplays.pad.exit", ClientConfig.DRONE_PAD_EXIT);
 
-        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.pad.calibrate"),
-                b -> {
-                    if (minecraft != null) {
-                        minecraft.setScreen(new DroneStickCalibrateScreen(this));
-                    }
-                })
-                .bounds(left, y, 320, 20).build());
-        y += 24;
-        stickSummaryY = y;
-        y += 14;
+        int y = topY + rowStep * 6 + 4;
+
+        addRenderableWidget(CycleButton.builder(DroneFlightControl.StickMode::label)
+                .withValues(DroneFlightControl.StickMode.values())
+                .withInitialValue(ClientConfig.DRONE_STICK_MODE.get())
+                .create(colLeft, y, 204, 20, Component.translatable("gui.ndidisplays.pad.stick_mode"),
+                        (b, val) -> {
+                            ClientConfig.DRONE_STICK_MODE.set(val);
+                            ClientConfig.SPEC.save();
+                        }));
 
         addRenderableWidget(CycleButton.onOffBuilder(ClientConfig.DRONE_PAD_INVERT_LOOK_Y.get())
-                .create(left, y, 320, 20, Component.translatable("gui.ndidisplays.pad.invert_look"),
+                .create(colRight, y, 204, 20, Component.translatable("gui.ndidisplays.pad.invert_look"),
                         (b, val) -> {
                             ClientConfig.DRONE_PAD_INVERT_LOOK_Y.set(val);
                             ClientConfig.SPEC.save();
                         }));
-        y += 28;
+        y += 24;
+
+        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.pad.calibrate"),
+                        b -> {
+                            if (minecraft != null) {
+                                minecraft.setScreen(new DroneStickCalibrateScreen(this));
+                            }
+                        })
+                .bounds(colLeft, y, 420, 20).build());
+        y += 22;
+        stickSummaryY = y;
+        y += 12;
 
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.pad.reset"),
-                b -> resetDefaults())
-                .bounds(left, y, 156, 20).build());
+                        b -> resetDefaults())
+                .bounds(colLeft, y, 204, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose())
-                .bounds(left + 164, y, 156, 20).build());
+                .bounds(colRight, y, 204, 20).build());
     }
 
-    private int bindRow(int left, int y, String key, ForgeConfigSpec.ConfigValue<String> value) {
+    private void bindCell(int x, int y, String key, ForgeConfigSpec.ConfigValue<String> value) {
         addRenderableWidget(Button.builder(Component.translatable(key), b -> {})
-                .bounds(left, y, 156, 20).build()).active = false;
+                .bounds(x, y, 92, 19).build()).active = false;
         addRenderableWidget(Button.builder(bindLabel(value), b -> startListen(value))
-                .bounds(left + 164, y, 120, 20).build());
+                .bounds(x + 94, y, 88, 19).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.pad.clear"),
-                b -> save(value, "unbound"))
-                .bounds(left + 288, y, 32, 20).build());
-        return y + 22;
+                        b -> save(value, "unbound"))
+                .bounds(x + 184, y, 20, 19).build());
     }
 
     private Component bindLabel(ForgeConfigSpec.ConfigValue<String> value) {
@@ -100,18 +116,25 @@ public class DronePadOptionsScreen extends Screen {
     }
 
     private void resetDefaults() {
-        save(ClientConfig.DRONE_PAD_CLIMB, "button:0+axis:5");
-        save(ClientConfig.DRONE_PAD_DESCEND, "axis:4");
-        save(ClientConfig.DRONE_PAD_EXIT, "button:1+button:6");
-        save(ClientConfig.DRONE_PAD_WAYPOINT, "button:3");
-        save(ClientConfig.DRONE_PAD_MENU, "button:7");
-        save(ClientConfig.DRONE_PAD_PATH_PLAY, "unbound");
-        save(ClientConfig.DRONE_PAD_PATH_STOP, "unbound");
-        save(ClientConfig.DRONE_PAD_MOVE_STICK, "left");
-        save(ClientConfig.DRONE_PAD_LOOK_STICK, "right");
+        ClientConfig.DRONE_PAD_CLIMB.set("axis:5");
+        ClientConfig.DRONE_PAD_DESCEND.set("axis:4");
+        ClientConfig.DRONE_PAD_EXIT.set("button:1+button:6");
+        ClientConfig.DRONE_PAD_WAYPOINT.set("button:3");
+        ClientConfig.DRONE_PAD_MENU.set("button:7");
+        ClientConfig.DRONE_PAD_PATH_PLAY.set("unbound");
+        ClientConfig.DRONE_PAD_PATH_STOP.set("unbound");
+        ClientConfig.DRONE_PAD_MODE_NEXT.set("button:5");
+        ClientConfig.DRONE_PAD_MODE_PREV.set("button:4");
+        ClientConfig.DRONE_PAD_GIMBAL_RESET.set("button:10");
+        ClientConfig.DRONE_PAD_BRAKE.set("button:9");
+        ClientConfig.DRONE_STICK_MODE.set(DroneFlightControl.StickMode.FPS);
+        ClientConfig.DRONE_PAD_MOVE_STICK.set("left");
+        ClientConfig.DRONE_PAD_LOOK_STICK.set("right");
         ClientConfig.DRONE_PAD_GUID.set("");
         ClientConfig.DRONE_PAD_INVERT_LOOK_Y.set(false);
         ClientConfig.SPEC.save();
+        listening = null;
+        rebuildWidgets();
     }
 
     @Override
@@ -145,16 +168,19 @@ public class DronePadOptionsScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         StickBinding move = StickBinding.parse(ClientConfig.DRONE_PAD_MOVE_STICK.get());
         StickBinding look = StickBinding.parse(ClientConfig.DRONE_PAD_LOOK_STICK.get());
         graphics.drawCenteredString(font, Component.translatable("gui.ndidisplays.pad.stick_summary",
                         move.label(), look.label()),
                 width / 2, stickSummaryY, 0xA0A0A0);
-        Component hint = DroneGamepad.anyPadPresent()
-                ? Component.translatable("gui.ndidisplays.pad.hint")
-                : Component.translatable("gui.ndidisplays.pad.no_pad");
-        graphics.drawCenteredString(font, hint, width / 2, height - 18,
+        String padName = DroneGamepad.activePadName();
+        Component hint = padName != null
+                ? Component.translatable("gui.ndidisplays.pad.detected", padName)
+                : (DroneGamepad.anyPadPresent()
+                        ? Component.translatable("gui.ndidisplays.pad.hint")
+                        : Component.translatable("gui.ndidisplays.pad.no_pad"));
+        graphics.drawCenteredString(font, hint, width / 2, height - 14,
                 DroneGamepad.anyPadPresent() ? 0xA0A0A0 : 0xFF5555);
     }
 

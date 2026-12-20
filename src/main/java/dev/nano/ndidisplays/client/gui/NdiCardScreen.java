@@ -10,7 +10,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -22,7 +21,7 @@ import net.minecraft.world.item.ItemStack;
  * card holds a WorldEdit-style selection (sneak + right/left click two winches), an
  * extra button applies the source to every screen inside the box in one shot.
  */
-public class NdiCardScreen extends Screen {
+public class NdiCardScreen extends NdiScreen {
 
     private final InteractionHand hand;
 
@@ -188,7 +187,7 @@ public class NdiCardScreen extends Screen {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         int left = width / 2 - 132;
-        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         graphics.drawCenteredString(font,
                 Component.translatable("gui.ndidisplays.card.hint"), width / 2, 26, 0xA0A0A0);
         graphics.drawString(font, NdiManager.getStatus(), left, height - 20,

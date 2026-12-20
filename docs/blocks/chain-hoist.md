@@ -33,7 +33,7 @@ If attach fails, the motor faults and says why (empty hook, welded to the world,
 
 ## Pendant GUI
 
-Right-click the motor (empty hand, no sneak-place).
+The UP, STOP and DOWN buttons on the motor itself can be pressed directly. Right-click elsewhere on it (empty hand, no sneak-place) for the pendant.
 
 | Control | What it does |
 |---------|----------------|

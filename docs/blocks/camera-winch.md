@@ -12,9 +12,7 @@ Shaped: iron, string, piston. See [Recipes](/reference/recipes) (`camera_winch.j
 
 ## Configuration
 
-No processor GUI. Sneak + right-click with the [NDI Configuration Card](/items/ndi-config-card) to add this winch to the card (four slots). Right-click the [Active Cam Controller](/blocks/active-cam-controller) to bind the rig.
-
-Right-click empty-handed to see bound / unbound status.
+Right-click for its status, the length of its cable, and buttons to open or unlink its controller. Sneak + right-click with the [NDI Configuration Card](/items/ndi-config-card) to add this winch to the card (four slots). Right-click the [Active Cam Controller](/blocks/active-cam-controller) to bind the rig.
 
 ## NDI behavior
 

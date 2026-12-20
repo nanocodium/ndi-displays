@@ -1,107 +1,78 @@
 {
-    "__comment": "Blow-through cabinet: aluminium frame, 40 LED strip bars and the rear electronics spine; the strips sit just behind the wall's video face at z=14/16. The whole cabinet is kept: rear brace reaching about 0.3 into the block behind, floor foot, and the stacking lugs and guide cones that interlock with the tiles above and below.",
-    "loader": "forge:obj",
-    "model": "ndidisplays:meshes/blow_through_panel.obj",
-    "flip_v": true,
-    "render_type": "minecraft:cutout",
-    "textures": {
-        "atlas": "ndidisplays:block/blow_through_panel_atlas",
-        "particle": "ndidisplays:block/led_panel_side"
+  "parent": "minecraft:block/block",
+  "loader": "forge:obj",
+  "model": "ndidisplays:meshes/blow_through_panel.obj",
+  "flip_v": true,
+  "automatic_culling": false,
+  "textures": {
+    "atlas": "ndidisplays:block/blow_through_panel_atlas",
+    "particle": "ndidisplays:block/camera_dark"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        30,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.625,
+        0.625,
+        0.625
+      ]
     },
-    "display": {
-        "gui": {
-            "rotation": [
-                30,
-                225,
-                0
-            ],
-            "translation": [
-                0,
-                0,
-                0
-            ],
-            "scale": [
-                0.625,
-                0.625,
-                0.625
-            ]
-        },
-        "fixed": {
-            "rotation": [
-                0,
-                0,
-                0
-            ],
-            "scale": [
-                0.5,
-                0.5,
-                0.5
-            ]
-        },
-        "ground": {
-            "scale": [
-                0.25,
-                0.25,
-                0.25
-            ]
-        },
-        "thirdperson_righthand": {
-            "rotation": [
-                75,
-                45,
-                0
-            ],
-            "translation": [
-                0,
-                2.5,
-                0
-            ],
-            "scale": [
-                0.375,
-                0.375,
-                0.375
-            ]
-        },
-        "thirdperson_lefthand": {
-            "rotation": [
-                75,
-                45,
-                0
-            ],
-            "translation": [
-                0,
-                2.5,
-                0
-            ],
-            "scale": [
-                0.375,
-                0.375,
-                0.375
-            ]
-        },
-        "firstperson_righthand": {
-            "rotation": [
-                0,
-                45,
-                0
-            ],
-            "scale": [
-                0.4,
-                0.4,
-                0.4
-            ]
-        },
-        "firstperson_lefthand": {
-            "rotation": [
-                0,
-                225,
-                0
-            ],
-            "scale": [
-                0.4,
-                0.4,
-                0.4
-            ]
-        }
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "head": {
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.375,
+        0.375,
+        0.375
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
     }
+  }
 }

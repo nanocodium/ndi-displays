@@ -1,0 +1,19 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "M  ",
+        "III"
+    ],
+    "key": {
+        "M": {
+            "item": "ndidisplays:pro_monitor"
+        },
+        "I": {
+            "item": "minecraft:iron_ingot"
+        }
+    },
+    "result": {
+        "item": "ndidisplays:wedge_monitor",
+        "count": 1
+    }
+}

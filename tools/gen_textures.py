@@ -1,20 +1,16 @@
-"""Generates the mod's procedural textures at 4K.
+"""Generates the mod's procedural material tiles.
 
 Every texture in here is synthesised rather than painted, for two reasons: the geometry
 references materials (brushed metal, carbon weave, lens glass), not artwork, so the right
 source of truth is a material description; and it keeps the textures reproducible — rerun this
 script and the exact same bytes come out (all noise is seeded).
 
-Outputs, all 4096x4096 RGBA:
-  - textures/entity/camera_parts.png      8x8 atlas of 512px material tiles (see
-                                          CameraRenderer's tile constants for the index map)
-  - textures/block/camera_dark.png        camera body: panelled magnesium, seams + screws
-  - textures/block/camera_base.png        machined accessory metal, brushed + knurled bands
-  - textures/models/armor/camera_rig_layer_1.png
-                                          the worn shoulder rig (zones match ShoulderRigModel)
+Output: textures/entity/camera_parts.png, an 8x8 atlas of material tiles for the small boxes the
+renderers still draw themselves (lamps on the drone, the desk gear). The gear itself is in
+tools/models.
 
-The atlas can be any resolution because CameraRenderer's box() UVs are normalised fractions of
-the whole texture; 512px tiles just give those fractions real detail to land on.
+The atlas can be any resolution because the renderers' box() UVs are normalised fractions of
+the whole texture; 128px tiles just give those fractions real detail to land on.
 """
 
 import math
@@ -26,9 +22,8 @@ import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent / "src/main/resources/assets/ndidisplays"
 
-TILE = 512          # atlas tile edge, px
-ATLAS = TILE * 8    # 4096
-FULL = 4096         # standalone texture edge
+TILE = 128          # atlas tile edge, px
+ATLAS = TILE * 8
 
 
 # --------------------------------------------------------------------------- core helpers
@@ -372,94 +367,9 @@ def build_atlas() -> np.ndarray:
 
 # --------------------------------------------------------- standalone camera body textures
 
-def build_camera_dark() -> np.ndarray:
-    """Panelled camera body at full canvas: 4x4 panels, seams, screws, diagonal sheen."""
-    s = FULL
-    cell = s // 4
-    lum = 1.0 + (vnoise((s, s), 160, 41, octaves=5) - 0.5) * 0.14
-    x, y = coords((s, s))
-    lum *= 1.0 + 0.05 * np.sin((x + y) / s * math.pi)          # broad diagonal sheen
-    ex = np.minimum(x % cell, cell - 1 - (x % cell))
-    ey = np.minimum(y % cell, cell - 1 - (y % cell))
-    edge = np.minimum(ex, ey)
-    lum *= np.where(edge < cell * 0.006, 0.55, 1.0)
-    lum *= np.where((edge >= cell * 0.006) & (edge < cell * 0.014), 1.16, 1.0)
-    lum *= 0.85 + 0.15 * np.clip(edge / (cell * 0.10), 0, 1)
-    img = tint(lum, (31, 30, 28))
-    img = np.clip(img, 0, 255)
-    for cy in range(4):
-        for cx in range(4):
-            px, py = cx * cell + cell - 90, cy * cell + 90
-            d = np.hypot(x - px, y - py)
-            r = 42.0
-            rim = np.clip(1 - np.abs(d - r) / 18, 0, 1)
-            hole = np.clip(1 - d / (r * 0.62), 0, 1)
-            for i in range(3):
-                img[..., i] = img[..., i] * (1 - 0.55 * hole) + rim * 52
-    return img
-
-
-def build_camera_base() -> np.ndarray:
-    """Machined accessory metal: brushed grain with two knurled grip bands."""
-    s = FULL
-    lum = 0.9 + smooth_x(vnoise((s, s), 8, 51, octaves=2) - 0.5, 64) * 1.6
-    x, y = coords((s, s))
-    for band in (0.26, 0.70):
-        inband = np.abs(y / s - band) < 0.08
-        lum = np.where(inband, lum + np.sin(x / 34.0) * 0.16, lum)
-    img = tint(np.clip(lum, 0, 2) * top_light((s, s), 0.10), (96, 95, 92))
-    return np.clip(img, 0, 255)
-
-
-# --------------------------------------------------------------- the worn rig (armor layer)
-
-def build_armor() -> np.ndarray:
-    """Zones match the 128-space layout ShoulderRigModel's texOffs point into, scaled x32."""
-    k = FULL // 128
-    img = np.zeros((FULL, FULL, 3), np.float32)
-
-    def paint(zone, tile):
-        x0, y0, x1, y1 = [v * k for v in zone]
-        # each zone is painted at its native size so features scale with the zone
-        img[y0:y1, x0:x1] = _resize(tile, (y1 - y0, x1 - x0))
-
-    def _resize(tile, shape):
-        h, w = shape
-        ys = np.linspace(0, tile.shape[0] - 1, h).astype(np.int32)
-        xs = np.linspace(0, tile.shape[1] - 1, w).astype(np.int32)
-        return tile[ys][:, xs]
-
-    paint((0, 0, 64, 64), mat_panel(TILE * 2, (26, 28, 32), 61))            # body / lens
-    paint((64, 0, 128, 64), mat_brushed(TILE * 2, (74, 78, 86), 62))        # handle / rods
-    paint((0, 64, 64, 96), mat_vents(TILE, (52, 56, 62), 63, slots=6))      # battery grille
-    paint((64, 64, 96, 96), mat_brushed(TILE, (206, 122, 30), 64, streak=24))  # orange
-    paint((96, 64, 128, 96), mat_glow(TILE, (255, 74, 58), (44, 16, 14), 65))  # REC lamp
-    paint((0, 96, 64, 128), _knurl_ring())                                  # focus scale ring
-    paint((64, 96, 128, 128), mat_lcd(TILE, 67))                            # monitor face
-    return img
-
-
-def _knurl_ring() -> np.ndarray:
-    s = TILE
-    x, y = coords((s, s))
-    lum = 0.85 + np.sin(x / s * math.pi * 44) * 0.18 + (vnoise((s, s), 24, 66) - 0.5) * 0.06
-    img = tint(lum * top_light((s, s), 0.10), (188, 168, 78))
-    # focus ticks along the top edge, every third one long
-    for i in range(22):
-        tx = int(s * (0.02 + i * 0.045))
-        tl = 0.16 if i % 3 == 0 else 0.09
-        img[int(s * 0.04):int(s * tl), tx:tx + max(2, s // 128)] = (238, 232, 205)
-    return img
-
-
-# ------------------------------------------------------------------------------------ main
-
 def main():
     out = [
         (ROOT / "textures/entity/camera_parts.png", build_atlas()),
-        (ROOT / "textures/block/camera_dark.png", build_camera_dark()),
-        (ROOT / "textures/block/camera_base.png", build_camera_base()),
-        (ROOT / "textures/models/armor/camera_rig_layer_1.png", build_armor()),
     ]
     for path, img in out:
         n = write_png(path, img)

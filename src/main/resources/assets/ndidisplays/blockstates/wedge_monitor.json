@@ -1,0 +1,19 @@
+{
+    "variants": {
+        "facing=north": {
+            "model": "ndidisplays:block/wedge_monitor"
+        },
+        "facing=east": {
+            "model": "ndidisplays:block/wedge_monitor",
+            "y": 90
+        },
+        "facing=south": {
+            "model": "ndidisplays:block/wedge_monitor",
+            "y": 180
+        },
+        "facing=west": {
+            "model": "ndidisplays:block/wedge_monitor",
+            "y": 270
+        }
+    }
+}

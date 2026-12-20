@@ -13,12 +13,11 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.UUID;
 
-public class ActiveCamControllerScreen extends Screen {
+public class ActiveCamControllerScreen extends NdiScreen {
 
     private final ActiveCamControllerBlockEntity ctrl;
     private String source;
@@ -54,7 +53,7 @@ public class ActiveCamControllerScreen extends Screen {
     protected void init() {
         int cx = width / 2;
         int left = cx - 160;
-        int y = 28;
+        int y = 38;
 
         sourceBox = new EditBox(font, left, y, 200, 18,
                 Component.translatable("gui.ndidisplays.camera.source"));
@@ -62,11 +61,8 @@ public class ActiveCamControllerScreen extends Screen {
         sourceBox.setValue(source);
         sourceBox.setResponder(v -> source = v);
         addRenderableWidget(sourceBox);
-        addRenderableWidget(CycleButton.booleanBuilder(
-                        Component.translatable("gui.ndidisplays.camera.live"),
-                        Component.literal("Off"))
-                .withInitialValue(live)
-                .create(left + 208, y, 72, 18, Component.empty(), (b, v) -> live = v));
+        addRenderableWidget(CycleButton.onOffBuilder(live)
+                .create(left + 208, y, 112, 18, Component.translatable("gui.ndidisplays.camera.live"), (b, v) -> live = v));
         y += 24;
 
         addRenderableWidget(new FloatSlider(left, y, 110, workingHeight, 2, 80,
@@ -94,10 +90,18 @@ public class ActiveCamControllerScreen extends Screen {
         targetBox.setResponder(v -> targetName = v);
         addRenderableWidget(targetBox);
         y += 22;
-        Button threeD = Button.builder(Component.translatable("gui.ndidisplays.activecam.mode_3d"), b -> {})
-                .bounds(left, y, 160, 18).build();
-        threeD.active = false;
-        addRenderableWidget(threeD);
+        addRenderableWidget(CycleButton.<Integer>builder(r -> Component.literal(
+                        dev.nano.ndidisplays.block.NdiCameraBlockEntity.resolutionName(r)))
+                .withValues(0, 1, 2, 3, 4)
+                .withInitialValue(resolution)
+                .create(left, y, 160, 18, Component.translatable("gui.ndidisplays.camera.resolution"),
+                        (b, v) -> resolution = v));
+        addRenderableWidget(CycleButton.<Integer>builder(f -> Component.literal(f + " fps"))
+                .withValues(24, 30, 60)
+                .withInitialValue(fps >= 45 ? 60 : fps >= 27 ? 30 : 24)
+                .displayOnlyValue()
+                .create(left + 168, y, 140, 18, Component.translatable("gui.ndidisplays.camera.fps"),
+                        (b, v) -> fps = v));
         y += 28;
 
         int x = left;
@@ -123,7 +127,7 @@ public class ActiveCamControllerScreen extends Screen {
                         })
                 .bounds(left + 216, y, 100, 20).build());
         y += 26;
-        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.apply"), b -> apply(true))
+        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.winch.apply"), b -> apply(true))
                 .bounds(cx - 50, y, 100, 20).build());
     }
 
@@ -166,10 +170,10 @@ public class ActiveCamControllerScreen extends Screen {
         if (ctrl.getLevel() != null) {
             for (int i = 0; i < 4; i++) {
                 boolean ok = ctrl.winchConnected(ctrl.getLevel(), i);
-                g.drawString(font, Component.translatable(
+                textToFit(g, Component.translatable(
                                 ok ? "gui.ndidisplays.activecam.winch_ok"
-                                        : "gui.ndidisplays.activecam.winch_missing", i + 1).getString(),
-                        left + i * 80, y, ok ? 0x88FF88 : 0xFF8888, false);
+                                        : "gui.ndidisplays.activecam.winch_missing", i + 1),
+                        left + i * 81, y, 76, ok ? 0xFF88FF88 : 0xFFFF8888);
             }
             var pose = ActiveCamClientState.interpolated(ctrl.getBlockPos(), 1.0F);
             double cy = pose != null ? pose.y : ctrl.pose().y;
@@ -179,10 +183,10 @@ public class ActiveCamControllerScreen extends Screen {
                     left, y + 12, 0xC4B5FD, false);
         }
         g.drawString(font, Component.translatable("gui.ndidisplays.activecam.mode_2d").getString(),
-                left, 14, 0xC4B5FD, false);
+                left, 26, 0xC4B5FD, false);
         if (ctrl.isEStop()) {
             g.drawCenteredString(font, Component.translatable("gui.ndidisplays.activecam.estop_on"),
-                    width / 2, y, 0xFF5555);
+                    width / 2, y - 14, 0xFF5555);
         }
         super.render(g, mouseX, mouseY, partial);
     }

@@ -1,6 +1,8 @@
 package dev.nano.ndidisplays.client.computer;
 
+import dev.nano.ndidisplays.client.computer.OsUi.Icon;
 import net.minecraft.client.gui.GuiGraphics;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * The music player. The library is the game's own record collection, played positionally at the
@@ -9,7 +11,11 @@ import net.minecraft.client.gui.GuiGraphics;
  */
 class MusicApp extends OsApp {
 
+    private static final int ROW = 18;
+    private static final int[] COVERS = {0xFFE0468C, 0xFF2F7DF6, 0xFFE5642B, 0xFF22A06B, 0xFF8B5CF6, 0xFFC99A12, 0xFF1497A8};
+
     private int scroll;
+    private int at;
 
     MusicApp(ComputerOS os) {
         super(os);
@@ -22,51 +28,79 @@ class MusicApp extends OsApp {
 
     @Override
     int preferredW() {
-        return 230;
+        return 280;
     }
 
     @Override
     int preferredH() {
-        return 190;
+        return 220;
+    }
+
+    private static String[] words(int i) {
+        return ((String) ComputerOS.DISCS[i][0]).split(" — ", 2);
+    }
+
+    private void cover(GuiGraphics g, int i, int x, int y, int size) {
+        ui.round(g, x, y, size, size, size / 6.0F, COVERS[i % COVERS.length]);
+        float d = size * 0.7F;
+        ui.round(g, x + (size - d) / 2, y + (size - d) / 2, d, d, d / 2, 0xFF15171C);
+        ui.round(g, x + size * 0.38F, y + size * 0.38F, size * 0.24F, size * 0.24F, size, ComputerOS.lighter(COVERS[i % COVERS.length]));
+    }
+
+    private void play(int i) {
+        at = Math.floorMod(i, ComputerOS.DISCS.length);
+        os.playDisc(at);
     }
 
     @Override
     void render(GuiGraphics g, int w, int h) {
-        // now playing bar
-        g.fill(0, 0, w, 16, ComputerOS.C_WIN2);
-        if (os.nowPlayingIdx >= 0 && os.discPlaying()) {
-            g.drawString(os.font, "> " + os.font.plainSubstrByWidth(
-                    (String) ComputerOS.DISCS[os.nowPlayingIdx][0], w - 46), 4, 4,
-                    ComputerOS.C_ACCENT, false);
-            g.fill(w - 38, 2, w - 4, 14, ComputerOS.C_RED);
-            g.drawString(os.font, "Stop", w - 34, 4, 0xFFFFFFFF, false);
-        } else {
-            g.drawString(os.font, "stopped — pick a record", 4, 4, ComputerOS.C_DIM, false);
-        }
-
-        int y = 20 - scroll;
+        boolean playing = os.nowPlayingIdx >= 0 && os.discPlaying();
+        int bar = h - 42;
+        ui.clip(g, 0, 0, w, bar);
+        scroll = scrollbar(g, w - 5, 2, bar - 4, ComputerOS.DISCS.length * ROW + 4, scroll);
         for (int i = 0; i < ComputerOS.DISCS.length; i++) {
-            if (y > 6 && y < h) {
-                boolean current = i == os.nowPlayingIdx;
-                g.drawString(os.font, (current ? "> " : "  ") + os.font.plainSubstrByWidth(
-                        (String) ComputerOS.DISCS[i][0], w - 14), 4, y,
-                        current ? ComputerOS.C_ACCENT : ComputerOS.C_TEXT, false);
+            int y = 4 + i * ROW - scroll;
+            if (y < -ROW || y >= bar) {
+                continue;
             }
-            y += 12;
+            boolean mine = playing && i == os.nowPlayingIdx;
+            if (mine || over(4, y, w - 14, ROW - 1) && my < bar) {
+                ui.round(g, 4, y, w - 14, ROW - 1, 4, ComputerOS.C_KEY);
+            }
+            cover(g, i, 8, y + 2, 13);
+            ui.text(g, words(i)[1], 28, y + 4, mine ? ComputerOS.lighter(os.accent()) : ComputerOS.C_TEXT);
+            ui.text(g, words(i)[0], w - 18 - ui.font.width(words(i)[0]), y + 4, ComputerOS.C_DIM);
+            int n = i;
+            if (y < bar - 4 && y + ROW > 0) {
+                hit(4, Math.max(0, y), w - 14, ROW - 1, () -> play(n));
+            }
         }
+        ui.unclip(g);
+
+        g.fill(0, bar, w, h, ComputerOS.C_BAR);
+        g.fill(0, bar, w, bar + 1, ComputerOS.C_EDGE);
+        cover(g, at, 6, bar + 6, 30);
+        ui.text(g, words(at)[1], 44, bar + 11, w - 120, ComputerOS.C_TEXT);
+        ui.text(g, playing ? words(at)[0] : "Not playing", 44, bar + 23, w - 120, ComputerOS.C_DIM);
+        iconButton(g, w - 70, bar + 12, 18, Icon.PREVIOUS, false, () -> play(at - 1));
+        iconButton(g, w - 48, bar + 10, 22, playing ? Icon.STOP : Icon.PLAY, true, () -> {
+            if (playing) {
+                os.stopDisc();
+            } else {
+                play(at);
+            }
+        });
+        iconButton(g, w - 22, bar + 12, 18, Icon.NEXT, false, () -> play(at + 1));
     }
 
     @Override
-    void mouseDown(int x, int y, int button) {
-        if (y < 16) {
-            if (x >= preferredW() - 42) {
+    void keyDown(int key, int mods) {
+        if (key == GLFW.GLFW_KEY_SPACE) {
+            if (os.discPlaying()) {
                 os.stopDisc();
+            } else {
+                play(at);
             }
-            return;
-        }
-        int idx = (y + scroll - 20) / 12;
-        if (idx >= 0 && idx < ComputerOS.DISCS.length) {
-            os.playDisc(idx);
         }
     }
 
@@ -78,7 +112,6 @@ class MusicApp extends OsApp {
 
     @Override
     void scroll(double amount) {
-        scroll = ComputerOS.clamp(scroll - (int) Math.signum(amount) * 24, 0,
-                Math.max(0, ComputerOS.DISCS.length * 12 - 100));
+        scroll -= (int) Math.signum(amount) * ROW;
     }
 }

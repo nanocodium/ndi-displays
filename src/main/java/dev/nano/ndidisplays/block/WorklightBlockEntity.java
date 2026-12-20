@@ -99,6 +99,13 @@ public class WorklightBlockEntity extends BlockEntity {
         }
     }
 
+    /** A lit lamp also draws the glow around it. */
+    @Override
+    public net.minecraft.world.phys.AABB getRenderBoundingBox() {
+        var block = new net.minecraft.world.phys.AABB(worldPosition);
+        return isLit() ? block.inflate(5.0) : block;
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);

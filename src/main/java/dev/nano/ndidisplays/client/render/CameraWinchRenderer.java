@@ -28,6 +28,10 @@ public class CameraWinchRenderer implements BlockEntityRenderer<CameraWinchBlock
     public void render(CameraWinchBlockEntity be, float partialTick, PoseStack poseStack,
                        MultiBufferSource buffers, int packedLight, int packedOverlay) {
         BlockPos ctrlPos = be.getControllerPos();
+        ActiveCamPose cam = ctrlPos == null ? null : ActiveCamClientState.interpolated(ctrlPos, partialTick);
+        Vec3 spool = ActiveCamBounds.drumOf(be.getBlockPos());
+        dev.nano.ndidisplays.client.face.ControlFaces.cameraWinch(be,
+                cam == null ? -1 : gondolaAttach(cam.position(), spool).distanceTo(spool), poseStack, buffers);
         if (ctrlPos == null || be.getLevel() == null) {
             return;
         }

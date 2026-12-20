@@ -17,7 +17,7 @@ public record CameraAimPacket(BlockPos pos, float pan, float tilt, float fov) {
         context.get().enqueueWork(() -> {
             var player = context.get().getSender();
             if (player == null || !Float.isFinite(m.pan) || !Float.isFinite(m.tilt)
-                    || !Float.isFinite(m.fov) || !NetworkHandler.mayConfigure(player, m.pos)) return;
+                    || !Float.isFinite(m.fov) || !NetworkHandler.mayOperateCamera(player, m.pos)) return;
             var level = player.serverLevel();
             if (level.getBlockEntity(m.pos) instanceof NdiCameraBlockEntity camera) {
                 camera.aim(m.pan, m.tilt, m.fov);

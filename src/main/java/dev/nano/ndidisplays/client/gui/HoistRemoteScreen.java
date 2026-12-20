@@ -123,6 +123,7 @@ public class HoistRemoteScreen extends Screen {
 
     @Override
     protected void init() {
+        font = SmoothFont.menus();
         int x = left();
         int y = top();
 
@@ -231,6 +232,7 @@ public class HoistRemoteScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderBackground(g);
+        font = SmoothFont.menus();
         int x = left();
         int y = top();
 
@@ -426,7 +428,7 @@ public class HoistRemoteScreen extends Screen {
                 case DOWN -> triangleV(g, cx, cy, 9, 11, false, mark);
                 case LEFT -> triangleH(g, cx, cy, 8, 6, true, glyphColour);
                 case RIGHT -> triangleH(g, cx, cy, 8, 6, false, glyphColour);
-                case LABEL -> g.drawCenteredString(Minecraft.getInstance().font, getMessage(),
+                case LABEL -> g.drawCenteredString(SmoothFont.menus(), getMessage(),
                         cx, cy - 4, mark);
             }
         }

@@ -14,7 +14,7 @@ import net.minecraft.world.phys.AABB;
 
 import javax.annotation.Nullable;
 
-public class LedPanelBlockEntity extends BlockEntity implements DmxScreen {
+public class LedPanelBlockEntity extends BlockEntity implements DmxScreen.Panel {
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
@@ -270,9 +270,15 @@ public class LedPanelBlockEntity extends BlockEntity implements DmxScreen {
             acceptWallDmx(dimmer, slot);
             return;
         }
+        // Every panel patched to the console brings the same frame: the first one does the work.
+        if (dmx.alreadyApplied(wall, dimmer, slot) && dmx.getDimmer() == dimmer
+                && (slot == null || slot.equals(sourceName) && testPattern == 0)) {
+            return;
+        }
         for (BlockPos p : WallScanner.allPanels(wall)) {
             if (level.getBlockEntity(p) instanceof LedPanelBlockEntity panel) {
                 panel.acceptWallDmx(dimmer, slot);
+                panel.dmx.markApplied(wall, dimmer, slot);
             }
         }
     }
@@ -285,11 +291,16 @@ public class LedPanelBlockEntity extends BlockEntity implements DmxScreen {
             testPattern = 0;
             changed = true;
         }
-        if (changed && level != null) {
-            setChanged();
-            BlockState state = getBlockState();
-            level.sendBlockUpdated(worldPosition, state, state, 3);
+        if (changed) {
+            dev.nano.ndidisplays.net.ScreenDmxSync.queue(this);
         }
+    }
+
+    @Override
+    public void readDmx(int dimmer, String source, int pattern) {
+        dmx.setDimmer(dimmer);
+        sourceName = Clamps.name(source, MAX_SOURCE_NAME);
+        testPattern = Clamps.i(pattern, 0, PATTERN_COUNT - 1);
     }
 
     @Override

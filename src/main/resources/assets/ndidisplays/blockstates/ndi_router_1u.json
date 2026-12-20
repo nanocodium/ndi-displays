@@ -1,0 +1,8 @@
+{
+    "variants": {
+        "facing=north": { "model": "ndidisplays:block/ndi_router_1u" },
+        "facing=east": { "model": "ndidisplays:block/ndi_router_1u", "y": 90 },
+        "facing=south": { "model": "ndidisplays:block/ndi_router_1u", "y": 180 },
+        "facing=west": { "model": "ndidisplays:block/ndi_router_1u", "y": 270 }
+    }
+}

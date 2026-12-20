@@ -40,8 +40,11 @@ public final class ClientSetup {
      */
     public static ShaderInstance projectorBlendShader;
 
-    /** The projector's beam haze: vanilla position_color with an additive blend in its JSON. */
+    /** The projector's light in the air. */
     public static ShaderInstance beamShader;
+
+    /** Lit haze round a work light. */
+    public static ShaderInstance glowShader;
 
     /** Layer the worn shoulder rig's geometry is baked into. */
     public static final net.minecraft.client.model.geom.ModelLayerLocation SHOULDER_RIG_LAYER =
@@ -52,6 +55,12 @@ public final class ClientSetup {
     private static dev.nano.ndidisplays.client.render.ShoulderRigModel shoulderRig;
 
     private ClientSetup() {
+    }
+
+    @SubscribeEvent
+    public static void registerGearTextures(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
+        event.enqueueWork(dev.nano.ndidisplays.client.render.GearTexture::register);
+        event.enqueueWork(dev.nano.ndidisplays.compat.rackworks.RackworksCompat::registerClient);
     }
 
     @SubscribeEvent
@@ -124,8 +133,12 @@ public final class ClientSetup {
                 ctx -> new dev.nano.ndidisplays.client.render.ComputerRenderer());
         event.registerBlockEntityRenderer(NdiDisplays.PRO_MONITOR_BE.get(),
                 ctx -> new dev.nano.ndidisplays.client.render.ProMonitorRenderer());
-        event.registerBlockEntityRenderer(NdiDisplays.RACK_BE.get(),
-                ctx -> new dev.nano.ndidisplays.client.render.RackRenderer());
+        event.registerBlockEntityRenderer(NdiDisplays.ROUTER_BE.get(),
+                ctx -> new dev.nano.ndidisplays.client.face.ControlFaceRenderer<>());
+        event.registerBlockEntityRenderer(NdiDisplays.SWITCHER_BE.get(),
+                ctx -> new dev.nano.ndidisplays.client.face.ControlFaceRenderer<>());
+        event.registerBlockEntityRenderer(NdiDisplays.ACTIVE_CAM_CONTROLLER_BE.get(),
+                ctx -> new dev.nano.ndidisplays.client.face.ControlFaceRenderer<>());
         event.registerBlockEntityRenderer(NdiDisplays.WORKLIGHT_BE.get(),
                 ctx -> new dev.nano.ndidisplays.client.render.WorklightRenderer());
     }
@@ -165,7 +178,12 @@ public final class ClientSetup {
         event.registerShader(
                 new ShaderInstance(event.getResourceProvider(),
                         new ResourceLocation(NdiDisplays.MODID, "beam"),
-                        DefaultVertexFormat.POSITION_COLOR),
+                        DefaultVertexFormat.POSITION),
                 shader -> beamShader = shader);
+        event.registerShader(
+                new ShaderInstance(event.getResourceProvider(),
+                        new ResourceLocation(NdiDisplays.MODID, "glow"),
+                        DefaultVertexFormat.POSITION_TEX_COLOR),
+                shader -> glowShader = shader);
     }
 }

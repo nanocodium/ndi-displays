@@ -12,6 +12,8 @@ import me.walkerknapp.devolay.DevolayReceiver;
 import me.walkerknapp.devolay.DevolayVideoFrame;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL12C;
+import org.lwjgl.opengl.GL15C;
+import org.lwjgl.opengl.GL21C;
 import org.lwjgl.opengl.GL30C;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
@@ -52,12 +54,40 @@ public class NdiStream {
     /** Receivers nothing uses any more: kept, not destroyed, until the game exits. */
     private static final java.util.Queue<DevolayReceiver> ABANDONED = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
+    /** One picture in memory. {@code users} counts whoever is reading or filling it right now. */
+    private static final class Frame {
+        ByteBuffer data;
+        int width;
+        int height;
+        int stride;
+        long seq;
+        int users;
+    }
+
+    /** Guards the fields below and every {@link Frame#users}; never held while pixels are copied. */
     private final Object frameLock = new Object();
-    private ByteBuffer frameData;
-    private int frameWidth;
-    private int frameHeight;
-    private int frameStride;
-    private boolean frameDirty;
+    private final java.util.List<Frame> frames = new java.util.ArrayList<>(3);
+    /** The newest complete picture, or null before the first. */
+    private Frame latest;
+    private long frameSeq;
+    private boolean closed;
+
+    /** Copies pictures into the graphics driver's memory, off the render thread. */
+    private static final java.util.concurrent.ExecutorService COPIERS =
+            java.util.concurrent.Executors.newFixedThreadPool(2, r -> {
+                Thread t = new Thread(r, "NDI-Upload");
+                t.setDaemon(true);
+                return t;
+            });
+
+    // Render thread only. A picture goes to the GPU in two steps: a copier fills the mapped pixel
+    // buffer, then a later frame hands the finished buffer to the texture.
+    private int pbo;
+    private java.util.concurrent.Future<?> copying;
+    private int copyWidth;
+    private int copyHeight;
+    private int copyStride;
+    private long copySeq;
 
     private int glId;
     private int allocatedWidth = -1;
@@ -65,12 +95,168 @@ public class NdiStream {
     private ResourceLocation textureLocation;
     private static int nextTextureIndex = 0;
 
+    /** Server relay source name this stream is fed from, or null for a local NDI receiver. */
+    private final String relayName;
+    private final long createdAt = System.currentTimeMillis();
+    private long uploadedFrameSeq;
+
+    /** Render-thread revision: changes only when the texture pixels change. */
+    public long getUploadedFrameSequence() {
+        return uploadedFrameSeq;
+    }
+
+    /** A frame to fill, held for the caller, or null once the stream is closed. */
+    private Frame startFrame(int size) {
+        synchronized (frameLock) {
+            if (closed) {
+                return null;
+            }
+            Frame free = null;
+            for (Frame frame : frames) {
+                if (frame != latest && frame.users == 0) {
+                    free = frame;
+                    break;
+                }
+            }
+            if (free == null) {
+                free = new Frame();
+                frames.add(free);
+            }
+            if (free.data == null || free.data.capacity() < size) {
+                MemoryUtil.memFree(free.data);
+                free.data = null;
+                free.data = MemoryUtil.memAlloc(size);
+            }
+            free.users = 1;
+            return free;
+        }
+    }
+
+    private void finishFrame(Frame frame, int width, int height, int stride) {
+        synchronized (frameLock) {
+            frame.width = width;
+            frame.height = height;
+            frame.stride = stride;
+            frame.seq = ++frameSeq;
+            latest = frame;
+            release(frame);
+        }
+    }
+
+    /** The newest picture if it is not {@code seen} already, held until {@link #release}. */
+    private Frame hold(long seen) {
+        synchronized (frameLock) {
+            if (closed || latest == null || latest.seq == seen) {
+                return null;
+            }
+            latest.users++;
+            return latest;
+        }
+    }
+
+    private void release(Frame frame) {
+        synchronized (frameLock) {
+            if (--frame.users == 0 && closed) {
+                MemoryUtil.memFree(frame.data);
+                frame.data = null;
+            }
+        }
+    }
+
     NdiStream(String requestedName) {
         this.requestedName = requestedName;
+        this.relayName = null;
         this.thread = new Thread(this::run, "NDI-Receive-" + requestedName);
         this.thread.setDaemon(true);
         ALIVE.add(this);
         this.thread.start();
+    }
+
+    /**
+     * A stream with no NDI receiver behind it: frames arrive from the Minecraft server's
+     * relay through {@link #pushFrame}. This is what lets a player with no NDI runtime, or
+     * no route to the source's LAN, still see the picture.
+     */
+    private NdiStream(String requestedName, String relayName) {
+        this.requestedName = requestedName;
+        this.relayName = relayName;
+        this.thread = null;
+    }
+
+    static NdiStream relayed(String requestedName, String relayName) {
+        return new NdiStream(requestedName, relayName);
+    }
+
+    public boolean isRelayed() {
+        return relayName != null;
+    }
+
+    /** The relay source name, or null for a local receiver. */
+    public String getRelayName() {
+        return relayName;
+    }
+
+    long getCreatedAt() {
+        return createdAt;
+    }
+
+    /** Whether a frame has ever reached the back buffer (local or relayed). */
+    public boolean hasFrame() {
+        synchronized (frameLock) {
+            return latest != null;
+        }
+    }
+
+    /**
+     * Relay input: a tightly packed BGRA frame decoded from the server's stream. Copied
+     * into the same back buffer a local receiver fills, so renderers cannot tell the two
+     * apart.
+     */
+    public void pushFrame(ByteBuffer bgra, int width, int height) {
+        if (width <= 0 || height <= 0 || width > MAX_DIMENSION || height > MAX_DIMENSION) {
+            return;
+        }
+        int size = width * height * 4;
+        if (bgra.remaining() < size) {
+            return;
+        }
+        fill(bgra, size, width, height, width * 4);
+    }
+
+    private void fill(ByteBuffer src, int size, int width, int height, int stride) {
+        Frame frame = startFrame(size);
+        if (frame == null) {
+            return;
+        }
+        ByteBuffer from = src.duplicate(); // the relay's is an ordinary Java array, NDI's is native memory
+        from.limit(from.position() + size);
+        frame.data.clear();
+        frame.data.put(from).flip();
+        finishFrame(frame, width, height, stride);
+    }
+
+    /** Looks at a frame while it is held; {@code bgra} must not be kept. */
+    public interface FrameReader {
+        void read(ByteBuffer bgra, int width, int height, int stride) throws Exception;
+    }
+
+    /**
+     * Shows {@code reader} the newest frame, unless that is still number {@code afterSeq}. Frames keep
+     * arriving meanwhile: nothing waits for the reader.
+     *
+     * @return the number of the newest frame the reader has seen
+     */
+    public long readNewest(long afterSeq, FrameReader reader) throws Exception {
+        Frame frame = hold(afterSeq);
+        if (frame == null) {
+            return afterSeq;
+        }
+        try {
+            reader.read(frame.data, frame.width, frame.height, frame.stride);
+            return frame.seq;
+        } finally {
+            release(frame);
+        }
     }
 
     void touch() {
@@ -83,7 +269,7 @@ public class NdiStream {
 
     public boolean hasVideo() {
         synchronized (frameLock) {
-            return frameData != null || allocatedWidth > 0;
+            return latest != null || allocatedWidth > 0;
         }
     }
 
@@ -233,83 +419,112 @@ public class NdiStream {
             logBadGeometryOnce(width, height, stride);
             return;
         }
-        int size = (int) required;
-        synchronized (frameLock) {
-            if (!running) {
-                // shutdown() has already freed frameData under this lock; allocating a
-                // replacement here would leak it, since nothing will free it again.
+        fill(src, (int) required, width, height, stride);
+    }
+
+    /**
+     * Render thread only: brings the newest captured frame into the GL texture, over two calls.
+     * Nothing here copies pixels or waits for anyone who does, so a 4K source costs the game no
+     * more than a small one; the picture is one game frame later for it.
+     */
+    public void uploadIfNeeded() {
+        RenderSystem.assertOnRenderThread();
+        if (copying != null) {
+            if (!copying.isDone()) {
                 return;
             }
-            if (frameData == null || frameData.capacity() < size) {
-                if (frameData != null) {
-                    MemoryUtil.memFree(frameData);
-                }
-                frameData = MemoryUtil.memAlloc(size);
+            finishUpload();
+        }
+        Frame frame = hold(copySeq);
+        if (frame == null) {
+            return;
+        }
+        copySeq = frame.seq;
+        copyWidth = frame.width;
+        copyHeight = frame.height;
+        copyStride = frame.stride;
+        // Belt and braces: OpenGL cannot bounds-check what we hand it, so verify the exact byte
+        // span really is inside the buffer. Dropping a frame is always better than a native crash.
+        int size = frame.data.limit();
+        long needed = (long) (copyHeight - 1) * (copyStride / 4) * 4L + (long) copyWidth * 4L;
+        if (needed > size) {
+            logBadGeometryOnce(copyWidth, copyHeight, copyStride);
+            release(frame);
+            return;
+        }
+        if (pbo == 0) {
+            pbo = GL15C.glGenBuffers();
+        }
+        GL15C.glBindBuffer(GL21C.GL_PIXEL_UNPACK_BUFFER, pbo);
+        // Fresh storage every time: the driver may still be reading the last picture out of the old.
+        GL15C.glBufferData(GL21C.GL_PIXEL_UNPACK_BUFFER, size, GL15C.GL_STREAM_DRAW);
+        ByteBuffer mapped = GL30C.glMapBufferRange(GL21C.GL_PIXEL_UNPACK_BUFFER, 0, size,
+                GL30C.GL_MAP_WRITE_BIT | GL30C.GL_MAP_INVALIDATE_BUFFER_BIT);
+        GL15C.glBindBuffer(GL21C.GL_PIXEL_UNPACK_BUFFER, 0);
+        if (mapped == null) {
+            try {
+                toTexture(frame.data);
+            } finally {
+                release(frame);
             }
-            frameData.clear();
-            int oldLimit = src.limit();
-            src.limit(src.position() + size);
-            frameData.put(src);
-            src.limit(oldLimit);
-            frameData.flip();
-            frameWidth = width;
-            frameHeight = height;
-            frameStride = stride;
-            frameDirty = true;
+            return;
+        }
+        copying = COPIERS.submit(() -> {
+            try {
+                MemoryUtil.memCopy(MemoryUtil.memAddress(frame.data), MemoryUtil.memAddress(mapped), size);
+            } finally {
+                release(frame);
+            }
+        });
+    }
+
+    private void finishUpload() {
+        copying = null;
+        GL15C.glBindBuffer(GL21C.GL_PIXEL_UNPACK_BUFFER, pbo);
+        try {
+            if (GL15C.glUnmapBuffer(GL21C.GL_PIXEL_UNPACK_BUFFER)) {
+                toTexture(null);
+            }
+        } finally {
+            // Vanilla uploads from plain memory and would read this buffer instead.
+            GL15C.glBindBuffer(GL21C.GL_PIXEL_UNPACK_BUFFER, 0);
         }
     }
 
-    /** Render thread only: pushes the newest captured frame into the GL texture. */
-    public void uploadIfNeeded() {
-        RenderSystem.assertOnRenderThread();
-        synchronized (frameLock) {
-            if (!frameDirty || frameData == null) {
-                return;
-            }
-            if (glId == 0) {
-                glId = GlStateManager._genTexture();
-                textureLocation = new ResourceLocation(NdiDisplays.MODID, "ndi_stream_" + (nextTextureIndex++));
-                Minecraft.getInstance().getTextureManager().register(textureLocation, new ExternalGlTexture(glId));
-            }
-            int rowLength = frameStride / 4;
-            // Every pixel-store parameter the upload depends on is set explicitly. GL
-            // pixel-store state is global and vanilla leaves it dirty: NativeImage.upload()
-            // sets SKIP_PIXELS/SKIP_ROWS when it pushes an atlas sub-region and never
-            // restores them, so inheriting a non-zero SKIP_ROWS here would make the driver
-            // start reading whole rows past the end of frameData and kill the process.
-            GlStateManager._bindTexture(glId);
-            GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, rowLength);
-            GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_ROWS, 0);
-            GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_PIXELS, 0);
-            GL11C.glPixelStorei(GL11C.GL_UNPACK_ALIGNMENT, 4);
-
-            // Belt and braces: OpenGL cannot bounds-check the pointer we hand it, so
-            // verify the exact byte span the above state implies is really inside the
-            // buffer. Dropping a frame is always better than a native crash.
-            long needed = (long) (frameHeight - 1) * rowLength * 4L + (long) frameWidth * 4L;
-            if (needed > frameData.remaining()) {
-                logBadGeometryOnce(frameWidth, frameHeight, frameStride);
-                frameDirty = false;
-                GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, 0);
-                return;
-            }
-            if (allocatedWidth != frameWidth || allocatedHeight != frameHeight) {
-                GL11C.glTexImage2D(GL11C.GL_TEXTURE_2D, 0, GL11C.GL_RGBA8, frameWidth, frameHeight,
-                        0, GL12C.GL_BGRA, GL11C.GL_UNSIGNED_BYTE, frameData);
-                allocatedWidth = frameWidth;
-                allocatedHeight = frameHeight;
-                GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MIN_FILTER, GL11C.GL_LINEAR_MIPMAP_LINEAR);
-                GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MAG_FILTER, GL11C.GL_LINEAR);
-                GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_WRAP_S, GL12C.GL_CLAMP_TO_EDGE);
-                GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_WRAP_T, GL12C.GL_CLAMP_TO_EDGE);
-            } else {
-                GL11C.glTexSubImage2D(GL11C.GL_TEXTURE_2D, 0, 0, 0, frameWidth, frameHeight,
-                        GL12C.GL_BGRA, GL11C.GL_UNSIGNED_BYTE, frameData);
-            }
-            GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, 0);
-            GL30C.glGenerateMipmap(GL11C.GL_TEXTURE_2D);
-            frameDirty = false;
+    /** Uploads {@code pixels}, or the bound pixel buffer when null. */
+    private void toTexture(ByteBuffer pixels) {
+        if (glId == 0) {
+            glId = GlStateManager._genTexture();
+            textureLocation = new ResourceLocation(NdiDisplays.MODID, "ndi_stream_" + (nextTextureIndex++));
+            Minecraft.getInstance().getTextureManager().register(textureLocation, new ExternalGlTexture(glId));
         }
+        // Every pixel-store parameter the upload depends on is set explicitly. GL
+        // pixel-store state is global and vanilla leaves it dirty: NativeImage.upload()
+        // sets SKIP_PIXELS/SKIP_ROWS when it pushes an atlas sub-region and never
+        // restores them, so inheriting a non-zero SKIP_ROWS here would make the driver
+        // start reading whole rows past the end of the picture and kill the process.
+        GlStateManager._bindTexture(glId);
+        GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, copyStride / 4);
+        GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_ROWS, 0);
+        GL11C.glPixelStorei(GL11C.GL_UNPACK_SKIP_PIXELS, 0);
+        GL11C.glPixelStorei(GL11C.GL_UNPACK_ALIGNMENT, 4);
+        long address = pixels == null ? 0L : MemoryUtil.memAddress(pixels);
+        if (allocatedWidth != copyWidth || allocatedHeight != copyHeight) {
+            GL11C.glTexImage2D(GL11C.GL_TEXTURE_2D, 0, GL11C.GL_RGBA8, copyWidth, copyHeight,
+                    0, GL12C.GL_BGRA, GL11C.GL_UNSIGNED_BYTE, address);
+            allocatedWidth = copyWidth;
+            allocatedHeight = copyHeight;
+            GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MIN_FILTER, GL11C.GL_LINEAR_MIPMAP_LINEAR);
+            GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MAG_FILTER, GL11C.GL_LINEAR);
+            GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_WRAP_S, GL12C.GL_CLAMP_TO_EDGE);
+            GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_WRAP_T, GL12C.GL_CLAMP_TO_EDGE);
+        } else {
+            GL11C.glTexSubImage2D(GL11C.GL_TEXTURE_2D, 0, 0, 0, copyWidth, copyHeight,
+                    GL12C.GL_BGRA, GL11C.GL_UNSIGNED_BYTE, address);
+        }
+        GL11C.glPixelStorei(GL11C.GL_UNPACK_ROW_LENGTH, 0);
+        GL30C.glGenerateMipmap(GL11C.GL_TEXTURE_2D);
+        uploadedFrameSeq = copySeq;
     }
 
     /** Taps per axis per rectangle in {@link #sampleRects}; 36 samples is plenty for a mean. */
@@ -335,10 +550,14 @@ public class NdiStream {
      * @return false until a frame has arrived
      */
     public boolean sampleRects(float[] rects, int count, float[] out) {
-        synchronized (frameLock) {
-            if (frameData == null || frameWidth <= 0 || frameHeight <= 0) {
-                return false;
-            }
+        Frame frame = hold(-1L);
+        if (frame == null) {
+            return false;
+        }
+        try {
+            ByteBuffer frameData = frame.data;
+            int frameWidth = frame.width;
+            int frameHeight = frame.height;
             int limit = frameData.limit();
             for (int i = 0; i < count; i++) {
                 float u0 = rects[i * 4];
@@ -355,7 +574,7 @@ public class NdiStream {
                     for (int sx = 0; sx < TAPS_PER_AXIS; sx++) {
                         float fu = u0 + (u1 - u0) * ((sx + 0.5F) / TAPS_PER_AXIS);
                         int px = Math.max(0, Math.min((int) (fu * frameWidth), frameWidth - 1));
-                        long off = (long) py * frameStride + (long) px * 4L;
+                        long off = (long) py * frame.stride + (long) px * 4L;
                         if (off < 0L || off + 2L >= limit) {
                             continue;
                         }
@@ -381,6 +600,8 @@ public class NdiStream {
                 }
             }
             return true;
+        } finally {
+            release(frame);
         }
     }
 
@@ -442,7 +663,9 @@ public class NdiStream {
 
     void shutdown() {
         running = false;
-        thread.interrupt();
+        if (thread != null) {
+            thread.interrupt();
+        }
         int id = glId;
         ResourceLocation loc = textureLocation;
         glId = 0;
@@ -459,14 +682,33 @@ public class NdiStream {
                 }
             });
         }
-        // running is already false, so copyFrame() will not allocate a replacement
-        // after this frees the buffer.
+        int buffer = pbo;
+        var copy = copying;
+        pbo = 0;
+        copying = null;
+        if (buffer != 0) {
+            RenderSystem.recordRenderCall(() -> {
+                if (copy != null) {
+                    try {
+                        copy.get(); // it is writing into this buffer
+                    } catch (Exception e) {
+                        LOGGER.warn("[ndidisplays] copying a picture failed: {}", e.toString());
+                    }
+                }
+                GL15C.glDeleteBuffers(buffer);
+            });
+        }
+        // Frames someone still holds are freed by their last release().
         synchronized (frameLock) {
-            if (frameData != null) {
-                MemoryUtil.memFree(frameData);
-                frameData = null;
+            closed = true;
+            latest = null;
+            for (Frame frame : frames) {
+                if (frame.users == 0) {
+                    MemoryUtil.memFree(frame.data);
+                    frame.data = null;
+                }
             }
-            frameDirty = false;
+            frames.clear();
         }
     }
 }

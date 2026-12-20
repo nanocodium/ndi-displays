@@ -10,7 +10,6 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -20,7 +19,7 @@ import java.util.List;
  * LED floor processor: source, pitch, brightness, gamma, pattern — applied to
  * every tile of the detected floor rectangle.
  */
-public class FloorConfigScreen extends Screen {
+public class FloorConfigScreen extends NdiScreen {
 
     private static final int[] PX_PER_BLOCK_PRESETS = {512, 384, 256, 208, 170, 128, 96, 64, 48, 32};
 
@@ -74,7 +73,7 @@ public class FloorConfigScreen extends Screen {
     protected void init() {
         int cx = width / 2;
         int left = cx - 132;
-        int y = 30;
+        int y = 40;
 
         sourceBox = new EditBox(font, left, y, 264, 18, Component.translatable("gui.ndidisplays.source"));
         sourceBox.setMaxLength(LedFloorBlockEntity.MAX_SOURCE_NAME);
@@ -133,7 +132,7 @@ public class FloorConfigScreen extends Screen {
                 .bounds(left + 134, y, 130, 18).build());
         y += 26;
 
-        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.apply"), b -> apply())
+        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.winch.apply"), b -> apply())
                 .bounds(cx - 132, y, 130, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
                 .bounds(cx + 2, y, 130, 20).build());
@@ -166,12 +165,12 @@ public class FloorConfigScreen extends Screen {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         int left = width / 2 - 132;
-        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         FloorScanner.FloorInfo info = floor.getFloorInfo();
         if (info != null) {
             graphics.drawCenteredString(font, String.format("%d\u00D7%d m floor — %d\u00D7%d px",
                     info.width(), info.depth(), info.width() * pxPerBlock, info.depth() * pxPerBlock),
-                    width / 2, 22, 0xA0A0A0);
+                    width / 2, 27, 0xA0A0A0);
         }
         graphics.drawString(font, NdiManager.getStatus(), left, height - 16,
                 NdiManager.isAvailable() ? 0x60D060 : 0xE06060);

@@ -3,22 +3,30 @@ package dev.nano.ndidisplays.client.computer;
 import net.minecraft.client.gui.GuiGraphics;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 
-/**
- * A real text editor: multi-line buffer, movable cursor, typing, deletion, and Save straight
- * onto the computer's drive. No selections or clipboard yet — it is a notepad, not an IDE.
- */
+/** A real text editor: marking, copy and paste, undo, and Save straight onto the computer's drive. */
 class NotepadApp extends OsApp {
 
-    private final List<StringBuilder> lines = new ArrayList<>(List.of(new StringBuilder()));
-    private String fileName = "note.txt";
-    private int row;
-    private int col;
-    private int scrollRow;
-    private String status = "";
-    private long statusUntil;
+    private static final int LINE = 11;
+    private static final int TOP = 24;
+
+    private final OsField name = new OsField("note.txt", this::save);
+    private final StringBuilder text = new StringBuilder();
+    private final Deque<String> undo = new ArrayDeque<>();
+    private int cursor;
+    /** The other end of what is marked; the same as the cursor when nothing is. */
+    private int anchor;
+    private int scroll;
+    private int sideways;
+    private int viewW = 1;
+    private int viewH = 1;
+    private boolean follow;
+    private boolean marking;
+    private boolean changed;
 
     NotepadApp(ComputerOS os) {
         super(os);
@@ -26,158 +34,272 @@ class NotepadApp extends OsApp {
 
     @Override
     String title() {
-        return "Notes — " + fileName;
+        return "Notes: " + name.get() + (changed ? " •" : "");
     }
 
     @Override
     int preferredW() {
-        return 300;
+        return 340;
     }
 
     @Override
     int preferredH() {
-        return 200;
+        return 220;
     }
 
-    void load(String name, String content) {
-        fileName = name;
-        lines.clear();
-        for (String l : content.split("\n", -1)) {
-            lines.add(new StringBuilder(l));
+    void load(String file, String content) {
+        name.set(file);
+        text.setLength(0);
+        text.append(content);
+        cursor = 0;
+        anchor = 0;
+        scroll = 0;
+        sideways = 0;
+        changed = false;
+        undo.clear();
+        focus = null;
+    }
+
+    private void save() {
+        String file = name.get().trim();
+        if (file.isEmpty()) {
+            file = "note.txt";
+            name.set(file);
         }
-        row = 0;
-        col = 0;
-        scrollRow = 0;
+        os.saveFile(file, "text", text.toString());
+        changed = false;
+        focus = null;
+        os.notify("Saved to Files");
     }
 
-    private String text() {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < lines.size(); i++) {
-            if (i > 0) {
-                sb.append('\n');
+    private void fresh() {
+        String file = "note.txt";
+        for (int i = 2; taken(file); i++) {
+            file = "note " + i + ".txt";
+        }
+        load(file, "");
+    }
+
+    private boolean taken(String file) {
+        return os.files.stream().anyMatch(f -> f.name().equals(file));
+    }
+
+    /** Where each line starts. */
+    private List<Integer> starts() {
+        List<Integer> all = new ArrayList<>(List.of(0));
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\n') {
+                all.add(i + 1);
             }
-            sb.append(lines.get(i));
         }
-        return sb.toString();
+        return all;
+    }
+
+    private int row(List<Integer> starts, int at) {
+        int row = 0;
+        while (row + 1 < starts.size() && starts.get(row + 1) <= at) {
+            row++;
+        }
+        return row;
+    }
+
+    private String line(List<Integer> starts, int row) {
+        return text.substring(starts.get(row), row + 1 < starts.size() ? starts.get(row + 1) - 1 : text.length());
     }
 
     @Override
     void render(GuiGraphics g, int w, int h) {
-        // toolbar
-        g.fill(0, 0, w, 14, ComputerOS.C_WIN2);
-        g.fill(2, 2, 34, 12, ComputerOS.C_ACCENT);
-        g.drawString(os.font, "Save", 6, 3, 0xFFFFFFFF, false);
-        if (System.currentTimeMillis() < statusUntil) {
-            g.drawString(os.font, status, 40, 3, ComputerOS.C_DIM, false);
+        viewW = w;
+        viewH = h - TOP - 2;
+        List<Integer> starts = starts();
+        int row = row(starts, cursor);
+        int cx = ui.font.width(text.substring(starts.get(row), cursor));
+        if (follow) {
+            follow = false;
+            scroll = ComputerOS.clamp(scroll, (row + 1) * LINE - viewH, row * LINE);
+            sideways = Math.max(0, ComputerOS.clamp(sideways, cx - w + 24, cx));
         }
+        scroll = scrollbar(g, w - 5, TOP, viewH, starts.size() * LINE, scroll);
+        int from = Math.min(cursor, anchor);
+        int to = Math.max(cursor, anchor);
+        ui.clip(g, 0, 21, w, h - 21);
+        for (int i = scroll / LINE; i < starts.size() && i * LINE - scroll < viewH + LINE; i++) {
+            int y = TOP + i * LINE - scroll;
+            String line = line(starts, i);
+            int at = starts.get(i);
+            if (from < to && from <= at + line.length() && to > at) {
+                int x0 = ui.font.width(line.substring(0, Math.max(0, from - at)));
+                int x1 = to > at + line.length() ? ui.font.width(line) + 4 : ui.font.width(line.substring(0, to - at));
+                g.fill(8 + x0 - sideways, y - 1, 8 + x1 - sideways, y + LINE - 1, os.accent() & 0xFFFFFF | 0x80000000);
+            }
+            ui.text(g, line, 8 - sideways, y, ComputerOS.C_TEXT);
+        }
+        if (focus == null && System.currentTimeMillis() % 1000 < 550) {
+            int y = TOP + row * LINE - scroll;
+            g.fill(8 + cx - sideways, y - 1, 9 + cx - sideways, y + 9, OsUi.WHITE);
+        }
+        ui.unclip(g);
 
-        int visible = (h - 16) / 10;
-        scrollRow = ComputerOS.clamp(scrollRow, Math.max(0, row - visible + 1), row);
-        for (int i = 0; i < visible && scrollRow + i < lines.size(); i++) {
-            String l = lines.get(scrollRow + i).toString();
-            g.drawString(os.font, os.font.plainSubstrByWidth(l, w - 8), 3, 16 + i * 10,
-                    ComputerOS.C_TEXT, false);
+        toolbar(g, w);
+        field(g, name, 4, 3, Math.min(150, w - 110), "name");
+        int x = button(g, w - 100, 3, "Save", changed, this::save);
+        button(g, x, 3, "New", false, () -> {
+            if (changed) {
+                os.menu("Throw changes away", (Runnable) this::fresh, "Keep writing", (Runnable) () -> {
+                });
+            } else {
+                fresh();
+            }
+        });
+    }
+
+    private int at(int x, int y) {
+        List<Integer> starts = starts();
+        int row = ComputerOS.clamp(Math.floorDiv(y - TOP + scroll, LINE), 0, starts.size() - 1);
+        String line = line(starts, row);
+        int col = line.length();
+        for (int i = 0; i < line.length(); i++) {
+            if (8 - sideways + (ui.font.width(line.substring(0, i)) + ui.font.width(line.substring(0, i + 1))) / 2 > x) {
+                col = i;
+                break;
+            }
         }
-        // cursor (blinks on the half second)
-        if (System.currentTimeMillis() % 1000 < 550 && row >= scrollRow
-                && row < scrollRow + visible) {
-            String before = lines.get(row).substring(0, Math.min(col, lines.get(row).length()));
-            int cx = 3 + os.font.width(before);
-            int cy = 16 + (row - scrollRow) * 10;
-            g.fill(cx, cy, cx + 1, cy + 9, ComputerOS.C_ACCENT);
-        }
+        return starts.get(row) + col;
     }
 
     @Override
     void mouseDown(int x, int y, int button) {
-        if (y < 14) {
-            if (x >= 2 && x < 34) {
-                os.saveFile(fileName, "text", text());
-                status = "saved to Files ✓";
-                statusUntil = System.currentTimeMillis() + 1800;
-            }
-            return;
+        if (y > 21) {
+            cursor = at(x, y);
+            anchor = cursor;
+            marking = true;
         }
-        row = ComputerOS.clamp(scrollRow + (y - 16) / 10, 0, lines.size() - 1);
-        String l = lines.get(row).toString();
-        col = l.length();
-        for (int i = 0; i <= l.length(); i++) {
-            if (3 + os.font.width(l.substring(0, i)) >= x) {
-                col = Math.max(0, i - (i > 0 ? 1 : 0));
-                break;
-            }
+    }
+
+    @Override
+    void mouseMove(int x, int y) {
+        if (marking) {
+            cursor = at(x, y);
+            follow = true;
         }
+    }
+
+    @Override
+    void mouseUp(int x, int y, int button) {
+        marking = false;
     }
 
     @Override
     void scroll(double amount) {
-        scrollRow = ComputerOS.clamp(scrollRow - (int) Math.signum(amount) * 3, 0,
-                Math.max(0, lines.size() - 1));
-        row = ComputerOS.clamp(row, 0, lines.size() - 1);
+        scroll -= (int) Math.signum(amount) * LINE * 3;
+    }
+
+    private void remember() {
+        if (undo.isEmpty() || !undo.peek().contentEquals(text)) {
+            undo.push(text.toString());
+            if (undo.size() > 100) {
+                undo.removeLast();
+            }
+        }
+        changed = true;
+    }
+
+    /** Puts this where the cursor is, in place of what is marked. */
+    private void insert(String what) {
+        remember();
+        int from = Math.min(cursor, anchor);
+        text.replace(from, Math.max(cursor, anchor), what);
+        cursor = from + what.length();
+        anchor = cursor;
+        follow = true;
+    }
+
+    private void go(int to, boolean mark) {
+        cursor = ComputerOS.clamp(to, 0, text.length());
+        if (!mark) {
+            anchor = cursor;
+        }
+        follow = true;
+    }
+
+    private void goRow(int by, boolean mark) {
+        List<Integer> starts = starts();
+        int row = row(starts, cursor);
+        int to = ComputerOS.clamp(row + by, 0, starts.size() - 1);
+        go(starts.get(to) + Math.min(cursor - starts.get(row), line(starts, to).length()), mark);
     }
 
     @Override
     void keyDown(int key, int mods) {
-        StringBuilder line = lines.get(row);
+        boolean ctrl = (mods & GLFW.GLFW_MOD_CONTROL) != 0;
+        boolean shift = (mods & GLFW.GLFW_MOD_SHIFT) != 0;
+        if (ctrl && key == GLFW.GLFW_KEY_S) {
+            save();
+            return;
+        }
+        if (focus != null) {
+            super.keyDown(key, mods);
+            return;
+        }
+        boolean marked = cursor != anchor;
+        String chosen = text.substring(Math.min(cursor, anchor), Math.max(cursor, anchor));
         switch (key) {
-            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
-                String rest = line.substring(Math.min(col, line.length()));
-                line.setLength(Math.min(col, line.length()));
-                lines.add(row + 1, new StringBuilder(rest));
-                row++;
-                col = 0;
-            }
+            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> insert("\n");
+            case GLFW.GLFW_KEY_TAB -> insert("  ");
             case GLFW.GLFW_KEY_BACKSPACE -> {
-                if (col > 0) {
-                    line.deleteCharAt(--col);
-                } else if (row > 0) {
-                    StringBuilder prev = lines.get(row - 1);
-                    col = prev.length();
-                    prev.append(line);
-                    lines.remove(row--);
+                if (!marked && cursor > 0) {
+                    anchor = cursor - 1;
                 }
+                insert("");
             }
             case GLFW.GLFW_KEY_DELETE -> {
-                if (col < line.length()) {
-                    line.deleteCharAt(col);
-                } else if (row < lines.size() - 1) {
-                    line.append(lines.remove(row + 1));
+                if (!marked && cursor < text.length()) {
+                    anchor = cursor + 1;
+                }
+                insert("");
+            }
+            case GLFW.GLFW_KEY_LEFT -> go(marked && !shift ? Math.min(cursor, anchor) : cursor - 1, shift);
+            case GLFW.GLFW_KEY_RIGHT -> go(marked && !shift ? Math.max(cursor, anchor) : cursor + 1, shift);
+            case GLFW.GLFW_KEY_UP -> goRow(-1, shift);
+            case GLFW.GLFW_KEY_DOWN -> goRow(1, shift);
+            case GLFW.GLFW_KEY_PAGE_UP -> goRow(-viewH / LINE, shift);
+            case GLFW.GLFW_KEY_PAGE_DOWN -> goRow(viewH / LINE, shift);
+            case GLFW.GLFW_KEY_HOME -> {
+                List<Integer> starts = starts();
+                go(starts.get(row(starts, cursor)), shift);
+            }
+            case GLFW.GLFW_KEY_END -> {
+                List<Integer> starts = starts();
+                int row = row(starts, cursor);
+                go(starts.get(row) + line(starts, row).length(), shift);
+            }
+            case GLFW.GLFW_KEY_A -> {
+                if (ctrl) {
+                    anchor = 0;
+                    cursor = text.length();
                 }
             }
-            case GLFW.GLFW_KEY_LEFT -> {
-                if (col > 0) {
-                    col--;
-                } else if (row > 0) {
-                    col = lines.get(--row).length();
+            case GLFW.GLFW_KEY_C -> {
+                if (ctrl && marked) {
+                    os.mc.keyboardHandler.setClipboard(chosen);
                 }
             }
-            case GLFW.GLFW_KEY_RIGHT -> {
-                if (col < line.length()) {
-                    col++;
-                } else if (row < lines.size() - 1) {
-                    row++;
-                    col = 0;
+            case GLFW.GLFW_KEY_X -> {
+                if (ctrl && marked) {
+                    os.mc.keyboardHandler.setClipboard(chosen);
+                    insert("");
                 }
             }
-            case GLFW.GLFW_KEY_UP -> {
-                if (row > 0) {
-                    row--;
-                    col = Math.min(col, lines.get(row).length());
+            case GLFW.GLFW_KEY_V -> {
+                if (ctrl) {
+                    insert(os.mc.keyboardHandler.getClipboard().replace("\r", "").replace("\t", "  "));
                 }
             }
-            case GLFW.GLFW_KEY_DOWN -> {
-                if (row < lines.size() - 1) {
-                    row++;
-                    col = Math.min(col, lines.get(row).length());
-                }
-            }
-            case GLFW.GLFW_KEY_HOME -> col = 0;
-            case GLFW.GLFW_KEY_END -> col = line.length();
-            case GLFW.GLFW_KEY_S -> {
-                if ((mods & GLFW.GLFW_MOD_CONTROL) != 0) {
-                    os.saveFile(fileName, "text", text());
-                    status = "saved to Files ✓";
-                    statusUntil = System.currentTimeMillis() + 1800;
+            case GLFW.GLFW_KEY_Z -> {
+                if (ctrl && !undo.isEmpty()) {
+                    text.setLength(0);
+                    text.append(undo.pop());
+                    go(Math.min(cursor, text.length()), false);
                 }
             }
             default -> {
@@ -187,10 +309,10 @@ class NotepadApp extends OsApp {
 
     @Override
     void charTyped(char c) {
-        if (c >= ' ') {
-            StringBuilder line = lines.get(row);
-            line.insert(Math.min(col, line.length()), c);
-            col++;
+        if (focus != null) {
+            super.charTyped(c);
+        } else if (c >= ' ') {
+            insert(String.valueOf(c));
         }
     }
 }

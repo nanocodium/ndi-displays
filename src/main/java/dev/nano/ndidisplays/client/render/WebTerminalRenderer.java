@@ -55,11 +55,11 @@ public class WebTerminalRenderer implements BlockEntityRenderer<WebTerminalBlock
 
     // The workstation mesh's screen_panel bounds, block-local (facing=north, unrotated). The panel
     // faces -z, so someone looking at it sees +x on their left: X0 is the picture's left edge.
-    private static final float SCR_X0 = 0.886F;
-    private static final float SCR_X1 = 0.414F;
-    private static final float SCR_Y0 = 0.164F;
-    private static final float SCR_Y1 = 0.436F;
-    private static final float SCR_Z = 0.646F - 0.001F;
+    private static final float SCR_X0 = 0.943750F;
+    private static final float SCR_X1 = 0.056250F;
+    private static final float SCR_Y0 = 0.296875F;
+    private static final float SCR_Y1 = 0.796094F;
+    private static final float SCR_Z = 0.49875F - 0.001F;
 
     @Override
     public void render(WebTerminalBlockEntity be, float partialTick, PoseStack pose,

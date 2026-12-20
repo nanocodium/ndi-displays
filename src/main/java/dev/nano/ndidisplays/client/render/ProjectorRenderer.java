@@ -8,6 +8,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.nano.ndidisplays.ClientConfig;
+import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.block.ProjectorBlockEntity;
 import dev.nano.ndidisplays.client.ClientSetup;
 import net.minecraft.client.Minecraft;
@@ -21,6 +23,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
@@ -43,6 +49,7 @@ import java.util.List;
  * vertices and affine between them; block faces subtend small angles so the interior error is
  * invisible, and faces that span too much of the frame are subdivided until it is.
  */
+@Mod.EventBusSubscriber(modid = NdiDisplays.MODID, value = Dist.CLIENT)
 public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEntity> {
 
     /** Base drape refresh, ms. Long throws add extra idle so a 1024 m scan cannot loop. */
@@ -63,9 +70,16 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
     /** Push the drape off the surface; polygon offset does the rest at range. */
     private static final double SURFACE_EPSILON = 0.0035;
 
-    /** One drape quad: 4 × (x, y, z, u, v, intensity), block-local to the projector pos. */
-    private record Mesh(List<float[]> quads, Matrix4f matrix) {
+    /**
+     * One drape quad: 4 × (x, y, z, u, v, intensity), relative to {@code anchor}: near the lens, so
+     * that float precision holds however far from spawn the stage is. {@code lens} is where the light
+     * was when the faces were picked; a rig in motion keeps them until it has moved on a little.
+     */
+    private record Mesh(List<float[]> quads, BlockPos anchor, Vec3 lens) {
     }
+
+    /** How far a moving lens may get from where its mesh was built. */
+    private static final double MOVE_REBUILD = 0.75;
 
     @Override
     public void render(ProjectorBlockEntity be, float partialTick, PoseStack poseStack,
@@ -77,12 +91,83 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         if (ProjectorShadows.inDepthPass) {
             return; // the beam must not paint or line its own shadow map
         }
-        ProjectorShadows.Shadow shadow = ProjectorShadows.register(be);
-        Mesh mesh = meshFor(be, level);
-        if (be.showFrustum()) {
-            drawFrustum(be, poseStack, buffers);
+        if (be.sockets() != null) {
+            be.sockets().draw(poseStack, buffers);
         }
-        if (mesh == null || mesh.quads().isEmpty()) {
+        ProjectorLight light = ProjectorLight.of(be);
+        if (light == null) {
+            if (dev.nano.ndidisplays.compat.concertstage.CscLifts.available()) {
+                return; // a stand-in on a moving truss: ProjectorLight draws the real thing
+            }
+            light = ProjectorLight.standIn(be);
+        }
+        if (later == null) {
+            draw(light, poseStack, buffers, be.getBlockPos());
+            return;
+        }
+        PoseStack pose = new PoseStack();
+        pose.last().pose().set(poseStack.last().pose());
+        pose.last().normal().set(poseStack.last().normal());
+        ProjectorLight lit = light;
+        BlockPos at = be.getBlockPos();
+        later.add(() -> draw(lit, pose, buffers, at));
+    }
+
+    /**
+     * Light drawn during the block entity pass was painted over by whichever screens happened to
+     * come after it: the beam in front of an LED wall was there or not depending on the order of
+     * the chunks. So it waits for the end of the pass. Null outside of one.
+     */
+    private static java.util.List<Runnable> later;
+
+    @SubscribeEvent
+    public static void onStage(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+            later = new java.util.ArrayList<>();
+        } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES && later != null) {
+            java.util.List<Runnable> lights = later;
+            later = null;
+            if (!lights.isEmpty()) {
+                lights.forEach(Runnable::run);
+                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource()
+                        .endBatch(net.minecraft.client.renderer.RenderType.lines());
+            }
+        }
+    }
+
+    /** Draws a light that no block entity in the world speaks for. {@code pose} is the bare view. */
+    static void draw(ProjectorLight light, PoseStack pose, Vec3 camera, MultiBufferSource buffers) {
+        BlockPos anchor = BlockPos.containing(light.lens);
+        pose.pushPose();
+        pose.translate(anchor.getX() - camera.x, anchor.getY() - camera.y, anchor.getZ() - camera.z);
+        draw(light, pose, buffers, anchor);
+        pose.popPose();
+    }
+
+    /** @param poseAnchor the block whose corner the pose's origin is at */
+    private static void draw(ProjectorLight light, PoseStack poseStack, MultiBufferSource buffers,
+                             BlockPos poseAnchor) {
+        ProjectorBlockEntity be = light.be;
+        ProjectorShadows.Shadow shadow = ProjectorShadows.register(light);
+        Mesh mesh = meshFor(light, be.getLevel());
+        BlockPos anchor = mesh.anchor();
+        poseStack.pushPose();
+        poseStack.translate(anchor.getX() - poseAnchor.getX(), anchor.getY() - poseAnchor.getY(),
+                anchor.getZ() - poseAnchor.getZ());
+        try {
+            drawAt(be, light.lens.subtract(Vec3.atLowerCornerOf(anchor)), mesh, shadow, poseStack, buffers);
+        } finally {
+            poseStack.popPose();
+        }
+    }
+
+    /** @param lens the lens, relative to the mesh's anchor, as is everything below */
+    private static void drawAt(ProjectorBlockEntity be, Vec3 lens, Mesh mesh, ProjectorShadows.Shadow shadow,
+                               PoseStack poseStack, MultiBufferSource buffers) {
+        if (be.showFrustum()) {
+            drawFrustum(be, lens, poseStack, buffers);
+        }
+        if (mesh.quads().isEmpty()) {
             return;
         }
         // One program per blend mode. A core shader's JSON blend is re-applied inside
@@ -109,35 +194,20 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
             texId = FallbackTextures.white();
         }
 
-        // The light itself: a faint additive cone out of the lens — the haze a projector cuts
-        // through a room. Short and tighter than the frustum, brightest at the lens.
-        drawBeam(be, poseStack);
-
         shader.safeGetUniform("ProjParams").set(be.getBrightness(), be.getFeather(),
                 (float) mode, be.isAdditive() ? 1.0F : 0.0F);
-        BlockPos anchor = be.getBlockPos();
-        // The whole optical model, anchored to this block entity's local space: the fragment
-        // shader projects every pixel itself, so UVs are exact everywhere, not just at vertices.
-        Matrix4f imageMat = new Matrix4f(mesh.matrix())
-                .translate(anchor.getX(), anchor.getY(), anchor.getZ());
-        shader.safeGetUniform("ProjectorMat").set(imageMat);
+        // The whole optical model, in the mesh's local space and from the lens's exact position:
+        // the fragment shader projects every pixel itself, so UVs are exact everywhere, not just
+        // at vertices, and the image glides with a moving rig although its mesh is reused.
+        shader.safeGetUniform("ProjectorMat").set(projectorMatrix(be, lens));
         // Vertices are baked through the BER pose (camera-relative view space); the shader
         // inverts that to recover block-local positions before projecting them.
         shader.safeGetUniform("InvPoseMat").set(
                 new Matrix4f(poseStack.last().pose()).invert());
-        boolean shadowed = shadow.ready;
-        if (shadowed) {
-            Matrix4f shadowMat = new Matrix4f(shadow.matrix)
-                    .translate(anchor.getX(), anchor.getY(), anchor.getZ());
-            shader.safeGetUniform("ShadowMat").set(shadowMat);
-            RenderSystem.setShaderTexture(1, shadow.target.getDepthTextureId());
-        }
-        shader.safeGetUniform("ShadowParams").set(ProjectorShadows.BIAS,
-                1.0F / ProjectorShadows.MAP_SIZE, shadowed ? 1.0F : 0.0F, shadow.farPlane);
-        Vec3 lens = lensOrigin(be);
-        shader.safeGetUniform("LensPos").set(
-                (float) (lens.x - anchor.getX()), (float) (lens.y - anchor.getY()),
-                (float) (lens.z - anchor.getZ()), 0.0F);
+        java.util.function.Consumer<ShaderInstance> shadowUniforms = program -> shadow(program, mesh, shadow);
+        shadowUniforms.accept(shader);
+        drawBeam(be, lens, mesh.anchor(), texId, shadowUniforms, poseStack);
+        shader.safeGetUniform("LensPos").set((float) lens.x, (float) lens.y, (float) lens.z, 0.0F);
 
         RenderSystem.setShader(() -> shader);
         RenderSystem.setShaderTexture(0, texId);
@@ -184,11 +254,6 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
 
     // ------------------------------------------------------------------ optics
 
-    /** Lens position, world space: the centre of the head. */
-    private static Vec3 lensOrigin(ProjectorBlockEntity be) {
-        return Vec3.atCenterOf(be.getBlockPos());
-    }
-
     static Vec3 lensDirection(ProjectorBlockEntity be) {
         double yaw = Math.toRadians(be.getYaw());
         double pitch = Math.toRadians(be.getPitch());
@@ -230,7 +295,7 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
     }
 
     /** World point → frame UV + depth; null when behind the lens or outside near/far. */
-    private static float[] project(Matrix4f m, Vec3 origin, double x, double y, double z) {
+    private static float[] project(Matrix4f m, double x, double y, double z) {
         Vector4f v = new Vector4f((float) x, (float) y, (float) z, 1.0F);
         m.transform(v);
         if (v.w <= 1.0E-4F) {
@@ -241,26 +306,29 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
 
     // ------------------------------------------------------------------ drape mesh
 
-    private static Mesh meshFor(ProjectorBlockEntity be, Level level) {
+    private static Mesh meshFor(ProjectorLight light, Level level) {
+        ProjectorBlockEntity be = light.be;
         long now = System.currentTimeMillis();
         long rebuildMs = REBUILD_MS + (long) (Math.max(0.0, be.getFar() - 32.0F) * 12.0);
-        if (be.clientMesh instanceof Mesh cached
-                && be.clientMeshRevision == be.clientRevision
-                && now - be.clientMeshBuiltAt < rebuildMs) {
+        if (light.mesh instanceof Mesh cached
+                && light.meshRevision == be.clientRevision
+                && now - light.meshBuiltAt < rebuildMs
+                && cached.lens().distanceTo(light.lens) < MOVE_REBUILD + be.getFar() * 0.01) {
             return cached;
         }
         // Stamp first: a 512 m cube walk used to outlast REBUILD_MS, so every frame
         // started another scan and the client froze.
-        be.clientMeshBuiltAt = now;
-        Mesh mesh = buildMesh(be, level);
-        be.clientMesh = mesh;
-        be.clientMeshRevision = be.clientRevision;
+        light.meshBuiltAt = now;
+        Mesh mesh = buildMesh(be, light.lens, light.moving ? MOVE_REBUILD + be.getFar() * 0.01 : 0.0, level);
+        light.mesh = mesh;
+        light.meshRevision = be.clientRevision;
         return mesh;
     }
 
-    private static Mesh buildMesh(ProjectorBlockEntity be, Level level) {
-        Vec3 origin = lensOrigin(be);
-        Matrix4f m = projectorMatrix(be, origin);
+    /** @param slack how far the lens may travel before the next build; takes in faces it may reach by then */
+    private static Mesh buildMesh(ProjectorBlockEntity be, Vec3 origin, double slack, Level level) {
+        BlockPos anchor = BlockPos.containing(origin);
+        Matrix4f m = projectorMatrix(be, origin.subtract(Vec3.atLowerCornerOf(anchor)));
         Vec3 dir = lensDirection(be);
         double far = be.getFar();
         // Cone half-angle covering the frustum diagonal, with slack for shift/keystone.
@@ -382,7 +450,7 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
                                 Vec3 n = Vec3.atLowerCornerOf(face.getNormal());
                                 Vec3 c = new Vec3(x + 0.5 + n.x * 0.5, y + 0.5 + n.y * 0.5,
                                         z + 0.5 + n.z * 0.5);
-                                if (n.dot(origin.subtract(c)) <= 0.0) {
+                                if (n.dot(origin.subtract(c)) <= -slack) {
                                     continue;
                                 }
                                 BlockPos np = p.relative(face);
@@ -406,7 +474,8 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         candidates.sort((a, b) -> Double.compare(a.dist2, b.dist2));
 
         List<float[]> quads = new ArrayList<>();
-        BlockPos anchor = be.getBlockPos();
+        // The same slack as a share of the frame at a close wall; nearer than that it barely shows.
+        float edge = (float) Math.min(1.0, slack / Math.max(1.0, 2.0 * tanV * Math.min(far, 4.0)));
         int rays = 0;
         for (Candidate cand : candidates) {
             if (rays >= MAX_FACES || quads.size() >= MAX_QUADS) {
@@ -417,14 +486,14 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
             // No CPU occlusion here any more: the shadow map resolves visibility per PIXEL on
             // the GPU, entities included. The mesh only has to offer every surface the beam
             // could reach; the depth compare decides what actually receives light.
-            emitFace(quads, m, origin, anchor, cand.pos, cand.face, n, 0);
+            emitFace(quads, m, origin, anchor, cand.pos, cand.face, n, edge);
         }
         if (quads.isEmpty() && !candidates.isEmpty()) {
             com.mojang.logging.LogUtils.getLogger().info(
                     "[ndidisplays] projector at {}: {} candidate faces, all rejected — check aim/occlusion",
                     be.getBlockPos(), candidates.size());
         }
-        return new Mesh(quads, m);
+        return new Mesh(quads, anchor, origin);
     }
 
     /** Conservative cone vs AABB: skip chunks / sections the beam cannot reach. */
@@ -467,13 +536,13 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
      * perspective.
      */
     private static void emitFace(List<float[]> quads, Matrix4f m, Vec3 origin, BlockPos anchor,
-                                 BlockPos pos, Direction face, Vec3 n, int depth) {
+                                 BlockPos pos, Direction face, Vec3 n, float edge) {
         Vec3[] corners = faceCorners(pos, face, n);
-        emitQuad(quads, m, origin, anchor, corners, n, depth);
+        emitQuad(quads, m, origin, anchor, corners, n, edge);
     }
 
     private static void emitQuad(List<float[]> quads, Matrix4f m, Vec3 origin, BlockPos anchor,
-                                 Vec3[] c, Vec3 n, int depth) {
+                                 Vec3[] c, Vec3 n, float edge) {
         if (quads.size() >= MAX_QUADS) {
             return;
         }
@@ -487,15 +556,16 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         boolean allAbove = true;
         boolean allBelow = true;
         for (int i = 0; i < 4; i++) {
-            float[] uv = project(m, origin, c[i].x, c[i].y, c[i].z);
+            float[] uv = project(m, c[i].x - anchor.getX(), c[i].y - anchor.getY(),
+                    c[i].z - anchor.getZ());
             if (uv == null) {
                 allValid = false;
                 break;
             }
-            allLeft &= uv[0] < 0.0F;
-            allRight &= uv[0] > 1.0F;
-            allAbove &= uv[1] < 0.0F;
-            allBelow &= uv[1] > 1.0F;
+            allLeft &= uv[0] < -edge;
+            allRight &= uv[0] > 1.0F + edge;
+            allAbove &= uv[1] < -edge;
+            allBelow &= uv[1] > 1.0F + edge;
         }
         if (allValid && (allLeft || allRight || allAbove || allBelow)) {
             return;
@@ -539,77 +609,143 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
 
     // ------------------------------------------------------------------ the visible beam
 
-    private static void drawBeam(ProjectorBlockEntity be, PoseStack poseStack) {
-        // Start at the chassis lens (a little below block centre, where the mesh's glass is),
-        // and open at the frustum's own angles so the haze IS the light cone, just shorter.
-        Vec3 origin = lensOrigin(be).add(0.0, -0.12, 0.0);
+    /** The shadow map and how to look things up in it, the same for the picture and the beam. */
+    private static void shadow(ShaderInstance program, Mesh mesh, ProjectorShadows.Shadow shadow) {
+        boolean shadowed = shadow.ready;
+        if (shadowed) {
+            Vec3 off = Vec3.atLowerCornerOf(mesh.anchor()).subtract(shadow.origin);
+            program.safeGetUniform("ShadowMat").set(new Matrix4f(shadow.matrix)
+                    .translate((float) off.x, (float) off.y, (float) off.z));
+            RenderSystem.setShaderTexture(1, shadow.target.getDepthTextureId());
+        }
+        program.safeGetUniform("ShadowParams").set(ProjectorShadows.BIAS,
+                1.0F / ProjectorShadows.MAP_SIZE, shadowed ? 1.0F : 0.0F, shadow.farPlane);
+    }
+
+    private static final int[][] FRUSTUM_EDGES = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7},
+            {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+
+    /**
+     * The light in the air between the lens and the wall: the frustum cut into slices facing the
+     * viewer, added up back to front or any other way, since light only adds. The shader colours
+     * them from the picture and cuts out what the shadow map says is behind something. Depth
+     * testing each slice hides what the room hides.
+     */
+    private static void drawBeam(ProjectorBlockEntity be, Vec3 lens, BlockPos anchor, int texture,
+                                 java.util.function.Consumer<ShaderInstance> shadowUniforms, PoseStack poseStack) {
+        ShaderInstance beam = ClientSetup.beamShader;
+        if (beam == null || be.getLevel() == null || !ClientConfig.PROJECTOR_BEAM.get()) {
+            return;
+        }
         Vec3 dir = lensDirection(be);
         Vec3 up = Math.abs(dir.y) > 0.999 ? new Vec3(0, 0, 1) : new Vec3(0, 1, 0);
         Vec3 right = dir.cross(up).normalize();
         Vec3 upv = right.cross(dir).normalize();
-        BlockPos anchor = be.getBlockPos();
-
-        double len = Math.min(7.0, be.getFar() * 0.45);
         double tanV = Math.tan(Math.toRadians(be.getFov() * 0.5));
         double tanH = tanV * be.getAspect();
-        float alpha = 0.10F * be.getBrightness();
 
-        double near = 0.25;
-        Vec3 nearC = origin.add(dir.scale(near));
-        Vec3 farC = origin.add(dir.scale(len));
-        Vec3 nr = right.scale(tanH * near);
-        Vec3 nu = upv.scale(tanV * near);
-        Vec3[] nearR = {nearC.subtract(nr).subtract(nu), nearC.add(nr).subtract(nu),
-                nearC.add(nr).add(nu), nearC.subtract(nr).add(nu)};
-        Vec3 r = right.scale(tanH * len);
-        Vec3 u = upv.scale(tanV * len);
-        Vec3[] farR = {farC.subtract(r).subtract(u), farC.add(r).subtract(u),
-                farC.add(r).add(u), farC.subtract(r).add(u)};
-
-        // Not vanilla's position_color: its JSON declares alpha blending, which drawWithShader
-        // re-applies over the ONE/ONE below whenever the previously applied blend mode differed.
-        // With alpha 1 on every vertex the haze then drew as an opaque dark-grey cone, and it
-        // flickered with the order the block entities happened to render in. Our own program
-        // carries the additive blend in its JSON, so both agree.
-        ShaderInstance beam = ClientSetup.beamShader;
-        if (beam == null) {
-            return;
+        // No further than the light goes, so the slices are spent where there is something to see.
+        double reach = Math.min(be.getFar(), 48.0);
+        double hit = 1.0;
+        Vec3 world = Vec3.atLowerCornerOf(anchor).add(lens);
+        Vec3[] ends = frustumRect(world, dir, right, upv, tanH * 0.9, tanV * 0.9, reach, be.getShiftH(), be.getShiftV());
+        for (int i = 0; i < 5 && hit < reach; i++) {
+            Vec3 end = i == 4 ? world.add(dir.scale(reach)) : ends[i];
+            Vec3 start = world.add(end.subtract(world).normalize().scale(0.6));
+            var ray = be.getLevel().clip(new net.minecraft.world.level.ClipContext(start, end,
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE, null));
+            hit = Math.max(hit, ray.getLocation().subtract(world).dot(dir) + 1.5);
         }
+        double far = Math.min(reach, hit);
+
+        // keystone bends the frustum; a margin takes the bend in and the shader trims to the frame
+        double margin = 1.0 + 1.5 * (Math.abs(be.getKeystoneH()) + Math.abs(be.getKeystoneV()));
+        Matrix4f pose = poseStack.last().pose();
+        Vector4f[] corners = new Vector4f[8];
+        float nearest = Float.MAX_VALUE;
+        float farthest = -Float.MAX_VALUE;
+        for (int i = 0; i < 8; i++) {
+            double at = i < 4 ? 0.12 : far;
+            Vec3 c = frustumRect(lens, dir, right, upv, tanH * margin, tanV * margin, at,
+                    (float) (be.getShiftH() / margin), (float) (be.getShiftV() / margin))[i % 4];
+            corners[i] = pose.transform(new Vector4f((float) c.x, (float) c.y, (float) c.z, 1.0F));
+            nearest = Math.min(nearest, -corners[i].z);
+            farthest = Math.max(farthest, -corners[i].z);
+        }
+        nearest = Math.max(nearest, 0.06F);
+        if (farthest <= nearest) {
+            return; // all of it behind the viewer
+        }
+        int slices = 64 / ClientConfig.modelQuality().divisor;
+        float step = (farthest - nearest) / slices;
+
+        BufferBuilder builder = Tesselator.getInstance().getBuilder();
+        builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION);
+        float[][] cut = new float[12][];
+        for (int s = 0; s < slices; s++) {
+            float z = -(farthest - (s + 0.5F) * step);
+            int n = 0;
+            float mx = 0;
+            float my = 0;
+            for (int[] e : FRUSTUM_EDGES) {
+                Vector4f a = corners[e[0]];
+                Vector4f b = corners[e[1]];
+                if (a.z < z == b.z < z) {
+                    continue;
+                }
+                float t = (z - a.z) / (b.z - a.z);
+                cut[n] = new float[]{Mth.lerp(t, a.x, b.x), Mth.lerp(t, a.y, b.y), 0};
+                mx += cut[n][0];
+                my += cut[n][1];
+                n++;
+            }
+            if (n < 3) {
+                continue;
+            }
+            mx /= n;
+            my /= n;
+            for (int i = 0; i < n; i++) {
+                cut[i][2] = (float) Math.atan2(cut[i][1] - my, cut[i][0] - mx);
+            }
+            java.util.Arrays.sort(cut, 0, n, java.util.Comparator.comparingDouble(c -> c[2]));
+            for (int i = 2; i < n; i++) {
+                builder.vertex(cut[0][0], cut[0][1], z).endVertex();
+                builder.vertex(cut[i - 1][0], cut[i - 1][1], z).endVertex();
+                builder.vertex(cut[i][0], cut[i][1], z).endVertex();
+            }
+        }
+
+        Matrix4f toLocal = new Matrix4f(pose).invert();
+        Vector4f eye = toLocal.transform(new Vector4f(0, 0, 0, 1));
+        beam.safeGetUniform("InvPoseMat").set(toLocal);
+        beam.safeGetUniform("ProjectorMat").set(projectorMatrix(be, lens));
+        beam.safeGetUniform("ProjParams").set(be.getBrightness(), be.getFeather(), (float) be.getTestPattern(), 1.0F);
+        beam.safeGetUniform("LensPos").set((float) lens.x, (float) lens.y, (float) lens.z, 0.0F);
+        beam.safeGetUniform("EyePos").set(eye.x, eye.y, eye.z, 0.0F);
+        beam.safeGetUniform("BeamParams").set(step,
+                (float) (net.minecraft.Util.getMillis() % 3_600_000L) / 1000.0F, (float) reach, 0.0F);
+        shadowUniforms.accept(beam);
+
         RenderSystem.setShader(() -> beam);
+        RenderSystem.setShaderTexture(0, texture);
         RenderSystem.enableDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,
                 com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE);
         RenderSystem.disableCull();
-        Matrix4f mat = poseStack.last().pose();
-        BufferBuilder builder = Tesselator.getInstance().getBuilder();
-        builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        for (int i = 0; i < 4; i++) {
-            int j = (i + 1) % 4;
-            beamVertex(builder, mat, anchor, nearR[i], alpha);
-            beamVertex(builder, mat, anchor, nearR[j], alpha);
-            beamVertex(builder, mat, anchor, farR[j], 0.0F);
-            beamVertex(builder, mat, anchor, farR[i], 0.0F);
-        }
         BufferUploader.drawWithShader(builder.end());
+        RenderSystem.enableCull();
         RenderSystem.depthMask(true);
         RenderSystem.disableBlend();
-    }
-
-    private static void beamVertex(BufferBuilder b, Matrix4f mat, BlockPos anchor, Vec3 v,
-                                   float alpha) {
-        b.vertex(mat, (float) (v.x - anchor.getX()), (float) (v.y - anchor.getY()),
-                        (float) (v.z - anchor.getZ()))
-                .color(alpha, alpha, alpha * 1.06F, 1.0F)
-                .endVertex();
+        RenderSystem.defaultBlendFunc();
     }
 
     // ------------------------------------------------------------------ calibration frustum
 
-    private static void drawFrustum(ProjectorBlockEntity be, PoseStack poseStack,
+    private static void drawFrustum(ProjectorBlockEntity be, Vec3 origin, PoseStack poseStack,
                                     MultiBufferSource buffers) {
-        Vec3 origin = lensOrigin(be);
         Vec3 dir = lensDirection(be);
         Vec3 up = Math.abs(dir.y) > 0.999 ? new Vec3(0, 0, 1) : new Vec3(0, 1, 0);
         Vec3 right = dir.cross(up).normalize();
@@ -617,7 +753,6 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
 
         double tanV = Math.tan(Math.toRadians(be.getFov() * 0.5));
         double tanH = tanV * be.getAspect();
-        BlockPos anchor = be.getBlockPos();
         VertexConsumer lines = buffers.getBuffer(RenderType.lines());
         Matrix4f mat = poseStack.last().pose();
 
@@ -626,12 +761,12 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         Vec3[] farC = frustumRect(origin, dir, right, upv, tanH, tanV, be.getFar(),
                 be.getShiftH(), be.getShiftV());
         for (int i = 0; i < 4; i++) {
-            line(lines, mat, anchor, nearC[i], nearC[(i + 1) % 4]);
-            line(lines, mat, anchor, farC[i], farC[(i + 1) % 4]);
-            line(lines, mat, anchor, nearC[i], farC[i]);
+            line(lines, mat, nearC[i], nearC[(i + 1) % 4]);
+            line(lines, mat, farC[i], farC[(i + 1) % 4]);
+            line(lines, mat, nearC[i], farC[i]);
         }
         // Aim ray through the frame centre — the crosshair of the rig.
-        line(lines, mat, anchor, origin, origin.add(dir.scale(be.getFar())));
+        line(lines, mat, origin, origin.add(dir.scale(be.getFar())));
     }
 
     private static Vec3[] frustumRect(Vec3 origin, Vec3 dir, Vec3 right, Vec3 up,
@@ -650,15 +785,13 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         };
     }
 
-    private static void line(VertexConsumer lines, Matrix4f mat, BlockPos anchor, Vec3 a, Vec3 b) {
+    private static void line(VertexConsumer lines, Matrix4f mat, Vec3 a, Vec3 b) {
         Vec3 d = b.subtract(a).normalize();
-        lines.vertex(mat, (float) (a.x - anchor.getX()), (float) (a.y - anchor.getY()),
-                        (float) (a.z - anchor.getZ()))
+        lines.vertex(mat, (float) a.x, (float) a.y, (float) a.z)
                 .color(0.2F, 1.0F, 0.5F, 0.7F)
                 .normal((float) d.x, (float) d.y, (float) d.z)
                 .endVertex();
-        lines.vertex(mat, (float) (b.x - anchor.getX()), (float) (b.y - anchor.getY()),
-                        (float) (b.z - anchor.getZ()))
+        lines.vertex(mat, (float) b.x, (float) b.y, (float) b.z)
                 .color(0.2F, 1.0F, 0.5F, 0.7F)
                 .normal((float) d.x, (float) d.y, (float) d.z)
                 .endVertex();

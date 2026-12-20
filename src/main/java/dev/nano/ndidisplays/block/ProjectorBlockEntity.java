@@ -1,15 +1,19 @@
 package dev.nano.ndidisplays.block;
 
 import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.compat.rackworks.Jack;
+import dev.nano.ndidisplays.compat.rackworks.VideoBlockEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
 import javax.annotation.Nullable;
+
+import java.util.List;
 
 /**
  * A video projector: not a screen, a light source with an image in it.
@@ -21,7 +25,7 @@ import javax.annotation.Nullable;
  *
  * Everything here is the optical configuration; all the geometry work lives in the renderer.
  */
-public class ProjectorBlockEntity extends BlockEntity {
+public class ProjectorBlockEntity extends VideoBlockEntity {
 
     public static final int MAX_SOURCE_NAME = LedPanelBlockEntity.MAX_SOURCE_NAME;
     public static final int PATTERN_COUNT = LedPanelBlockEntity.PATTERN_COUNT;
@@ -57,13 +61,11 @@ public class ProjectorBlockEntity extends BlockEntity {
     // ------------------------------------------------------------------ client-only cache
     /** Bumped on every config change; the renderer rebuilds its surface mesh when it moves. */
     public transient int clientRevision;
-    /** Renderer-owned drape mesh; lives here so it dies with the block entity. */
-    public transient Object clientMesh;
-    public transient long clientMeshBuiltAt;
-    public transient int clientMeshRevision = -1;
+    /** Renderer-owned light of a projector that is drawn but not placed; dies with the block entity. */
+    public transient Object clientLight;
 
     public ProjectorBlockEntity(BlockPos pos, BlockState state) {
-        super(NdiDisplays.PROJECTOR_BE.get(), pos, state);
+        super(NdiDisplays.PROJECTOR_BE.get(), pos, state, 1);
     }
 
     public String getSourceName() {
@@ -147,7 +149,7 @@ public class ProjectorBlockEntity extends BlockEntity {
                             boolean additive, boolean showFrustum) {
         this.sourceName = Clamps.name(source, MAX_SOURCE_NAME);
         this.testPattern = Clamps.i(pattern, 0, PATTERN_COUNT - 1);
-        this.yaw = ((yaw % 360.0F) + 360.0F) % 360.0F;
+        this.yaw = Float.isFinite(yaw) ? ((yaw % 360.0F) + 360.0F) % 360.0F : 0.0F;
         this.pitch = Clamps.f(pitch, -85.0F, 85.0F, 0.0F);
         this.fov = Clamps.f(fov, MIN_FOV, MAX_FOV, 40.0F);
         this.aspect = Clamps.f(aspect, 0.4F, 4.0F, 16.0F / 9.0F);
@@ -171,6 +173,27 @@ public class ProjectorBlockEntity extends BlockEntity {
         this.testPattern = 0;
         clientRevision++;
         setChanged();
+    }
+
+    // ------------------------------------------------------------------ SDI socket (RackWorks' cables)
+
+    private static final List<Jack> JACKS = List.of(Jack.in(1, 2.0, 7.4, 15.75, 0.05));
+
+    @Override
+    public List<Jack> jacks() {
+        return JACKS;
+    }
+
+    @Override
+    public Direction jackFacing() {
+        return getBlockState().getValue(ProjectorBlock.FACING);
+    }
+
+    @Override
+    protected void videoIn(int input, String name, String before) {
+        if (!name.isEmpty() || sourceName.equals(before)) {
+            applyNdiCard(name);
+        }
     }
 
     @Override
@@ -237,6 +260,6 @@ public class ProjectorBlockEntity extends BlockEntity {
     @Override
     public AABB getRenderBoundingBox() {
         // The drape can land anywhere in the throw, in any direction the head is aimed.
-        return new AABB(worldPosition).inflate(far + 1.0);
+        return withCables(new AABB(worldPosition).inflate(far + 1.0));
     }
 }

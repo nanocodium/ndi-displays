@@ -30,7 +30,18 @@ final class OsPicture {
         this.url = url;
         Util.ioPool().execute(() -> {
             try {
-                NativeImage image = NativeImage.read(new ByteArrayInputStream(fetch(url)));
+                byte[] data = fetch(url);
+                // PNG declares its size in the IHDR chunk: refuse huge images before decoding.
+                if (data.length >= 24 && (data[0] & 0xFF) == 0x89 && data[1] == 'P') {
+                    java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(data, 16, 8);
+                    int w = b.getInt();
+                    int h = b.getInt();
+                    if (w <= 0 || h <= 0 || w > 8192 || h > 8192) {
+                        status = "Could not load it: image is too large (" + w + "x" + h + ")";
+                        return;
+                    }
+                }
+                NativeImage image = NativeImage.read(new ByteArrayInputStream(data));
                 Minecraft.getInstance().execute(() -> show(image));
             } catch (Exception e) {
                 status = "Could not load it: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());

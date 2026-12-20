@@ -365,7 +365,7 @@ public final class ComputerOS {
         int fy = y + MENU_H - 22;
         g.fill(x + 1, fy, x + MENU_W - 1, fy + 1, C_EDGE);
         ui.round(g, x + 10, fy + 4, 14, 14, 7, accent());
-        ui.centred(g, name.replace("MC Computer ", "").substring(0, 1).toUpperCase(Locale.ROOT), x + 17, fy + 7, C_TEXT);
+        ui.centred(g, initial(name), x + 17, fy + 7, C_TEXT);
         ui.text(g, name.replace("MC Computer ", ""), x + 30, fy + 7, MENU_W - 80, C_TEXT);
         for (int i = 0; i < 2; i++) {
             int bx = x + MENU_W - 42 + i * 18;
@@ -1041,5 +1041,11 @@ public final class ComputerOS {
             g.pose().popPose();
             ui.unclipAll(g, depth);
         }
+    }
+
+    private static String initial(String name) {
+        String p = "MC Computer ";
+        String n = name == null ? "" : (name.startsWith(p) ? name.substring(p.length()) : name).trim();
+        return n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(Locale.ROOT);
     }
 }

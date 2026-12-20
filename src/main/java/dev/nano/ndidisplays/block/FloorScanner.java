@@ -165,7 +165,7 @@ public final class FloorScanner {
      * @return the shape, or null when over the caps — callers fall back to rectangle rules
      */
     public static FloorInfo scanShape(BlockGetter level, BlockPos start, Direction facing, Block kind) {
-        List<BlockPos> group = collectGroup(level, start, facing, kind);
+        List<BlockPos> group = collectGroup(level, start, facing, kind, SHAPE_TILE_LIMIT);
         if (group.size() >= SHAPE_TILE_LIMIT) {
             return null;
         }
@@ -231,12 +231,16 @@ public final class FloorScanner {
     }
 
     public static List<BlockPos> collectGroup(BlockGetter level, BlockPos start, Direction facing, Block kind) {
+        return collectGroup(level, start, facing, kind, MAX_SPAN * MAX_SPAN);
+    }
+
+    public static List<BlockPos> collectGroup(BlockGetter level, BlockPos start, Direction facing, Block kind,
+            int limit) {
         List<BlockPos> found = new ArrayList<>();
         Set<BlockPos> seen = new HashSet<>();
         Deque<BlockPos> queue = new ArrayDeque<>();
         queue.add(start.immutable());
         seen.add(start.immutable());
-        int limit = MAX_SPAN * MAX_SPAN;
         Direction r = right(facing);
         Direction l = left(facing);
         while (!queue.isEmpty() && found.size() < limit) {

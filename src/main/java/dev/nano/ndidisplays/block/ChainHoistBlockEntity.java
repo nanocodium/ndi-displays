@@ -1126,8 +1126,17 @@ public class ChainHoistBlockEntity extends BlockEntity {
             clearRig();
             return;
         }
-        if (rig.owner().equals(worldPosition)
-                || !(server.getBlockEntity(rig.owner()) instanceof ChainHoistBlockEntity ownerBe)
+        if (rig.owner().equals(worldPosition)) {
+            // Promoted while this chunk was unloaded: take over and repose like a reload would.
+            owner = true;
+            pendingLand = true;
+            sync();
+            return;
+        }
+        if (!server.isLoaded(rig.owner())) {
+            return; // wait for the elected owner; never force-load it or promote over it
+        }
+        if (!(server.getBlockEntity(rig.owner()) instanceof ChainHoistBlockEntity ownerBe)
                 || !rigId.equals(ownerBe.rigId)) {
             owner = true;
             sync();
@@ -1258,6 +1267,9 @@ public class ChainHoistBlockEntity extends BlockEntity {
     public void load(CompoundTag tag) {
         super.load(tag);
         chainLength = tag.getFloat("Chain");
+        if (!Float.isFinite(chainLength) || chainLength < 0) {
+            chainLength = 0;
+        }
         prevChain = chainLength;
         targetChain = tag.getFloat("Target");
         minChain = tag.getFloat("MinChain");

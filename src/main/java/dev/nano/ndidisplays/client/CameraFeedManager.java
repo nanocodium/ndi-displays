@@ -515,10 +515,12 @@ public final class CameraFeedManager {
     }
 
     public static void unregisterActiveCam(ActiveCamControllerBlockEntity be) {
-        Feed feed = ACTIVE_CAM_FEEDS.remove(be.getBlockPos());
-        if (feed != null) {
-            feed.release();
+        Feed feed = ACTIVE_CAM_FEEDS.get(be.getBlockPos());
+        if (feed == null || feed.activeCam != be) {
+            return; // a newer controller already owns this position
         }
+        ACTIVE_CAM_FEEDS.remove(be.getBlockPos());
+        feed.release();
         ActiveCamClientState.remove(be.getBlockPos());
     }
 

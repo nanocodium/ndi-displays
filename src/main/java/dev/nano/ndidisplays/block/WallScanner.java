@@ -236,13 +236,17 @@ public final class WallScanner {
      * not a clean rectangle. Bounded, and never loads chunks.
      */
     public static List<BlockPos> collectGroup(BlockGetter level, BlockPos start, PanelFacing facing, Block kind) {
+        return collectGroup(level, start, facing, kind, MAX_SPAN * MAX_SPAN);
+    }
+
+    public static List<BlockPos> collectGroup(BlockGetter level, BlockPos start, PanelFacing facing, Block kind,
+            int limit) {
         Vec3i right = facing.rightStep();
         List<BlockPos> found = new ArrayList<>();
         Set<BlockPos> seen = new HashSet<>();
         Deque<BlockPos> queue = new ArrayDeque<>();
         queue.add(start.immutable());
         seen.add(start.immutable());
-        int limit = MAX_SPAN * MAX_SPAN;
         while (!queue.isEmpty() && found.size() < limit) {
             BlockPos pos = queue.poll();
             found.add(pos);
@@ -659,7 +663,7 @@ public final class WallScanner {
      *         exceeds {@link #MAX_SPAN} — callers then fall back to the rectangle rules
      */
     public static WallInfo scanShape(BlockGetter level, BlockPos start, PanelFacing facing, Block kind) {
-        List<BlockPos> group = collectGroup(level, start, facing, kind);
+        List<BlockPos> group = collectGroup(level, start, facing, kind, SHAPE_TILE_LIMIT);
         if (group.size() >= SHAPE_TILE_LIMIT) {
             return null;
         }

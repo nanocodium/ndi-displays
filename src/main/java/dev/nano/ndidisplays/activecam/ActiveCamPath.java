@@ -221,6 +221,9 @@ public final class ActiveCamPath {
             } catch (IllegalArgumentException ignored) {
             }
             UUID target = kt.hasUUID("target") ? kt.getUUID("target") : null;
+            if (!Float.isFinite(kt.getFloat("t"))) {
+                continue;
+            }
             keys.add(new Keyframe(kt.getFloat("t"), ActiveCamPose.load(kt), mode, target));
         }
         keys.sort(java.util.Comparator.comparingDouble(k -> k.t));

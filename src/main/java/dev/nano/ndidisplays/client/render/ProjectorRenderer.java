@@ -739,7 +739,6 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         BufferUploader.drawWithShader(builder.end());
         RenderSystem.enableCull();
         RenderSystem.depthMask(true);
-        RenderSystem.defaultBlendFunc();
         RenderSystem.disableBlend();
         RenderSystem.defaultBlendFunc();
     }

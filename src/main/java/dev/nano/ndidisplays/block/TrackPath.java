@@ -109,7 +109,7 @@ public final class TrackPath {
     }
 
     /** Maps raw travel onto a distance along the polyline, wrapping or bouncing. */
-    private double normalise(double travelled) {
+    public double normalise(double travelled) {
         if (length <= 0.0) {
             return 0.0;
         }

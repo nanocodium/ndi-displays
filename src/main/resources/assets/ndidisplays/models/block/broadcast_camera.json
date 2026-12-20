@@ -1,6 +1,5 @@
 {
-    "__comment": "Particles only: the whole camera (tripod included) is the mesh in the BER.",
-    "textures": {
-        "particle": "ndidisplays:block/camera_dark"
-    }
+  "textures": {
+    "particle": "ndidisplays:block/camera_dark"
+  }
 }

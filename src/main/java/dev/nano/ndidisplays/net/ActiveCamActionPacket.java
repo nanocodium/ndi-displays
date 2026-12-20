@@ -11,7 +11,9 @@ import java.util.function.Supplier;
 public record ActiveCamActionPacket(BlockPos pos, Action action) {
 
     public enum Action {
-        RECORD, PLAY, PAUSE, STOP, LOOP, ESTOP, CLEAR_ESTOP, TAKE_CONTROL, RELEASE_CONTROL, CLEAR_PATH
+        RECORD, PLAY, PAUSE, STOP, LOOP, ESTOP, CLEAR_ESTOP, TAKE_CONTROL, RELEASE_CONTROL, CLEAR_PATH,
+        /** Lets go of the four winches. */
+        UNLINK
     }
 
     public static void encode(ActiveCamActionPacket msg, FriendlyByteBuf buf) {
@@ -29,7 +31,8 @@ public record ActiveCamActionPacket(BlockPos pos, Action action) {
     public static void handle(ActiveCamActionPacket msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> {
             ServerPlayer player = ctx.get().getSender();
-            if (player == null) {
+            // getBlockEntity would load (or generate) the chunk for whatever position was sent.
+            if (player == null || !player.level().isLoaded(msg.pos)) {
                 return;
             }
             if (!(player.level().getBlockEntity(msg.pos) instanceof ActiveCamControllerBlockEntity ctrl)) {
@@ -52,6 +55,7 @@ public record ActiveCamActionPacket(BlockPos pos, Action action) {
                 case TAKE_CONTROL -> ctrl.takeControl(player);
                 case RELEASE_CONTROL -> ctrl.releaseControl(player);
                 case CLEAR_PATH -> ctrl.waypoints().clear();
+                case UNLINK -> ctrl.unbindWinches();
             }
             ctrl.setChanged();
             net.minecraft.world.level.block.state.BlockState state = player.level().getBlockState(msg.pos);

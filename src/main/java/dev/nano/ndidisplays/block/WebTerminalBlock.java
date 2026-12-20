@@ -34,7 +34,7 @@ import javax.annotation.Nullable;
 public class WebTerminalBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
     /** Desk unit: a chassis with the monitor standing on it, so it reads as a workstation. */
-    private static final VoxelShape SHAPE = Block.box(1, 0, 1, 15, 14, 15);
+    private static final VoxelShape SHAPE = Block.box(0.5, 0, 3, 15.5, 13.25, 13.5);
 
     public WebTerminalBlock(Properties properties) {
         super(properties);

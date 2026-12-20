@@ -30,7 +30,7 @@ public final class ClientHooks {
                 instanceof dev.nano.ndidisplays.block.LedFloorBlockEntity anchor)) {
             return;
         }
-        mc.setScreen(new dev.nano.ndidisplays.client.gui.FloorConfigScreen(anchor));
+        mc.setScreen(new dev.nano.ndidisplays.client.gui.FloorConfigScreen(anchor, clicked));
     }
 
     public static void openPanelConfig(BlockPos pos) {
@@ -132,8 +132,12 @@ public final class ClientHooks {
         Minecraft mc = Minecraft.getInstance();
         Level level = mc.level;
         if (level != null && level.getBlockEntity(pos)
-                instanceof dev.nano.ndidisplays.block.WinchParkMonitorBlockEntity monitor
-                && monitor.isBoundIn(level)) {
+                instanceof dev.nano.ndidisplays.block.WinchParkMonitorBlockEntity monitor) {
+            if (!monitor.isBoundIn(level)) {
+                dev.nano.ndidisplays.client.face.ControlFaces.say(
+                        net.minecraft.network.chat.Component.translatable("gui.ndidisplays.park.not_linked"));
+                return;
+            }
             mc.setScreen(new dev.nano.ndidisplays.client.gui.WinchParkScreen(null,
                     monitor.getParkPos1(), monitor.getParkPos2()));
         }
@@ -161,22 +165,15 @@ public final class ClientHooks {
         }
     }
 
-    /** Opens a web terminal: the page, a URL bar, and mouse/keyboard wired to the browser. */
-    public static void openRackRouter(BlockPos pos, int slot) {
-        Minecraft mc = Minecraft.getInstance();
-        Level level = mc.level;
-        if (level != null && level.getBlockEntity(pos)
-                instanceof dev.nano.ndidisplays.block.RackBlockEntity rack) {
-            mc.setScreen(new dev.nano.ndidisplays.client.gui.RackRouterScreen(rack, slot));
-        }
+    public static void openHandheldCamera() {
+        Minecraft.getInstance().setScreen(new dev.nano.ndidisplays.client.gui.HandheldCameraScreen());
     }
 
-    public static void openRackWeb(BlockPos pos, int slot) {
+    public static void openCameraWinch(BlockPos pos) {
         Minecraft mc = Minecraft.getInstance();
-        Level level = mc.level;
-        if (level != null && level.getBlockEntity(pos)
-                instanceof dev.nano.ndidisplays.block.RackBlockEntity rack) {
-            mc.setScreen(new dev.nano.ndidisplays.client.gui.RackWebScreen(rack, slot));
+        if (mc.level != null && mc.level.getBlockEntity(pos)
+                instanceof dev.nano.ndidisplays.block.CameraWinchBlockEntity winch) {
+            mc.setScreen(new dev.nano.ndidisplays.client.gui.CameraWinchScreen(winch));
         }
     }
 
@@ -223,6 +220,18 @@ public final class ClientHooks {
         Level level = mc.level;
         if (level != null && level.getBlockEntity(pos) instanceof NdiCameraBlockEntity camera) {
             mc.setScreen(new CameraConfigScreen(camera));
+        }
+    }
+
+    public static void openCameraRemote(BlockPos pos) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.player != null
+                && mc.level.getBlockEntity(pos) instanceof NdiCameraBlockEntity camera
+                && dev.nano.ndidisplays.client.gui.MountedCameraScreen.inReach(camera, true)) {
+            mc.setScreen(new dev.nano.ndidisplays.client.gui.MountedCameraScreen(camera, true));
+        } else if (mc.player != null) {
+            mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                    "item.ndidisplays.camera_remote.no_signal"), true);
         }
     }
 

@@ -172,11 +172,11 @@ public class ActiveCamControllerBlockEntity extends BlockEntity {
     }
 
     public int getWidth() {
-        return NdiCameraBlockEntity.RES_W[Mth.clamp(resolution, 0, 2)];
+        return NdiCameraBlockEntity.RES_W[Mth.clamp(resolution, 0, NdiCameraBlockEntity.RES_W.length - 1)];
     }
 
     public int getHeight() {
-        return NdiCameraBlockEntity.RES_H[Mth.clamp(resolution, 0, 2)];
+        return NdiCameraBlockEntity.RES_H[Mth.clamp(resolution, 0, NdiCameraBlockEntity.RES_W.length - 1)];
     }
 
     public int getFps() {
@@ -539,7 +539,7 @@ public class ActiveCamControllerBlockEntity extends BlockEntity {
                             ActiveCamMode mode, ActiveCamHeadMode head, @Nullable UUID target) {
         this.sourceName = Clamps.name(source, MAX_SOURCE_NAME);
         this.live = live;
-        this.resolution = Clamps.i(resolution, 0, 2);
+        this.resolution = Clamps.i(resolution, 0, NdiCameraBlockEntity.RES_W.length - 1);
         this.fps = Clamps.i(fps, 10, 60);
         this.workingHeight = Clamps.f(workingHeight, -64.0F, 320.0F, DEFAULT_HEIGHT);
         this.maxSpeed = Clamps.f(maxSpeed, MIN_SPEED, MAX_SPEED, DEFAULT_SPEED);

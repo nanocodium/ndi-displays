@@ -14,7 +14,7 @@ import java.util.function.Supplier;
 public record DroneActionPacket(UUID droneId, Action action, int index) {
 
     public enum Action {
-        ADD_HERE, REMOVE, MOVE_UP, MOVE_DOWN, PLAY, STOP, CYCLE_MODE, CLEAR, EXIT
+        ADD_HERE, REMOVE, MOVE_UP, MOVE_DOWN, PLAY, STOP, CYCLE_MODE, CLEAR, EXIT, TOGGLE_RTH
     }
 
     public static void encode(DroneActionPacket msg, FriendlyByteBuf buf) {
@@ -41,8 +41,14 @@ public record DroneActionPacket(UUID droneId, Action action, int index) {
                 return;
             }
             if (msg.action == Action.EXIT) {
-                if (player.getVehicle() == drone) {
+                if (drone.isPilotedBy(player)) {
                     drone.exitPilot(player);
+                }
+                return;
+            }
+            if (msg.action == Action.TOGGLE_RTH) {
+                if (drone.isPilotedBy(player) || NetworkHandler.mayConfigureEntity(player, drone)) {
+                    drone.toggleRth(player);
                 }
                 return;
             }
@@ -52,7 +58,7 @@ public record DroneActionPacket(UUID droneId, Action action, int index) {
             DronePath path = drone.path();
             switch (msg.action) {
                 case ADD_HERE -> {
-                    if (player.getVehicle() == drone) {
+                    if (drone.isPilotedBy(player)) {
                         drone.addWaypointHere();
                     } else {
                         path.add(new DronePath.Waypoint(player.position().add(0.0, 1.0, 0.0),

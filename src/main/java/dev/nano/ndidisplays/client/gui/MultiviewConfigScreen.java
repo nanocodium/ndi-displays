@@ -9,14 +9,13 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
  * Multiview monitor configuration: layout (2x2/3x3), screen width, brightness, and
  * one source per cell. The NDI picker fills whichever cell box was focused last.
  */
-public class MultiviewConfigScreen extends Screen {
+public class MultiviewConfigScreen extends NdiScreen {
 
     private final MultiviewBlockEntity monitor;
 
@@ -133,7 +132,7 @@ public class MultiviewConfigScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(font, title, width / 2, 10, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         int left = width / 2 - 132;
         graphics.drawString(font, Component.translatable("gui.ndidisplays.multiview.hint",
                         focusedCell + 1), left, height - 28, 0xA0A0A0);

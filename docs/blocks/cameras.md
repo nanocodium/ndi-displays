@@ -4,7 +4,7 @@ Block rigs film the world and publish **real NDI sources**. Pick them up in OBS 
 
 Right-click any rig: source name, live on/off, 540p / 720p / 1080p, frame rate, FOV, pan / tilt, and motion extras. A red tally means the rig is live.
 
-Capture is client-side and budgeted (round-robin). Keep the number of **simultaneously live** rigs sensible. A rig only sees terrain the viewer's client has built — fine for a stage, not for filming unloaded chunks.
+Capture is client-side and budgeted (round-robin). Keep the number of **simultaneously live** rigs sensible. A rig only sees terrain the viewer's client has built — fine for a stage, not for filming unloaded chunks. The shot is culled from the lens, not from the player: the rig renders every built section in the client's view distance that its frustum covers, even if the operator's own view never reached it. (With Embeddium/Sodium the renderer re-culls for the lens too; `-Dndidisplays.embeddiumReuse=true` restores the old, cheaper reuse of the player's section list.)
 
 Default name if the field is blank: `MC Cam|PTZ|Jib|Dolly <x>,<y>,<z>`.
 
@@ -88,7 +88,7 @@ None required.
 
 ![Jib camera](/img/blocks/jib_camera.png)
 
-Boom on a pedestal. The arm auto-sweeps; length, sweep range and period are configurable. The head hangs on the tip.
+Boom on a pedestal. The arm auto-sweeps; length, sweep range and period are configurable. The head hangs on the tip. **Take control** in the menu, or a [Camera Remote](/items/camera-remote), stops it and drives it by hand.
 
 ### Registry ID
 
@@ -122,9 +122,9 @@ None required.
 
 ## Track Dolly
 
-![Track dolly on camera track](/img/blocks/track_camera.png)
+![Robotic track camera](/img/blocks/track_camera.png)
 
-Lay **Camera Track** (straight or curved, including closed rings). The dolly follows a Catmull-Rom rail, leans into bends, and the column telescopes with the model. The motion clock survives server lag. Open runs ping-pong; rings loop.
+Lay **Camera Track** (straight or curved, including closed rings). The dolly follows a Catmull-Rom rail, leans into bends, and the column telescopes with the model. The motion clock survives server lag. Open runs ping-pong; rings loop. **Take control** in the menu, or a [Camera Remote](/items/camera-remote), stops it and drives it by hand.
 
 ### Registry ID
 

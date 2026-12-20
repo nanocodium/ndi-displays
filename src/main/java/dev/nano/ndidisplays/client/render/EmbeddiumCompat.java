@@ -11,15 +11,30 @@ import java.lang.reflect.Method;
  * Sodium's world renderer compares the camera position/rotation against its last-seen
  * values and re-runs a full synchronous section BFS when they differ. A capture moves
  * the camera to the rig and back every frame, so without this every captured frame
- * costs TWO full re-culls — one for the rig view, one for the player's next frame.
- * Instead the last-seen values are set to the rig camera before the capture (so the
- * capture reuses the player's existing render list, drawn from the rig's viewpoint)
- * and restored afterwards (so the player's frame doesn't see a phantom move either).
+ * costs an extra re-cull. Pinning the last-seen values to the rig makes the capture
+ * reuse the player's existing render list, drawn from the rig's viewpoint.
  *
- * The trade-off matches the vanilla-renderer pinning: rigs only see sections the
- * player's graph already contains. All reflection; Embeddium is a soft dependency.
+ * That reuse is exactly the visibility bug for the off-screen pass: Sodium's list is a
+ * section set reached from the PLAYER, and frustum-culling it from the rig still leaves
+ * every section the player's own camera never reached missing — a camera pointed at the
+ * stage from a booth, or at the back of a wall, put the sky on air. The vanilla renderer
+ * got a camera-built set instead (see CameraFeedManager#cameraChunkStorage); Sodium keeps
+ * its own culling, so the correct answer there is to let it run for the rig as well.
+ *
+ * Reuse is therefore off by default and costs one extra section update per captured
+ * frame where the rig is not where the player is. Put it back — trading a correct
+ * second viewpoint for frame time — with {@code -Dndidisplays.embeddiumReuse=true}.
+ *
+ * All reflection; Embeddium is a soft dependency.
  */
 public final class EmbeddiumCompat {
+
+    /**
+     * Opt-in: reuse the player's Sodium section list for captures. Off by default because
+     * that list was culled for the player's camera, not the rig's.
+     */
+    private static final boolean REUSE_PLAYER_LIST =
+            Boolean.getBoolean("ndidisplays.embeddiumReuse");
 
     private static boolean probed;
     private static Method instanceNullable;
@@ -62,6 +77,12 @@ public final class EmbeddiumCompat {
 
     /** Call before a capture render; pass the rig camera's eye and angles. */
     public static void pinCamera(Vec3 eye, float pitch, float yaw) {
+        if (!REUSE_PLAYER_LIST) {
+            // Let Sodium cull for the rig camera. Its list is built for whatever camera asked
+            // last, so pinning it to the rig would hand the capture the player's sections.
+            pinned = false;
+            return;
+        }
         if (!probed) {
             probe();
         }

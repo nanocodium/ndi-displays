@@ -10,7 +10,6 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -20,7 +19,7 @@ import java.util.List;
  * LED floor processor: source, pitch, brightness, gamma, pattern — applied to
  * every tile of the detected floor rectangle.
  */
-public class FloorConfigScreen extends Screen {
+public class FloorConfigScreen extends NdiScreen {
 
     private static final int[] PX_PER_BLOCK_PRESETS = {512, 384, 256, 208, 170, 128, 96, 64, 48, 32};
 
@@ -45,10 +44,24 @@ public class FloorConfigScreen extends Screen {
 
     private EditBox sourceBox;
     private NdiSourcePicker picker;
+    private CycleButton<Integer> patternButton;
+
+    /**
+     * The tile the player clicked. Settings are read from the anchor ({@link #floor}), but every
+     * change is sent for this tile: the server applies it to the whole floor from any of its
+     * tiles, and only accepts a position within reach. On a long floor or ceiling the anchor
+     * is a far corner, often past that reach, and the change was silently dropped.
+     */
+    private final LedFloorBlockEntity target;
 
     public FloorConfigScreen(LedFloorBlockEntity floor) {
+        this(floor, floor);
+    }
+
+    public FloorConfigScreen(LedFloorBlockEntity floor, LedFloorBlockEntity clicked) {
         super(Component.translatable("gui.ndidisplays.floor.title"));
         this.floor = floor;
+        this.target = clicked;
         this.source = floor.getSourceName();
         this.pxPerBlock = closestPreset(floor.getPixelsPerBlock());
         this.brightness = floor.getBrightness();
@@ -60,18 +73,28 @@ public class FloorConfigScreen extends Screen {
     protected void init() {
         int cx = width / 2;
         int left = cx - 132;
-        int y = 30;
+        int y = 40;
 
         sourceBox = new EditBox(font, left, y, 264, 18, Component.translatable("gui.ndidisplays.source"));
         sourceBox.setMaxLength(LedFloorBlockEntity.MAX_SOURCE_NAME);
         sourceBox.setValue(source);
-        sourceBox.setResponder(value -> source = value);
+        sourceBox.setResponder(value -> {
+            // A new NDI source means video: a test pattern left on would keep hiding it.
+            if (!value.isBlank() && !value.trim().equals(source.trim()) && patternButton != null) {
+                pattern = 0;
+                patternButton.setValue(0);
+            }
+            source = value;
+        });
         addRenderableWidget(sourceBox);
         y += 22;
 
         picker = new NdiSourcePicker(3, this::addRenderableWidget, this::removeWidget, name -> {
-            source = name;
             sourceBox.setValue(name);
+            pattern = 0;                       // picking a source always shows it, never a test pattern
+            if (patternButton != null) {
+                patternButton.setValue(0);
+            }
         });
         picker.init(left, y);
         y += picker.height() + 12;
@@ -82,7 +105,7 @@ public class FloorConfigScreen extends Screen {
                 .displayOnlyValue()
                 .create(left, y, 130, 18, Component.translatable("gui.ndidisplays.pitch"),
                         (btn, val) -> pxPerBlock = val));
-        addRenderableWidget(CycleButton.<Integer>builder(idx -> PATTERN_NAMES[idx])
+        patternButton = addRenderableWidget(CycleButton.<Integer>builder(idx -> PATTERN_NAMES[idx])
                 .withValues(range(PATTERN_NAMES.length))
                 .withInitialValue(pattern)
                 .displayOnlyValue()
@@ -104,12 +127,12 @@ public class FloorConfigScreen extends Screen {
                 .bounds(left, y, 130, 18).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.processor.open"), b ->
                         net.minecraft.client.Minecraft.getInstance().setScreen(
-                                new VideoProcessorScreen(this, floor.getBlockPos(),
+                                new VideoProcessorScreen(this, target.getBlockPos(),
                                         source.trim(), floor.crop())))
                 .bounds(left + 134, y, 130, 18).build());
         y += 26;
 
-        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.apply"), b -> apply())
+        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.winch.apply"), b -> apply())
                 .bounds(cx - 132, y, 130, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
                 .bounds(cx + 2, y, 130, 20).build());
@@ -117,7 +140,7 @@ public class FloorConfigScreen extends Screen {
 
     private void apply() {
         NetworkHandler.CHANNEL.sendToServer(new UpdateFloorConfigPacket(
-                floor.getBlockPos(), sourceBox.getValue().trim(), pxPerBlock, brightness, gamma, pattern));
+                target.getBlockPos(), sourceBox.getValue().trim(), pxPerBlock, brightness, gamma, pattern));
         onClose();
     }
 
@@ -142,12 +165,12 @@ public class FloorConfigScreen extends Screen {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         int left = width / 2 - 132;
-        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         FloorScanner.FloorInfo info = floor.getFloorInfo();
         if (info != null) {
             graphics.drawCenteredString(font, String.format("%d\u00D7%d m floor — %d\u00D7%d px",
                     info.width(), info.depth(), info.width() * pxPerBlock, info.depth() * pxPerBlock),
-                    width / 2, 22, 0xA0A0A0);
+                    width / 2, 27, 0xA0A0A0);
         }
         graphics.drawString(font, NdiManager.getStatus(), left, height - 16,
                 NdiManager.isAvailable() ? 0x60D060 : 0xE06060);

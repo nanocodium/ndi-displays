@@ -14,28 +14,18 @@ import dev.nano.ndidisplays.net.UpdateComputerConfigPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
-import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.joml.Matrix4f;
 
 /**
  * Sitting at the computer: the live desktop fills the window, mouse and keyboard go straight to
- * the OS, and the machine's world-visible settings (name, resolution, FPS, NDI, lock) live in a
- * slim toolbar. The desktop keeps rendering — and broadcasting — after this screen closes; the
+ * the OS, which has the machine's name, screen and frame rate in its Settings; the slim bar under
+ * it keeps what is needed in a hurry. The desktop keeps rendering — and broadcasting — after this screen closes; the
  * screen is a seat, not the machine.
  */
-public class ComputerScreen extends Screen {
-
-    private static final float PAGE_FRACTION = 0.86F;
+public class ComputerScreen extends NdiScreen {
 
     private final ComputerBlockEntity pc;
-
-    private EditBox nameBox;
-    private int resolution;
-    private int fps;
-    private boolean broadcast;
-    private boolean locked;
 
     private int pageX;
     private int pageY;
@@ -45,10 +35,6 @@ public class ComputerScreen extends Screen {
     public ComputerScreen(ComputerBlockEntity pc) {
         super(Component.translatable("gui.ndidisplays.computer.title"));
         this.pc = pc;
-        this.resolution = pc.getResolution();
-        this.fps = pc.getFps();
-        this.broadcast = pc.isBroadcasting();
-        this.locked = pc.isLocked();
     }
 
     @Override
@@ -57,7 +43,7 @@ public class ComputerScreen extends Screen {
         // Letterbox the desktop to the machine's own aspect: stretching a 16:9 screen across
         // whatever the Minecraft window happens to be distorted every pixel and every click.
         int availW = width - pad * 2;
-        int availH = (int) (height * PAGE_FRACTION) - pad;
+        int availH = height - 24 - pad * 2;
         double aspect = (double) pc.getWidth() / pc.getHeight();
         pageW = availW;
         pageH = (int) (pageW / aspect);
@@ -68,59 +54,26 @@ public class ComputerScreen extends Screen {
         pageX = (width - pageW) / 2;
         pageY = pad + (availH - pageH) / 2;
 
-        int row = pad + availH + 6;
-        nameBox = new EditBox(font, pad, row + 1, 130, 18,
-                Component.translatable("gui.ndidisplays.computer.name"));
-        nameBox.setMaxLength(ComputerBlockEntity.MAX_NAME);
-        nameBox.setValue(pc.getName());
-        addRenderableWidget(nameBox);
-        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.computer.rename"),
-                        b -> send())
-                .bounds(pad + 134, row, 60, 20).build());
-
-        addRenderableWidget(CycleButton.<Integer>builder(r -> Component.literal(
-                        ComputerBlockEntity.RES_W[r] + "x" + ComputerBlockEntity.RES_H[r]))
-                .withValues(0, 1, 2)
-                .withInitialValue(resolution)
-                .displayOnlyValue()
-                .create(pad + 198, row, 90, 20,
-                        Component.translatable("gui.ndidisplays.web.resolution"),
-                        (b, v) -> {
-                            resolution = v;
-                            send();
-                        }));
-        addRenderableWidget(CycleButton.<Integer>builder(f -> Component.literal(f + " fps"))
-                .withValues(15, 24, 30, 60)
-                .withInitialValue(fps)
-                .displayOnlyValue()
-                .create(pad + 292, row, 70, 20,
-                        Component.translatable("gui.ndidisplays.web.fps"),
-                        (b, v) -> {
-                            fps = v;
-                            send();
-                        }));
-        addRenderableWidget(CycleButton.onOffBuilder(broadcast)
-                .create(pad + 366, row, 80, 20,
-                        Component.translatable("gui.ndidisplays.computer.ndi"),
-                        (b, v) -> {
-                            broadcast = v;
-                            send();
-                        }));
-        addRenderableWidget(CycleButton.onOffBuilder(locked)
-                .create(pad + 450, row, 80, 20,
-                        Component.translatable("gui.ndidisplays.computer.lock"),
-                        (b, v) -> {
-                            locked = v;
-                            send();
-                        }));
+        int row = height - 22;
+        addRenderableWidget(CycleButton.onOffBuilder(pc.isBroadcasting())
+                .create(width - 254, row, 80, 18, Component.translatable("gui.ndidisplays.computer.ndi"),
+                        (b, v) -> send(v, pc.isLocked())));
+        addRenderableWidget(CycleButton.onOffBuilder(pc.isLocked())
+                .create(width - 170, row, 100, 18, Component.translatable("gui.ndidisplays.computer.lock"),
+                        (b, v) -> send(pc.isBroadcasting(), v)));
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose())
-                .bounds(width - pad - 60, row, 60, 20).build());
+                .bounds(width - pad - 60, row, 60, 18).build());
     }
 
-    private void send() {
+    @Override
+    protected boolean hasPanel() {
+        return false;
+    }
+
+    private void send(boolean broadcast, boolean locked) {
         NetworkHandler.CHANNEL.sendToServer(new UpdateComputerConfigPacket(
-                pc.getBlockPos(), nameBox.getValue().trim(), resolution, fps, broadcast, locked));
-        pc.applyComputerConfig(nameBox.getValue().trim(), resolution, fps, broadcast, locked);
+                pc.getBlockPos(), pc.getName(), pc.getResolution(), pc.getFps(), broadcast, locked));
+        pc.applyComputerConfig(pc.getName(), pc.getResolution(), pc.getFps(), broadcast, locked);
     }
 
     // ------------------------------------------------------------------ input to the OS
@@ -147,7 +100,7 @@ public class ComputerScreen extends Screen {
         if (overPage(mx, my)) {
             ComputerOS os = os();
             if (os != null) {
-                nameBox.setFocused(false);
+                setFocused(null);
                 os.mouseDown(osX(mx), osY(my), button);
                 return true;
             }
@@ -157,12 +110,10 @@ public class ComputerScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
-        if (overPage(mx, my)) {
-            ComputerOS os = os();
-            if (os != null) {
-                os.mouseUp(osX(mx), osY(my), button);
-                return true;
-            }
+        // wherever it is let go, so nothing stays held
+        ComputerOS os = os();
+        if (os != null) {
+            os.mouseUp(osX(mx), osY(my), button);
         }
         return super.mouseReleased(mx, my, button);
     }
@@ -196,14 +147,6 @@ public class ComputerScreen extends Screen {
             onClose();
             return true;
         }
-        if (nameBox.isFocused()) {
-            if (key == 257 || key == 335) {
-                send();
-                nameBox.setFocused(false);
-                return true;
-            }
-            return super.keyPressed(key, scan, mods);
-        }
         ComputerOS os = os();
         if (os != null) {
             os.keyDown(key, mods);
@@ -214,9 +157,6 @@ public class ComputerScreen extends Screen {
 
     @Override
     public boolean charTyped(char c, int mods) {
-        if (nameBox.isFocused()) {
-            return super.charTyped(c, mods);
-        }
         ComputerOS os = os();
         if (os != null) {
             os.charTyped(c);
@@ -244,7 +184,7 @@ public class ComputerScreen extends Screen {
 
         g.drawString(font, Component.translatable("gui.ndidisplays.web.source",
                         pc.getEffectiveSourceName()).getString(),
-                pageX, height - 12, 0xFF9AA0A6, false);
+                8, height - 17, 0xFF9AA0A6, false);
     }
 
     private void drawDesktop(GuiGraphics g, int tex) {

@@ -10,16 +10,13 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.function.DoubleConsumer;
 
 /** Configuration screen for all camera rigs (broadcast / PTZ / jib / track dolly). */
-public class CameraConfigScreen extends Screen {
+public class CameraConfigScreen extends NdiScreen {
 
-    private static final Component[] RES_NAMES = {
-            Component.literal("540p"), Component.literal("720p"), Component.literal("1080p")};
     private static final int[] FPS_PRESETS = {24, 30, 60};
 
     private final NdiCameraBlockEntity camera;
@@ -81,8 +78,9 @@ public class CameraConfigScreen extends Screen {
         addRenderableWidget(CycleButton.onOffBuilder(active)
                 .create(left, y, 128, 20, Component.translatable("gui.ndidisplays.camera.live"),
                         (btn, val) -> active = val));
-        addRenderableWidget(CycleButton.<Integer>builder(idx -> RES_NAMES[idx])
-                .withValues(0, 1, 2)
+        addRenderableWidget(CycleButton.<Integer>builder(idx -> Component.literal(
+                        dev.nano.ndidisplays.block.NdiCameraBlockEntity.resolutionName(idx)))
+                .withValues(0, 1, 2, 3, 4)
                 .withInitialValue(resolution)
                 .create(left + 132, y, 128, 20, Component.translatable("gui.ndidisplays.camera.resolution"),
                         (btn, val) -> resolution = val));
@@ -138,10 +136,23 @@ public class CameraConfigScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Take control"), b -> {
             flushAim();
             minecraft.setScreen(new MountedCameraScreen(camera));
-        }).bounds(left, y, 260, 20).build());
+        }).bounds(left, y, camera.canDrive() ? 128 : 260, 20).build());
+        if (camera.canDrive()) {
+            addRenderableWidget(CycleButton.booleanBuilder(
+                            Component.translatable("gui.ndidisplays.camera.by_hand"),
+                            Component.translatable("gui.ndidisplays.camera.by_itself"))
+                    .withInitialValue(camera.isManual())
+                    .create(left + 132, y, 128, 20, Component.translatable("gui.ndidisplays.camera.moves"),
+                            (btn, val) -> {
+                                double[] at = camera.rigPosition();
+                                camera.drive(val, at[0], at[1], 0, 0);
+                                NetworkHandler.CHANNEL.sendToServer(new dev.nano.ndidisplays.net.CameraDrivePacket(
+                                        camera.getBlockPos(), val, at[0], at[1], 0, 0));
+                            }));
+        }
         y += 26;
 
-        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.apply"), b -> apply())
+        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.winch.apply"), b -> apply())
                 .bounds(cx - 130, y, 128, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
                 .bounds(cx + 2, y, 128, 20).build());
@@ -182,7 +193,7 @@ public class CameraConfigScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(font, title, width / 2, 14, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         String status = NdiManager.isAvailable()
                 ? "NDI output: " + camera.getEffectiveSourceName()
                 : NdiManager.getStatus();

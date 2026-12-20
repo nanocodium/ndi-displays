@@ -1,5 +1,6 @@
 package dev.nano.ndidisplays;
 
+import dev.nano.ndidisplays.client.DroneFlightControl;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 /**
@@ -22,9 +23,47 @@ public final class ClientConfig {
         NEVER
     }
 
+    /** How sharp the textures of the mod's own models are. */
+    public enum ModelQuality {
+        HIGH(1), MEDIUM(2), LOW(4);
+
+        /** Both sides of every large model texture are divided by this while it loads. */
+        public final int divisor;
+
+        ModelQuality(int divisor) {
+            this.divisor = divisor;
+        }
+    }
+
+    public enum RelayMode {
+        /** Use the server relay only for sources this machine cannot receive itself. */
+        AUTO,
+        /** Always take relayed sources from the server, even ones visible locally. */
+        ALWAYS,
+        /** Never use the relay; receive NDI locally only. */
+        OFF
+    }
+
+    public enum ShareMode {
+        /** Share local sources only when hosting (singleplayer opened to LAN). */
+        AUTO,
+        /** Offer local NDI sources to the server relay. Set this on the venue/operator machine. */
+        ALWAYS,
+        /** Never upload anything. */
+        NEVER
+    }
+
     public static final ForgeConfigSpec SPEC;
+    public static final ForgeConfigSpec.EnumValue<ModelQuality> MODEL_QUALITY;
+    public static final ForgeConfigSpec.BooleanValue LED_PIXELS;
+    public static final ForgeConfigSpec.BooleanValue PROJECTOR_BEAM;
+    public static final ForgeConfigSpec.EnumValue<RelayMode> RELAY_MODE;
+    public static final ForgeConfigSpec.EnumValue<ShareMode> RELAY_SHARE;
     public static final ForgeConfigSpec.EnumValue<BroadcastMode> BROADCAST_MODE;
     public static final ForgeConfigSpec.BooleanValue HANDHELD_BROADCAST;
+    public static final ForgeConfigSpec.IntValue HANDHELD_RESOLUTION;
+    public static final ForgeConfigSpec.IntValue HANDHELD_FPS;
+    public static final ForgeConfigSpec.DoubleValue HANDHELD_LENS;
     public static final ForgeConfigSpec.IntValue CAMERA_RANGE;
     public static final ForgeConfigSpec.BooleanValue CAMERA_RANGE_UNLIMITED;
     public static final int CAMERA_RANGE_MIN = 16;
@@ -36,6 +75,11 @@ public final class ClientConfig {
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_MENU;
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_PATH_PLAY;
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_PATH_STOP;
+    public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_MODE_NEXT;
+    public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_MODE_PREV;
+    public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_GIMBAL_RESET;
+    public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_BRAKE;
+    public static final ForgeConfigSpec.EnumValue<DroneFlightControl.StickMode> DRONE_STICK_MODE;
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_MOVE_STICK;
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_LOOK_STICK;
     public static final ForgeConfigSpec.ConfigValue<String> DRONE_PAD_GUID;
@@ -68,6 +112,13 @@ public final class ClientConfig {
                         "Unlike rigs this is named per player, so several players can each carry",
                         "one without clashing — handy for roving operators.")
                 .define("handheld", true);
+        HANDHELD_RESOLUTION = builder
+                .comment("Handheld camera output: 0 540p, 1 720p, 2 1080p, 3 2560x720, 4 5120x1440.")
+                .defineInRange("handheldResolution", 1, 0, 4);
+        HANDHELD_FPS = builder.comment("Handheld camera frame rate.").defineInRange("handheldFps", 30, 1, 60);
+        HANDHELD_LENS = builder
+                .comment("Handheld camera lens angle in degrees; the mouse wheel changes it while looking through it.")
+                .defineInRange("handheldLens", 60.0, 5.0, 100.0);
         CAMERA_RANGE = builder
                 .comment("Distance in blocks from the player beyond which a camera stops sending.",
                         "A rig further away than this renders nothing and its NDI source goes idle;",
@@ -80,16 +131,54 @@ public final class ClientConfig {
                 .define("cameraRangeUnlimited", false);
         builder.pop();
 
+        builder.comment("How much work the mod's own models and screens are for this machine.").push("graphics");
+        MODEL_QUALITY = builder
+                .comment("Texture detail of the cameras, winches, monitors and other models.",
+                        "MEDIUM needs a quarter of the video memory of HIGH, LOW a sixteenth.",
+                        "Reload the resource packs (F3+T) after changing it here by hand.")
+                .defineEnum("modelQuality", ModelQuality.HIGH);
+        LED_PIXELS = builder
+                .comment("Draw the single LEDs of every wall, floor and tile, with their gaps and colour stripes.",
+                        "Off shows the plain picture instead, which is much lighter to draw.")
+                .define("ledPixels", true);
+        PROJECTOR_BEAM = builder
+                .comment("Show a projector's light in the air between its lens and the wall.")
+                .define("projectorBeam", true);
+        builder.pop();
+
+        builder.comment("NDI relay through the Minecraft server (no NDI Bridge needed).",
+                        "Players who cannot see a source on their own network get its picture",
+                        "from the server instead, over the normal game connection.")
+                .push("relay");
+        RELAY_MODE = builder
+                .comment("AUTO: relay only what this machine cannot receive. ALWAYS: prefer the relay.",
+                        "OFF: local NDI only.")
+                .defineEnum("mode", RelayMode.AUTO);
+        RELAY_SHARE = builder
+                .comment("Upload this machine's local NDI sources for players who cannot receive them.",
+                        "Anyone on the server can then put those sources on a wall, so only enable it",
+                        "on a machine whose NDI sources are meant for the show.",
+                        "AUTO: only when hosting a LAN world. ALWAYS: share. NEVER: do not share.")
+                .defineEnum("share", ShareMode.AUTO);
+        builder.pop();
+
         builder.comment("Drone gamepad bindings. Values are button:N, axis:N, or unbound.",
                         "Sticks are raw axis pairs (x,y) from the calibration wizard, or left/right.")
                 .push("drone_pad");
-        DRONE_PAD_CLIMB = builder.define("climb", "button:0+axis:5");
+        DRONE_PAD_CLIMB = builder.define("climbTrigger", "axis:5");
         DRONE_PAD_DESCEND = builder.define("descend", "axis:4");
         DRONE_PAD_EXIT = builder.define("exit", "button:1+button:6");
         DRONE_PAD_WAYPOINT = builder.define("waypoint", "button:3");
         DRONE_PAD_MENU = builder.define("menu", "button:7");
         DRONE_PAD_PATH_PLAY = builder.define("pathPlay", "unbound");
         DRONE_PAD_PATH_STOP = builder.define("pathStop", "unbound");
+        DRONE_PAD_MODE_NEXT = builder.define("modeNext", "button:5");
+        DRONE_PAD_MODE_PREV = builder.define("modePrev", "button:4");
+        DRONE_PAD_GIMBAL_RESET = builder.define("gimbalReset", "button:10");
+        DRONE_PAD_BRAKE = builder.define("brake", "button:9");
+        DRONE_STICK_MODE = builder
+                .comment("Stick layout: FPS (LS look, RS move, triggers up/down), FPS_SWAPPED (LS move, RS look), or RC modes MODE_2 (standard DJI), MODE_1, MODE_3, MODE_4.")
+                .defineEnum("stickModeV2", DroneFlightControl.StickMode.FPS);
         DRONE_PAD_MOVE_STICK = builder.define("moveStick", "left");
         DRONE_PAD_LOOK_STICK = builder.define("lookStick", "right");
         DRONE_PAD_GUID = builder.define("joystickGuid", "");
@@ -111,6 +200,11 @@ public final class ClientConfig {
         ACTIVE_CAM_PAD_INVERT_LOOK_Y = builder.define("invertLookY", false);
         builder.pop();
         SPEC = builder.build();
+    }
+
+    /** Asked while resources load, which may be before the config file has been read. */
+    public static ModelQuality modelQuality() {
+        return SPEC.isLoaded() ? MODEL_QUALITY.get() : ModelQuality.HIGH;
     }
 
     private ClientConfig() {

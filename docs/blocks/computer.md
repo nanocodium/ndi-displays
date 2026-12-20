@@ -31,6 +31,9 @@ Idle machines sleep after ~10 s with no viewer; music stops with them.
 | Images | Fetches a picture over HTTP |
 | Music | Plays vanilla records at the block |
 | NDI Monitor | Any live LAN source, in a window (that desktop is itself an NDI source) |
+| Prompter | Scrolls a script in large letters |
+| Calculator | A calculator |
+| Timer | Stopwatch and countdown |
 | Terminal | `help`, `echo`, `date`, `name`, `sources`, `files`, `open <app>`, `sysinfo`, `clear` |
 | Settings | Name, resolution, FPS, NDI toggle, wallpaper |
 

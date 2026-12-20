@@ -5,7 +5,6 @@ import dev.nano.ndidisplays.client.ndi.NdiManager;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -21,7 +20,7 @@ import java.util.List;
  * Subclasses call {@link #addSourcePicker} from {@code init()} and
  * {@link #renderSourceScrollbar} from {@code render()}.
  */
-public abstract class NdiPickerScreen extends Screen {
+public abstract class NdiPickerScreen extends NdiScreen {
 
     /** Visible rows; the full list scrolls behind them. */
     protected static final int SOURCE_ROWS = 3;

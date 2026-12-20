@@ -63,7 +63,7 @@ public class DroneRemoteItem extends Item {
                 player.displayClientMessage(Component.translatable("gui.ndidisplays.drone.no_signal"), true);
                 return InteractionResultHolder.fail(stack);
             }
-            if (player.getVehicle() == drone) {
+            if (drone.isPilotedBy(player)) {
                 drone.exitPilot(player);
             } else {
                 drone.enterPilot(player);

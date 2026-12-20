@@ -13,13 +13,15 @@ import java.util.Locale;
 class TerminalApp extends OsApp {
 
     private final List<String> lines = new ArrayList<>();
-    private final StringBuilder input = new StringBuilder();
+    private final OsField input = new OsField("", this::enter);
+    private final List<String> history = new ArrayList<>();
+    private int recalled;
     private int scroll;
 
     TerminalApp(ComputerOS os) {
         super(os);
-        lines.add("NDI Displays OS — " + os.name);
-        lines.add("type 'help' for commands");
+        lines.add("Stage OS on " + os.name);
+        lines.add("Type help for commands.");
     }
 
     @Override
@@ -39,18 +41,18 @@ class TerminalApp extends OsApp {
 
     @Override
     void render(GuiGraphics g, int w, int h) {
-        g.fill(0, 0, w, h, 0xFF0A0A0E);
-        int visible = (h - 14) / 10;
+        focus = input;
+        g.fill(0, 0, w, h, 0xFF0D1015);
+        int visible = (h - 20) / 11;
         int first = Math.max(0, lines.size() - visible - scroll);
-        int y = 3;
+        int y = 5;
         for (int i = first; i < Math.min(lines.size(), first + visible); i++) {
-            g.drawString(os.font, os.font.plainSubstrByWidth(lines.get(i), w - 6), 3, y,
-                    0xFF6EE86E, false);
-            y += 10;
+            boolean typed = lines.get(i).startsWith("$ ");
+            ui.text(g, lines.get(i), 6, y, w - 12, typed ? ComputerOS.C_TEXT : 0xFF9FB4C8);
+            y += 11;
         }
-        String prompt = "$ " + input + (System.currentTimeMillis() % 1000 < 550 ? "_" : "");
-        g.drawString(os.font, os.font.plainSubstrByWidth(prompt, w - 6), 3, h - 11,
-                0xFFA0FFA0, false);
+        ui.text(g, "$", 6, y + 1, ComputerOS.lighter(os.accent()));
+        input.draw(g, ui, 15, y + 1, w - 22, true, "");
     }
 
     private void println(String s) {
@@ -66,7 +68,10 @@ class TerminalApp extends OsApp {
         switch (c) {
             case "" -> {
             }
-            case "help" -> println("help echo date name sources files open <app> sysinfo clear");
+            case "help" -> {
+                println("help, echo <text>, date, name, sysinfo, clear");
+                println("sources, files, cat <file>, open <app>, play <1-" + ComputerOS.DISCS.length + ">, stop");
+            }
             case "echo" -> println(arg);
             case "date" -> println(LocalDateTime.now().toString());
             case "name" -> println(os.name);
@@ -100,8 +105,23 @@ class TerminalApp extends OsApp {
                 println(os.name + " @ " + os.pos.toShortString());
                 println("display " + os.width + "x" + os.height + " (logical)");
                 println("drive: " + os.files.size() + " file(s)");
-                println("os: NDI Displays OS, native renderer");
+                println("system: Stage OS");
             }
+            case "cat" -> os.files.stream().filter(f -> f.name().equals(arg)).findFirst().ifPresentOrElse(f -> {
+                for (String line : f.data().split("\n")) {
+                    println(line);
+                }
+            }, () -> println("no such file"));
+            case "play" -> {
+                int n = arg.matches("\\d{1,2}") ? Integer.parseInt(arg) : 0;
+                if (n < 1 || n > ComputerOS.DISCS.length) {
+                    println("play a number from 1 to " + ComputerOS.DISCS.length);
+                } else {
+                    os.playDisc(n - 1);
+                    println("playing " + ComputerOS.DISCS[n - 1][0]);
+                }
+            }
+            case "stop" -> os.stopDisc();
             case "clear" -> {
                 lines.clear();
                 scroll = 0;
@@ -121,20 +141,23 @@ class TerminalApp extends OsApp {
         return sb.toString();
     }
 
-    @Override
-    void keyDown(int key, int mods) {
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
-            run(input.toString());
-            input.setLength(0);
-        } else if (key == GLFW.GLFW_KEY_BACKSPACE && input.length() > 0) {
-            input.deleteCharAt(input.length() - 1);
+    private void enter() {
+        String typed = input.get();
+        if (!typed.isBlank()) {
+            history.add(typed);
         }
+        recalled = history.size();
+        input.set("");
+        run(typed);
     }
 
     @Override
-    void charTyped(char c) {
-        if (c >= ' ') {
-            input.append(c);
+    void keyDown(int key, int mods) {
+        if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) {
+            recalled = ComputerOS.clamp(recalled + (key == GLFW.GLFW_KEY_UP ? -1 : 1), 0, history.size());
+            input.set(recalled < history.size() ? history.get(recalled) : "");
+        } else {
+            super.keyDown(key, mods);
         }
     }
 

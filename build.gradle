@@ -4,7 +4,7 @@ plugins {
     id 'net.minecraftforge.gradle' version '[6.0,6.2)'
 }
 
-version = '1.1.4'
+version = '1.4.1-beta.1'
 group = 'dev.nano.ndidisplays'
 
 base {
@@ -114,6 +114,28 @@ def ndiLibPathVar = isWindows ? 'PATH' : (isMac ? 'DYLD_LIBRARY_PATH' : 'LD_LIBR
 logger.lifecycle("[ndidisplays] NDI runtime dir: ${ndiRuntimeDir}" +
         (ndiLibsIn(ndiRuntimeDir).isEmpty() ? ' (no NDI library there — walls will show test patterns)' : ''))
 
+// --- Test engine ---------------------------------------------------------
+// A second, test-only mod that drives a real client through every feature. It has its own
+// source set and its own jar, so nothing of it can end up in the release artifact.
+//   ./gradlew testkitJar          build/libs/*-testkit.jar, remapped, for a real modpack
+//   ./gradlew runTestkit          run it in the dev client
+// tools/testkit.py runs it against whole modpacks; see docs/devs/testing.md.
+sourceSets {
+    // RackWorks' add-on API as bare signatures (see its README): compiled against, never shipped
+    rackworksApi
+    testkit {
+        compileClasspath += main.output
+        runtimeClasspath += main.output
+    }
+}
+
+configurations {
+    rackworksApiCompileOnly.extendsFrom implementation
+    testkitImplementation.extendsFrom implementation
+    testkitCompileOnly.extendsFrom compileOnly
+    testkitRuntimeOnly.extendsFrom runtimeOnly
+}
+
 minecraft {
     mappings channel: 'official', version: '1.20.1'
     copyIdeResources = true
@@ -179,6 +201,31 @@ minecraft {
         server {
             args '--nogui'
         }
+        testkit {
+            parent runs.client
+            workingDirectory project.file('run-testkit')
+            property 'ndidisplays.testkit', 'true'
+            ['only', 'seed', 'rounds'].each { key ->
+                if (project.hasProperty("testkit.${key}")) {
+                    property "ndidisplays.testkit.${key}", project.property("testkit.${key}").toString()
+                }
+            }
+            mods {
+                ndidisplays_testkit {
+                    source sourceSets.testkit
+                }
+            }
+        }
+        testServer {
+            parent runs.server
+            workingDirectory project.file('run-testserver')
+            property 'ndidisplays.testkit', 'true'
+            mods {
+                ndidisplays_testkit {
+                    source sourceSets.testkit
+                }
+            }
+        }
     }
 }
 
@@ -204,6 +251,7 @@ repositories {
 jarJar.enable()
 
 dependencies {
+    compileOnly sourceSets.rackworksApi.output
     minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
 
     minecraftLibrary "me.walkerknapp:devolay:${devolayVersion}"
@@ -263,7 +311,28 @@ jar {
 }
 
 jar.finalizedBy('reobfJar')
+
+tasks.register('testkitJar', Jar) {
+    archiveClassifier = 'testkit'
+    from sourceSets.testkit.output
+    finalizedBy 'reobfTestkitJar'
+}
+reobf {
+    testkitJar {
+        classpath.from(sourceSets.testkit.compileClasspath)
+    }
+}
 tasks.named('jarJar') { finalizedBy 'reobfJarJar' }
+
+// tools/testserver.py -P this: the run only writes down how it would have started the server. The
+// script then starts Java itself, so Gradle does not sit in memory beside the server.
+if (project.hasProperty('launchRecipe')) {
+    gradle.taskGraph.whenReady { // ForgeGradle fills the task in late
+        def run = tasks.named('runTestServer').get()
+        run.mainClass = 'dev.nano.ndidisplays.testkit.LaunchRecipe'
+        run.systemProperty 'testkit.recipe', project.property('launchRecipe')
+    }
+}
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'

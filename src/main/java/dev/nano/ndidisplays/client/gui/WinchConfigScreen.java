@@ -10,7 +10,6 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -23,7 +22,7 @@ import java.util.UUID;
  * envelope (min/max drop, speed, manual target) and — when Theatrical is installed —
  * the DMX patch (network / universe / address, 4-channel fixture).
  */
-public class WinchConfigScreen extends Screen {
+public class WinchConfigScreen extends NdiScreen {
 
     private static final int[] PX_PER_BLOCK_PRESETS = {512, 384, 256, 208, 170, 128, 96, 64, 48, 32};
     private static final UUID NULL_UUID = new UUID(0, 0);
@@ -71,6 +70,14 @@ public class WinchConfigScreen extends Screen {
     private java.util.List<dev.nano.ndidisplays.compat.theatrical.FixturePersonality> personalities = java.util.List.of();
     private UUID networkId;
 
+    /** From one labelled row of boxes to the next. */
+    private static final int ROW = 30;
+    private static final int PATCH_ROW = 100;
+    private static final int[] LABEL_AT = {0, 50, 104, 154};
+
+    /** Where the two columns start. */
+    private int columns;
+
     private EditBox sourceBox;
     private NdiSourcePicker picker;
 
@@ -107,8 +114,9 @@ public class WinchConfigScreen extends Screen {
     @Override
     protected void init() {
         int cx = width / 2;
-        int left = cx - 132;
-        int y = 20;
+        int left = cx - 204;
+        int right = cx + 4;
+        int y = 30;
 
         sourceBox = new EditBox(font, left, y, 264, 18, Component.translatable("gui.ndidisplays.source"));
         sourceBox.setMaxLength(KineticWinchBlockEntity.MAX_SOURCE_NAME);
@@ -123,29 +131,29 @@ public class WinchConfigScreen extends Screen {
             sourceBox.setValue(name);
         });
         picker.init(left, y);
-        y += picker.height() + 12;
+        y += picker.height() + 16;
+        columns = y;
 
-        // Canvas slice: total tile grid and this tile's cell within it.
-        addNumBox(left, y, 60, colsText, v -> colsText = v);
-        addNumBox(left + 66, y, 60, rowsText, v -> rowsText = v);
-        addNumBox(left + 138, y, 60, colText, v -> colText = v);
-        addNumBox(left + 204, y, 60, rowText, v -> rowText = v);
-        y += 30;
-
-        // Panel geometry.
-        addNumBox(left, y, 60, panelWText, v -> panelWText = v);
-        addNumBox(left + 66, y, 60, panelHText, v -> panelHText = v);
+        // ---- left: the picture and what carries it. Canvas slice first: the total tile grid and
+        // this tile's cell within it.
+        addNumBox(left, y, 46, colsText, v -> colsText = v);
+        addNumBox(left + 50, y, 46, rowsText, v -> rowsText = v);
+        addNumBox(left + 104, y, 46, colText, v -> colText = v);
+        addNumBox(left + 154, y, 46, rowText, v -> rowText = v);
+        y += ROW;
+        addNumBox(left, y, 46, panelWText, v -> panelWText = v);
+        addNumBox(left + 50, y, 46, panelHText, v -> panelHText = v);
         addRenderableWidget(CycleButton.<Integer>builder(o ->
                         Component.translatable(o == KineticWinchBlockEntity.ORIENTATION_FLAT
                                 ? "gui.ndidisplays.winch.flat" : "gui.ndidisplays.winch.vertical"))
                 .withValues(List.of(0, 1))
                 .withInitialValue(orientation)
                 .displayOnlyValue()
-                .create(left + 138, y, 60, 18, Component.translatable("gui.ndidisplays.winch.orientation"),
+                .create(left + 104, y, 46, 18, Component.translatable("gui.ndidisplays.winch.orientation"),
                         (btn, val) -> orientation = val));
         addRenderableWidget(CycleButton.onOffBuilder(mesh)
                 .displayOnlyValue()
-                .create(left + 204, y, 60, 18, Component.translatable("gui.ndidisplays.winch.mesh"),
+                .create(left + 154, y, 46, 18, Component.translatable("gui.ndidisplays.winch.mesh"),
                         (btn, val) -> mesh = val));
         y += 24;
 
@@ -153,33 +161,73 @@ public class WinchConfigScreen extends Screen {
                 .withValues(boxed(PX_PER_BLOCK_PRESETS))
                 .withInitialValue(pxPerBlock)
                 .displayOnlyValue()
-                .create(left, y, 130, 18, Component.translatable("gui.ndidisplays.pitch"),
+                .create(left, y, 98, 18, Component.translatable("gui.ndidisplays.pitch"),
                         (btn, val) -> pxPerBlock = val));
         addRenderableWidget(CycleButton.<Integer>builder(idx -> PATTERN_NAMES[idx])
                 .withValues(range(PATTERN_NAMES.length))
                 .withInitialValue(pattern)
                 .displayOnlyValue()
-                .create(left + 134, y, 130, 18, Component.translatable("gui.ndidisplays.pattern"),
+                .create(left + 102, y, 98, 18, Component.translatable("gui.ndidisplays.pattern"),
                         (btn, val) -> pattern = val));
-        y += 20;
-
-        addRenderableWidget(new FloatSlider(left, y, 130, brightness, 0.05, 1.0,
+        y += 22;
+        addRenderableWidget(new FloatSlider(left, y, 200, brightness, 0.05, 1.0,
                 v -> brightness = (float) v,
                 v -> String.format("Brightness: %d%%", Math.round(v * 100))));
-        addRenderableWidget(new FloatSlider(left + 134, y, 130, speed, 0.1, KineticWinchBlockEntity.MAX_SPEED,
+        y += 24;
+
+        // What hangs from the hook: video tile, kinetic sphere, mirror ball or a
+        // Theatrical fixture (set by right-clicking the winch with the fixture item).
+        addRenderableWidget(CycleButton.<Integer>builder(p -> Component.translatable(switch (p) {
+                    case KineticWinchBlockEntity.PAYLOAD_KINETIC_SPHERE -> "gui.ndidisplays.winch.payload.sphere";
+                    case KineticWinchBlockEntity.PAYLOAD_MIRROR_BALL -> "gui.ndidisplays.winch.payload.mirror";
+                    case KineticWinchBlockEntity.PAYLOAD_FIXTURE -> "gui.ndidisplays.winch.payload.fixture";
+                    case KineticWinchBlockEntity.PAYLOAD_SLAT -> "gui.ndidisplays.winch.payload.slat";
+                    default -> "gui.ndidisplays.winch.payload.tile";
+                }))
+                .withValues(range(KineticWinchBlockEntity.PAYLOAD_COUNT))
+                .withInitialValue(payload)
+                .create(left, y, 98, 18, Component.translatable("gui.ndidisplays.winch.payload"),
+                        (btn, val) -> payload = val));
+
+        // Fixture Config: the DMX mode the flown fixture is patched in. When the fixture
+        // declares its own personalities these are *its* modes, named as it names them
+        // ("7ch - Standard"), and the label shows the winch's total footprint since the winch
+        // prepends its own height/speed channels. Only when the fixture declares nothing do
+        // we fall back to generic nested footprints.
+        personalities = winch.fixturePersonalities();
+        int modeCount = personalities.isEmpty()
+                ? KineticWinchBlockEntity.FIXTURE_MODE_COUNT : personalities.size();
+        if (fixtureMode >= modeCount) {
+            fixtureMode = 0;
+        }
+        addRenderableWidget(CycleButton.<Integer>builder(m -> fixtureModeLabel(m))
+                .withValues(range(modeCount))
+                .withInitialValue(fixtureMode)
+                .displayOnlyValue()
+                .create(left + 102, y, 98, 18,
+                        Component.translatable("gui.ndidisplays.winch.fixture_mode"),
+                        (btn, val) -> fixtureMode = val));
+
+        // ---- right: how it flies. Winch A is the only motor in LINKED mode.
+        y = columns;
+        addNumBox(right, y, 46, minDropText, v -> minDropText = v);
+        addNumBox(right + 50, y, 46, maxDropText, v -> maxDropText = v);
+        addRenderableWidget(new FloatSlider(right + 104, y, 96, speed, 0.1, KineticWinchBlockEntity.MAX_SPEED,
                 v -> speed = (float) v,
                 v -> String.format("Speed: %.2f m/s", v)));
-        y += 30;
-
-        // Flight envelope + manual target (winch A — the only motor in LINKED mode).
-        addNumBox(left, y, 60, minDropText, v -> minDropText = v);
-        addNumBox(left + 66, y, 60, maxDropText, v -> maxDropText = v);
-        addRenderableWidget(new FloatSlider(left + 138, y, 126, targetNorm, 0.0, 1.0,
+        y += 22;
+        addRenderableWidget(new FloatSlider(right, y, 200, targetNorm, 0.0, 1.0,
                 v -> targetNorm = v,
                 v -> String.format("Target A: %.2f m", parseF(minDropText, winch.getMinDrop())
                         + v * Math.max(0, parseF(maxDropText, winch.getMaxDrop())
                         - parseF(minDropText, winch.getMinDrop())))));
-        y += 30;
+        y += 22;
+        addRenderableWidget(new FloatSlider(right, y, 200, targetBNorm, 0.0, 1.0,
+                v -> targetBNorm = v,
+                v -> String.format("Target B: %.2f m", parseF(minDropText, winch.getMinDrop())
+                        + v * Math.max(0, parseF(maxDropText, winch.getMaxDrop())
+                        - parseF(minDropText, winch.getMinDrop())))));
+        y += 22;
 
         // Twin winch mode: the two cables become independent motors and the tile tilts.
         addRenderableWidget(CycleButton.<Boolean>builder(twin ->
@@ -187,23 +235,17 @@ public class WinchConfigScreen extends Screen {
                                 : "gui.ndidisplays.winch.mode.linked"))
                 .withValues(List.of(Boolean.FALSE, Boolean.TRUE))
                 .withInitialValue(twinMode)
-                .displayOnlyValue()
-                .create(left, y, 60, 18, Component.translatable("gui.ndidisplays.winch.mode"),
+                .create(right, y, 98, 18, Component.translatable("gui.ndidisplays.winch.mode"),
                         (btn, val) -> twinMode = val));
-        addRenderableWidget(new FloatSlider(left + 66, y, 66, maxTilt,
+        addRenderableWidget(new FloatSlider(right + 102, y, 98, maxTilt,
                 0.0, KineticWinchBlockEntity.MAX_TILT_LIMIT,
                 v -> maxTilt = (float) v,
-                v -> String.format("%.0f\u00B0", v)));
-        addRenderableWidget(new FloatSlider(left + 138, y, 126, targetBNorm, 0.0, 1.0,
-                v -> targetBNorm = v,
-                v -> String.format("Target B: %.2f m", parseF(minDropText, winch.getMinDrop())
-                        + v * Math.max(0, parseF(maxDropText, winch.getMaxDrop())
-                        - parseF(minDropText, winch.getMinDrop())))));
-        y += 30;
+                v -> String.format("Max tilt: %.0f\u00B0", v)));
+        y = columns + PATCH_ROW;
 
         // DMX patch (address/universe always editable; the network picker needs Theatrical).
-        addNumBox(left, y, 60, universeText, v -> universeText = v);
-        addNumBox(left + 66, y, 60, addressText, v -> addressText = v);
+        addNumBox(right, y, 46, universeText, v -> universeText = v);
+        addNumBox(right + 50, y, 46, addressText, v -> addressText = v);
         if (TheatricalCompat.LOADED) {
             Map<UUID, String> networks = TheatricalCompat.knownNetworks();
             List<UUID> values = new ArrayList<>();
@@ -222,45 +264,10 @@ public class WinchConfigScreen extends Screen {
                     .withValues(values)
                     .withInitialValue(networkId)
                     .displayOnlyValue()
-                    .create(left + 138, y, 126, 18, Component.translatable("gui.ndidisplays.winch.network"),
+                    .create(right + 104, y, 96, 18, Component.translatable("gui.ndidisplays.winch.network"),
                             (btn, val) -> networkId = val));
         }
-        y += 24;
-
-        // What hangs from the hook: video tile, kinetic sphere, mirror ball or a
-        // Theatrical fixture (set by right-clicking the winch with the fixture item).
-        addRenderableWidget(CycleButton.<Integer>builder(p -> Component.translatable(switch (p) {
-                    case KineticWinchBlockEntity.PAYLOAD_KINETIC_SPHERE -> "gui.ndidisplays.winch.payload.sphere";
-                    case KineticWinchBlockEntity.PAYLOAD_MIRROR_BALL -> "gui.ndidisplays.winch.payload.mirror";
-                    case KineticWinchBlockEntity.PAYLOAD_FIXTURE -> "gui.ndidisplays.winch.payload.fixture";
-                    case KineticWinchBlockEntity.PAYLOAD_SLAT -> "gui.ndidisplays.winch.payload.slat";
-                    default -> "gui.ndidisplays.winch.payload.tile";
-                }))
-                .withValues(range(KineticWinchBlockEntity.PAYLOAD_COUNT))
-                .withInitialValue(payload)
-                .displayOnlyValue()
-                .create(left, y, 130, 18, Component.translatable("gui.ndidisplays.winch.payload"),
-                        (btn, val) -> payload = val));
-
-        // Fixture Config: the DMX mode the flown fixture is patched in. When the fixture
-        // declares its own personalities these are *its* modes, named as it names them
-        // ("7ch - Standard"), and the label shows the winch's total footprint since the winch
-        // prepends its own height/speed channels. Only when the fixture declares nothing do
-        // we fall back to generic nested footprints.
-        personalities = winch.fixturePersonalities();
-        int modeCount = personalities.isEmpty()
-                ? KineticWinchBlockEntity.FIXTURE_MODE_COUNT : personalities.size();
-        if (fixtureMode >= modeCount) {
-            fixtureMode = 0;
-        }
-        addRenderableWidget(CycleButton.<Integer>builder(m -> fixtureModeLabel(m))
-                .withValues(range(modeCount))
-                .withInitialValue(fixtureMode)
-                .displayOnlyValue()
-                .create(cx + 2, y, 130, 18,
-                        Component.translatable("gui.ndidisplays.winch.fixture_mode"),
-                        (btn, val) -> fixtureMode = val));
-        y += 24;
+        y = columns + PATCH_ROW + 36;
 
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.winch.apply"), b -> apply())
                 .bounds(cx - 132, y, 130, 20).build());
@@ -348,42 +355,39 @@ public class WinchConfigScreen extends Screen {
         renderBackground(graphics);
         drawNativeResolution(graphics,
                 dev.nano.ndidisplays.block.NativeResolution.ofCanvas(winch),
-                sourceBox == null ? source : sourceBox.getValue(), height - 44);
+                sourceBox == null ? source : sourceBox.getValue(), height - 48);
         super.render(graphics, mouseX, mouseY, partialTick);
 
-        int left = width / 2 - 132;
-        graphics.drawCenteredString(font, title, width / 2, 6, 0xFFFFFF);
-        labels(graphics, left, 80, "Canvas W", "Canvas H", "My Col", "My Row");
-        labels(graphics, left, 110, "Panel W", "Panel H", "Orient", "Mesh");
-        labels(graphics, left, 184, "Min m", "Max m", "", "");
-        labels(graphics, left, 214, "Mode", "Max tilt", "", "");
-        labels(graphics, left, 244, "Universe", "Address",
-                TheatricalCompat.LOADED ? "DMX Network" : "", "");
-        labels(graphics, left, 268, "Payload", "", "", "");
+        int left = width / 2 - 204;
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
+        int right = width / 2 + 4;
+        labels(graphics, left, columns - 10, "Canvas W", "Canvas H", "My col", "My row");
+        labels(graphics, left, columns + ROW - 10, "Panel W", "Panel H", "Facing", "Mesh");
+        labels(graphics, right, columns - 10, "Min m", "Max m", "", "");
+        labels(graphics, right, columns + PATCH_ROW - 10, "Universe", "Address",
+                TheatricalCompat.LOADED ? "DMX network" : "", "");
         if (payload == KineticWinchBlockEntity.PAYLOAD_FIXTURE) {
             String id = winch.getFixtureBlockId();
             String shown = id.isEmpty()
                     ? Component.translatable("gui.ndidisplays.winch.payload.no_fixture").getString()
                     : id.substring(id.indexOf(':') + 1);
-            graphics.drawString(font, shown, left, 296, id.isEmpty() ? 0xE06060 : 0xA0A0A0);
+            textToFit(graphics, Component.literal(shown), left, columns + PATCH_ROW + 20, 200, id.isEmpty() ? 0xFFE06060 : 0xFFA0A0A0);
         }
         graphics.drawString(font, NdiManager.getStatus(), left, height - 16,
                 NdiManager.isAvailable() ? 0x60D060 : 0xE06060);
         if (!TheatricalCompat.LOADED) {
-            graphics.drawString(font,
-                    Component.translatable("gui.ndidisplays.winch.no_theatrical"),
-                    left + 138, 248, 0x808080);
+            textToFit(graphics, Component.translatable("gui.ndidisplays.winch.no_theatrical"),
+                    right + 104, columns + PATCH_ROW + 5, 96, 0xFF808080);
         }
         if (picker != null) {
             picker.renderScrollbar(graphics);
         }
     }
 
-    private void labels(GuiGraphics graphics, int left, int y, String a, String b, String c, String d) {
-        graphics.drawString(font, a, left, y, 0xA0A0A0);
-        graphics.drawString(font, b, left + 66, y, 0xA0A0A0);
-        graphics.drawString(font, c, left + 138, y, 0xA0A0A0);
-        graphics.drawString(font, d, left + 204, y, 0xA0A0A0);
+    private void labels(GuiGraphics graphics, int x, int y, String... names) {
+        for (int i = 0; i < names.length; i++) {
+            textToFit(graphics, Component.literal(names[i]), x + LABEL_AT[i], y, 46 + (names.length > i + 1 && names[i + 1].isEmpty() ? 50 : 0), 0xFFA0A0A0);
+        }
     }
 
     @Override
@@ -490,7 +494,7 @@ public class WinchConfigScreen extends Screen {
      */
     private void drawNativeResolution(GuiGraphics graphics,
             dev.nano.ndidisplays.block.NativeResolution.Native res, String sourceName, int y) {
-        int x = width / 2 - 132;
+        int x = width / 2 - 204;
         boolean fits = res.fitsOneFeed();
         graphics.drawString(font, "Native: " + res.describe(), x, y,
                 fits ? 0xFFD8DEE4 : 0xFFE0A050, false);

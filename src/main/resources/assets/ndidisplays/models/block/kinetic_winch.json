@@ -1,40 +1,78 @@
 {
-    "loader": "forge:obj",
-    "model": "ndidisplays:meshes/winch_body.obj",
-    "flip_v": true,
-    "textures": {
-        "atlas": "ndidisplays:block/winch_body_atlas",
-        "particle": "ndidisplays:block/camera_dark"
+  "parent": "minecraft:block/block",
+  "loader": "forge:obj",
+  "model": "ndidisplays:meshes/winch_body.obj",
+  "flip_v": true,
+  "automatic_culling": false,
+  "textures": {
+    "atlas": "ndidisplays:block/winch_body_atlas",
+    "particle": "ndidisplays:block/camera_dark"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        205,
+        0
+      ],
+      "translation": [
+        0,
+        -3,
+        0
+      ],
+      "scale": [
+        0.95,
+        0.95,
+        0.95
+      ]
     },
-    "display": {
-        "gui": {
-            "rotation": [
-                30,
-                225,
-                0
-            ],
-            "translation": [
-                0,
-                0,
-                0
-            ],
-            "scale": [
-                0.62,
-                0.62,
-                0.62
-            ]
-        },
-        "fixed": {
-            "rotation": [
-                0,
-                180,
-                0
-            ],
-            "scale": [
-                0.8,
-                0.8,
-                0.8
-            ]
-        }
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "head": {
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.375,
+        0.375,
+        0.375
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "scale": [
+        0.4,
+        0.4,
+        0.4
+      ]
     }
+  }
 }

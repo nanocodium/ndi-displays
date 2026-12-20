@@ -12,7 +12,6 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
@@ -21,10 +20,8 @@ import java.util.List;
 import java.util.function.DoubleConsumer;
 
 /** NDI settings plus the native waypoint list for one drone. */
-public class DroneConfigScreen extends Screen {
+public class DroneConfigScreen extends NdiScreen {
 
-    private static final Component[] RES_NAMES = {
-            Component.literal("540p"), Component.literal("720p"), Component.literal("1080p")};
     private static final int[] FPS_PRESETS = {24, 30, 60};
 
     private static DroneEntity markersFor;
@@ -71,8 +68,9 @@ public class DroneConfigScreen extends Screen {
         addRenderableWidget(CycleButton.onOffBuilder(live)
                 .create(left, y, 104, 20, Component.translatable("gui.ndidisplays.camera.live"),
                         (btn, val) -> live = val));
-        addRenderableWidget(CycleButton.<Integer>builder(idx -> RES_NAMES[idx])
-                .withValues(0, 1, 2)
+        addRenderableWidget(CycleButton.<Integer>builder(idx -> Component.literal(
+                        dev.nano.ndidisplays.block.NdiCameraBlockEntity.resolutionName(idx)))
+                .withValues(0, 1, 2, 3, 4)
                 .withInitialValue(resolution)
                 .create(left + 108, y, 104, 20,
                         Component.translatable("gui.ndidisplays.camera.resolution"),
@@ -121,7 +119,7 @@ public class DroneConfigScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.pad.open"),
                 b -> minecraft.setScreen(new DronePadOptionsScreen(this)))
                 .bounds(left, height - 52, 320, 20).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.apply"), b -> apply())
+        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.winch.apply"), b -> apply())
                 .bounds(cx - 130, height - 28, 128, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
                 .bounds(cx + 2, height - 28, 128, 20).build());
@@ -203,7 +201,7 @@ public class DroneConfigScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(font, title, width / 2, 10, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         String status = NdiManager.isAvailable()
                 ? "NDI: " + drone.getEffectiveSourceName()
                 : NdiManager.getStatus();

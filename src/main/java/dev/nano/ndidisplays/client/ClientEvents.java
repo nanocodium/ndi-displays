@@ -14,6 +14,11 @@ public final class ClientEvents {
     private ClientEvents() {
     }
 
+    @SubscribeEvent
+    public static void onMenuInit(net.minecraftforge.client.event.ScreenEvent.Init.Pre event) {
+        dev.nano.ndidisplays.client.gui.NdiScreen.makeRoom(event);
+    }
+
     /**
      * The level the feeds were built against. A dimension change swaps ClientLevel without
      * ever calling setRemoved on the old level's block entities, so the camera registry kept
@@ -46,7 +51,6 @@ public final class ClientEvents {
         }
         NdiManager.tick();
         dev.nano.ndidisplays.client.ndi.RouterManager.tick();
-        dev.nano.ndidisplays.client.ndi.RackRouters.tick();
         if (dev.nano.ndidisplays.client.render.LedWallRenderer.SHIMMER_LOADED) {
             dev.nano.ndidisplays.client.render.ShimmerSphereLights.tick();
             dev.nano.ndidisplays.client.render.ScreenLights.tick();
@@ -99,6 +103,10 @@ public final class ClientEvents {
         if (mc.player == null) {
             return;
         }
+        if (ShoulderOperatorMode.throughHandheld()) {
+            event.setFOV(dev.nano.ndidisplays.ClientConfig.HANDHELD_LENS.get());
+            return;
+        }
         net.minecraft.world.item.ItemStack rig =
                 mc.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
         if (rig.is(NdiDisplays.SHOULDER_CAMERA_ITEM.get())) {
@@ -109,10 +117,10 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         lastLevel = null;
+        dev.nano.ndidisplays.client.relay.RelayClient.clear();
         NdiManager.shutdownAll();
         CameraFeedManager.shutdownAll();
         dev.nano.ndidisplays.client.ndi.RouterManager.shutdownAll();
-        dev.nano.ndidisplays.client.ndi.RackRouters.shutdownAll();
         dev.nano.ndidisplays.client.render.ProjectorShadows.clearAll();
         if (dev.nano.ndidisplays.client.render.LedWallRenderer.SHIMMER_LOADED) {
             dev.nano.ndidisplays.client.render.ShimmerSphereLights.clearAll();

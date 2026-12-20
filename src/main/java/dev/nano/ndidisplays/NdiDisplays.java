@@ -97,12 +97,23 @@ public class NdiDisplays {
      * rectangle, like the walls, but drawn on the XZ plane so you can walk on it.
      */
     public static final RegistryObject<Block> LED_FLOOR = BLOCKS.register("led_floor",
-            () -> new dev.nano.ndidisplays.block.LedFloorBlock(BlockBehaviour.Properties.of()
-                    .mapColor(MapColor.COLOR_BLACK)
-                    .strength(1.5F)
-                    .sound(SoundType.METAL)
-                    .noOcclusion()
-                    .lightLevel(state -> 0)));
+            () -> new dev.nano.ndidisplays.block.LedFloorBlock(floorProperties()));
+
+    /**
+     * The floor tile hung from a ceiling. No item of its own: the floor item places it
+     * when the click is on the underside of a block. Breaking it gives the floor item back.
+     */
+    public static final RegistryObject<Block> LED_CEILING = BLOCKS.register("led_ceiling",
+            () -> new dev.nano.ndidisplays.block.LedFloorBlock(floorProperties(), true));
+
+    private static BlockBehaviour.Properties floorProperties() {
+        return BlockBehaviour.Properties.of()
+                .mapColor(MapColor.COLOR_BLACK)
+                .strength(1.5F)
+                .sound(SoundType.METAL)
+                .noOcclusion()
+                .lightLevel(state -> 0);
+    }
 
     public static final RegistryObject<Item> LED_FLOOR_ITEM = ITEMS.register("led_floor",
             () -> new BlockItem(LED_FLOOR.get(), new Item.Properties()));
@@ -110,7 +121,21 @@ public class NdiDisplays {
     public static final RegistryObject<BlockEntityType<dev.nano.ndidisplays.block.LedFloorBlockEntity>> LED_FLOOR_BE =
             BLOCK_ENTITIES.register("led_floor",
                     () -> BlockEntityType.Builder.of(dev.nano.ndidisplays.block.LedFloorBlockEntity::new,
-                            LED_FLOOR.get()).build(null));
+                            LED_FLOOR.get(), LED_CEILING.get()).build(null));
+
+    /**
+     * Flying bumper: the steel header bar on top of an LED wall, with the shackle a chain hoist
+     * hooks or the adapter a truss clamps. Concert Stage Craft lifts it with the wall under it.
+     */
+    public static final RegistryObject<Block> LED_BUMPER = BLOCKS.register("led_bumper",
+            () -> new dev.nano.ndidisplays.block.LedBumperBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLACK)
+                    .strength(2.0F)
+                    .sound(SoundType.METAL)
+                    .noOcclusion()));
+
+    public static final RegistryObject<Item> LED_BUMPER_ITEM = ITEMS.register("led_bumper",
+            () -> new BlockItem(LED_BUMPER.get(), new Item.Properties()));
 
     /**
      * Kinetic winch: flies an LED video tile below itself on rendered cables — the
@@ -341,11 +366,11 @@ public class NdiDisplays {
 
     /**
      * ENG shoulder camera carried in hand: while held, the client broadcasts the player's
-     * own view as the NDI source "MC Handheld &lt;player&gt;". Pure marker item — the
-     * behaviour lives in the client's CameraFeedManager.
+     * own view as the NDI source "MC Handheld &lt;player&gt;". The
+     * filming itself lives in the client's CameraFeedManager.
      */
     public static final RegistryObject<Item> HANDHELD_CAMERA_ITEM = ITEMS.register("handheld_camera",
-            () -> new Item(new Item.Properties().stacksTo(1)));
+            () -> new dev.nano.ndidisplays.item.HandheldCameraItem(new Item.Properties().stacksTo(1)));
 
     /**
      * Shoulder-mounted cine rig, worn in the chest slot: broadcasts the operator's view as
@@ -401,6 +426,8 @@ public class NdiDisplays {
                             WORKLIGHT.get()).build(null));
 
     /** Work light remote: its anvil name is the group it switches; unnamed, it switches the room. */
+    public static final RegistryObject<Item> CAMERA_REMOTE_ITEM = ITEMS.register("camera_remote",
+            () -> new dev.nano.ndidisplays.item.CameraRemoteItem(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> WORKLIGHT_REMOTE_ITEM = ITEMS.register("worklight_remote",
             () -> new dev.nano.ndidisplays.item.WorklightRemoteItem(new Item.Properties().stacksTo(1)));
 
@@ -488,43 +515,34 @@ public class NdiDisplays {
     public static final RegistryObject<Item> PRO_MONITOR_ITEM = ITEMS.register("pro_monitor",
             () -> new BlockItem(PRO_MONITOR.get(), new Item.Properties()));
 
+    /** Curved 32:9 monitor, three blocks wide. */
+    public static final RegistryObject<Block> ULTRAWIDE_MONITOR = BLOCKS.register("ultrawide_monitor",
+            () -> new dev.nano.ndidisplays.block.UltrawideMonitorBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLACK)
+                    .strength(1.2F)
+                    .sound(SoundType.METAL)
+                    .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)
+                    .noOcclusion()));
+
+    public static final RegistryObject<Item> ULTRAWIDE_MONITOR_ITEM = ITEMS.register("ultrawide_monitor",
+            () -> new BlockItem(ULTRAWIDE_MONITOR.get(), new Item.Properties()));
+
+    /** Confidence monitor in a floor wedge. */
+    public static final RegistryObject<Block> WEDGE_MONITOR = BLOCKS.register("wedge_monitor",
+            () -> new dev.nano.ndidisplays.block.WedgeMonitorBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLACK)
+                    .strength(1.2F)
+                    .sound(SoundType.METAL)
+                    .noOcclusion()));
+
+    public static final RegistryObject<Item> WEDGE_MONITOR_ITEM = ITEMS.register("wedge_monitor",
+            () -> new BlockItem(WEDGE_MONITOR.get(), new Item.Properties()));
+
     public static final RegistryObject<BlockEntityType<dev.nano.ndidisplays.block.ProMonitorBlockEntity>> PRO_MONITOR_BE =
             BLOCK_ENTITIES.register("pro_monitor",
                     () -> BlockEntityType.Builder.of(
                             dev.nano.ndidisplays.block.ProMonitorBlockEntity::new,
-                            PRO_MONITOR.get()).build(null));
-
-    /** 19-inch equipment rack: six slots for functional rack units, powered by a PDU. */
-    public static final RegistryObject<Block> EQUIPMENT_RACK = BLOCKS.register("equipment_rack",
-            () -> new dev.nano.ndidisplays.block.RackBlock(BlockBehaviour.Properties.of()
-                    .mapColor(MapColor.COLOR_BLACK)
-                    .strength(1.6F)
-                    .sound(SoundType.METAL)
-                    .noOcclusion()));
-
-    public static final RegistryObject<Item> EQUIPMENT_RACK_ITEM = ITEMS.register("equipment_rack",
-            () -> new BlockItem(EQUIPMENT_RACK.get(), new Item.Properties()));
-
-    public static final RegistryObject<BlockEntityType<dev.nano.ndidisplays.block.RackBlockEntity>> RACK_BE =
-            BLOCK_ENTITIES.register("equipment_rack",
-                    () -> BlockEntityType.Builder.of(
-                            dev.nano.ndidisplays.block.RackBlockEntity::new,
-                            EQUIPMENT_RACK.get()).build(null));
-
-    private static final java.util.Map<dev.nano.ndidisplays.block.RackUnitType, RegistryObject<Item>>
-            RACK_UNIT_ITEMS = new java.util.EnumMap<>(dev.nano.ndidisplays.block.RackUnitType.class);
-
-    static {
-        for (dev.nano.ndidisplays.block.RackUnitType type
-                : dev.nano.ndidisplays.block.RackUnitType.values()) {
-            RACK_UNIT_ITEMS.put(type, ITEMS.register(type.itemName,
-                    () -> new dev.nano.ndidisplays.item.RackUnitItem(type, new Item.Properties())));
-        }
-    }
-
-    public static Item rackUnitItem(dev.nano.ndidisplays.block.RackUnitType type) {
-        return RACK_UNIT_ITEMS.get(type).get();
-    }
+                            PRO_MONITOR.get(), ULTRAWIDE_MONITOR.get(), WEDGE_MONITOR.get()).build(null));
 
     public static final RegistryObject<Block> WEB_TERMINAL = BLOCKS.register("web_terminal",
             () -> new dev.nano.ndidisplays.block.WebTerminalBlock(BlockBehaviour.Properties.of()
@@ -554,6 +572,7 @@ public class NdiDisplays {
                         output.accept(LED_INNER_CORNER_ITEM.get());
                         output.accept(BLOW_THROUGH_PANEL_ITEM.get());
                         output.accept(LED_FLOOR_ITEM.get());
+                        output.accept(LED_BUMPER_ITEM.get());
                         output.accept(KINETIC_WINCH_ITEM.get());
                         output.accept(CAMERA_WINCH_ITEM.get());
                         output.accept(ACTIVE_CAM_CONTROLLER_ITEM.get());
@@ -569,6 +588,7 @@ public class NdiDisplays {
                         output.accept(JIB_CAMERA_ITEM.get());
                         output.accept(TRACK_CAMERA_ITEM.get());
                         output.accept(CAMERA_TRACK_ITEM.get());
+                        output.accept(CAMERA_REMOTE_ITEM.get());
                         output.accept(HANDHELD_CAMERA_ITEM.get());
                         output.accept(SHOULDER_CAMERA_ITEM.get());
                         output.accept(NDI_CONFIG_CARD_ITEM.get());
@@ -576,15 +596,13 @@ public class NdiDisplays {
                         output.accept(WORKLIGHT_ITEM.get());
                         output.accept(WORKLIGHT_REMOTE_ITEM.get());
                         output.accept(NDI_ROUTER_ITEM.get());
+                        dev.nano.ndidisplays.compat.rackworks.RackworksCompat.addItems(output::accept);
                         output.accept(WEB_TERMINAL_ITEM.get());
                         output.accept(COMPUTER_ITEM.get());
                         output.accept(VISION_SWITCHER_ITEM.get());
                         output.accept(PRO_MONITOR_ITEM.get());
-                        output.accept(EQUIPMENT_RACK_ITEM.get());
-                        for (dev.nano.ndidisplays.block.RackUnitType t
-                                : dev.nano.ndidisplays.block.RackUnitType.values()) {
-                            output.accept(rackUnitItem(t));
-                        }
+                        output.accept(ULTRAWIDE_MONITOR_ITEM.get());
+                        output.accept(WEDGE_MONITOR_ITEM.get());
                         output.accept(DRONE_ITEM.get());
                         output.accept(DRONE_REMOTE_ITEM.get());
                     })
@@ -653,12 +671,19 @@ public class NdiDisplays {
 
     public NdiDisplays() {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        dev.nano.ndidisplays.compat.rackworks.RackworksCompat.registerGear(BLOCKS, ITEMS);
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
         CREATIVE_TABS.register(modBus);
         ENTITIES.register(modBus);
         NetworkHandler.init();
+        // Concert Stage Craft chain hoists draw their hook onto the LED bumper's shackle
+        modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent e) ->
+                e.enqueueWork(dev.nano.ndidisplays.compat.concertstage.CscHoists::init));
+        modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent e) ->
+                e.enqueueWork(() -> dev.nano.ndidisplays.compat.rackworks.RackworksCompat.register(
+                        java.util.List.of(CAMERA_BE, ROUTER_BE, SWITCHER_BE, PRO_MONITOR_BE, PROJECTOR_BE))));
         net.minecraftforge.fml.ModLoadingContext.get().registerConfig(
                 net.minecraftforge.fml.config.ModConfig.Type.CLIENT, ClientConfig.SPEC);
         // Rigging limits are the server's call: a flown load has to obey the same caps for
@@ -666,5 +691,9 @@ public class NdiDisplays {
         net.minecraftforge.fml.ModLoadingContext.get().registerConfig(
                 net.minecraftforge.fml.config.ModConfig.Type.COMMON,
                 dev.nano.ndidisplays.hoist.HoistConfig.SPEC);
+        // NDI relay format and switches: the server decides for everyone it relays to.
+        net.minecraftforge.fml.ModLoadingContext.get().registerConfig(
+                net.minecraftforge.fml.config.ModConfig.Type.COMMON,
+                dev.nano.ndidisplays.relay.RelayConfig.SPEC, "ndidisplays-relay.toml");
     }
 }

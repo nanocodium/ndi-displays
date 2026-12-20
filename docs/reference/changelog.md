@@ -3,9 +3,86 @@
 This page follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The same notes live in [`CHANGELOG.md`](https://github.com/nanocodium/ndi-displays/blob/main/CHANGELOG.md) at the repo root.
 
-Current artifact: **`ndidisplays-1.20.1-1.1.4-all.jar`** — Minecraft **1.20.1**, Forge **47.x**, Java 17.
+Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **1.20.1**, Forge **47.x**, Java 17.
 
 ## [Unreleased]
+
+### Added
+
+- **Server relay** for NDI, so NDI Bridge is no longer needed. The picture travels over the normal Minecraft connection: a player on another network, or with no NDI runtime, still sees a wall's source. The feeder is the dedicated server itself when it sits on the source's LAN, or a player who shares their sources (`relay.share` in the client config). Frames are JPEG at up to 960 px / 30 fps (`config/ndidisplays-relay.toml`), about 2.5 MB/s per viewer for moving video at full size. Every player acknowledges each frame, and a link that cannot keep up gets the same frame rate at a smaller, softer picture instead of falling behind. Relayed sources appear in the source picker. The options page has the relay mode and sharing switches.
+- **RackWorks support, optional.** With [RackWorks](https://github.com/G0TH-mmy/Rackworks) 4.4 or newer, its BNC cables carry pictures from our cameras to the NDI router, switcher, projector and monitors. A **1U NDI Router** mounts in its racks with mains, SDI sockets, working front keys and a screen. Its laptop and tablet get an NDI Monitor app. Without RackWorks nothing else is missing.
+- **Keys you can press.** The router, vision switcher, Active Cam desk and chain hoist work from the buttons on the block itself, and their small screens show what they are doing. The camera winch and the handheld camera have menus.
+- **Drive the dolly and the jib by hand.** Take control in the camera's menu, or link the new **Camera Remote** (`camera_remote`) and use it from up to 128 blocks away. The movement keys drive the dolly back and forward, or swing and lift the jib. Jump stops the automatic movement where it is, and starts it again.
+- **Handheld camera: V** looks through it while you keep walking. The wheel zooms. It can send up to 5120x1440.
+- **Settings for slower machines**: model texture quality, single LEDs on or off, projector beam on or off.
+- **Straighten** button in the projector menu.
+- Cameras can send 2560x720 and 5120x1440, the shape of the ultrawide monitor.
+- [LED Wall Bumper](/blocks/led-bumper) (`led_bumper`): the flying bar on top of an LED wall, or lying flat on LED ceiling tiles for a screen facing down. Shackle for a Concert Stage Craft chain hoist, or a truss adapter under a truss. The hoist lifts the bumper and the wall under it; its hook is drawn onto the shackle.
+- [Pro Monitor](/blocks/pro-monitor#hanging-upside-down): click the underside of a block to hang it upside down by its foot. The picture stays upright, the hitbox follows, and it rides a lifted CSC truss.
+- **Ultrawide Monitor** (`ndidisplays:ultrawide_monitor`). A curved 32:9 desk monitor, three blocks wide, showing one NDI source at its own resolution.
+- **Projectors hang from trusses.** Click the underside of a block and the projector flies in a frame with a clamp in each corner. Under a Concert Stage Craft truss it rides the truss, and its NDI picture stays up while the truss moves.
+- **New drone controls.** The left stick looks, the right stick moves and the triggers climb and descend. The D-pad no longer flies the drone, and a calibrated stick reads only its own axes, right to full push. Swap the sticks or pick RC modes 1 to 4 in the drone controller options. Cine, Normal and Sport flight modes, a hover brake, gimbal reset and return to home. The stick layout and climb button start at the new defaults; other saved bindings are kept.
+- Every block and item model is remade as a detailed mesh with a baked high-resolution texture: cameras, jib, track dolly, cable cam, drone, shoulder rig, projector, winches, chain hoist, monitors, computer, web terminal, switcher, desks, remotes and LED cabinets. The sources are in `tools/models`. Camera rigs use lighter meshes at a distance.
+
+### Changed
+
+- **Much less lag.**
+  - Cameras draw only what they can see from where they stand, and skip what is hidden behind walls.
+  - Cameras, drones, Active Cams, switchers and computers cost next to nothing while nothing shows their picture.
+  - Several cameras take turns instead of all filming in the same frame, and sending their pictures no longer holds up the game.
+  - The game never waits for a camera's picture. A camera skips a turn when the graphics card is behind, and cameras slow down together when filming is heavy for the graphics card, not only for the processor.
+  - A fast handheld camera no longer keeps the other cameras from filming.
+  - Camera, drone, hoist, work light and LED cabinet models stay on the graphics card instead of being sent again every frame.
+  - Projector shadows are redrawn when something in the light moves, instead of every frame.
+- Client and server must both run this version.
+- LED panels, floors, ceilings and corners have a real 3D back: recessed frame, braces, power box, handles, sockets and cables.
+- Work lights have a soft glow of their own, with or without Theatrical Extra Lights, in place of the wide streaky beam.
+- Menus have a new look and a smooth, anti-aliased font.
+- The computer's desktop is redrawn, with new Prompter, Calculator and Timer apps.
+- A projector is placed level and square instead of at the angle you were looking.
+- The projector beam shows the picture's colours and fades with distance.
+- The ultrawide monitor is screen from edge to edge. **Picture** sets how other shapes fit: Fill, Stretch or Whole.
+- The **NDI Router** is a small square box for a table or front-of-house desk. Placed routers keep their place and settings.
+- The track dolly's camera is drawn where its picture is taken. It was drawn 60 cm too low.
+- The PTZ camera's picture is taken at its lens, 8 cm lower than before.
+- The jib operator sits on the seat, not in the air above it.
+- `camera_dark.png` and `camera_base.png`, two 4096 px textures in the block atlas, are gone or tiny, which makes room for the new ones.
+
+### Removed
+
+- **The Equipment Rack and all its units.** Placed racks disappear when a world is opened with this version, together with the units in them, and units in inventories and chests are lost. Make a backup if you need them.
+
+### Fixed
+
+- **Relayed video plays at full frame rate on a home connection.** It used to show one frame every second or so, seconds late, and held up the player's other game packets with it. Each frame was a fixed ~80 KB at 30 fps, about 20 Mbit/s per player, and the server only checked Netty's 64 KB send limit, so frames piled up in the system's buffers. Now every frame is acknowledged; a link sends the next one only while it has no queue, and the frame size follows what the slowest links can take (quality first, then width, never under 320 px). In a model of a 10 Mbit/s link with 40 ms ping: 14 fps 3.7 s late before, 29 fps 0.1 s late now; at 2 Mbit/s: 3 fps 13 s late before, 24 fps 0.3 s late now. Client and server must both have this version.
+- A projector's beam in front of an LED wall could be missing, depending on where they stood.
+- **NDI 6 on Windows is found.** With only NDI 6 installed, the mod said the NDI runtime was missing, because the library it uses looks for NDI 5 alone. It now also finds NDI 6, the usual install folders, and a runtime installed while the launcher was open. When NDI does not start, the log gives the real reason.
+- Stage Tents curtains flickered on the player's screen while a camera filmed them, and a second camera did not see them at all.
+- Zooming with OK Zoomer no longer zooms the cameras' pictures.
+- Breaking an Active Cam desk, or losing its winches, while piloting left the player unable to walk.
+- Text no longer overlaps or runs out of its box in the menus.
+- A screen set to `MC Cam 1,-60,1` could pick up `MC Cam 1,-60,10`. The exact name now wins.
+- A drone or camera with a broken angle or position in its save no longer freezes the game.
+- Another mod's picture, or the player's own body, no longer appears over the game window or a camera feed. With mods that run cameras of their own (Concert Stage Craft) our render hook moved their drawing onto the player's screen halfway through. And when any mod left its framebuffer bound, the window was not cleared, so the previous image stayed on it.
+- The game no longer crashes (`ArrayIndexOutOfBoundsException` in `RenderInfoMap`) when the render distance changes, or chunks load, while a camera is filming.
+- Camera feeds are no longer white with Fabulous graphics.
+- Camera feeds show blocks that stand alone in the air, such as a flown screen.
+- Filming no longer switches the player's hand and block outline back on when another mod had hidden them.
+- The game no longer crashes inside the NDI runtime while closing on Linux.
+- An emoji in an NDI name no longer closes the game on Linux. NDI names are published without characters the runtime cannot carry.
+- Computers and web terminals show their live picture on the monitor. It was drawn inside the case, where nobody could see it.
+- The Pro Monitor's picture leans back with the panel instead of standing in front of it, and the monitor is exactly one block wide, so neighbours no longer overlap. It is about 20% smaller as a result. New monitors face the player who places them; monitors already placed do not turn.
+- The server ignores Active Cam commands for chunks that are not loaded, and imported drone waypoints that are not real positions.
+- Camera feeds no longer show only sky when a rig looks at terrain the operator's own view never reached. Captures build their visible chunk set from the lens over everything the client has built, still cull it with the camera frustum, and compile sections the player had never faced. On Embeddium/Sodium the renderer re-culls for the rig as well; `-Dndidisplays.embeddiumReuse=true` restores the old reuse of the player's list.
+- [Pro Monitor](/blocks/pro-monitor) hitbox turns with the monitor when it faces east or west.
+
+## [1.4.1-beta.1] - 2026-10-14
+
+CurseForge beta.
+
+### Added
+
+- [LED floor](/blocks/led-floor): click the underside of a block and the tile hangs on the ceiling, picture facing down. Side clicks on a ceiling tile continue it. Ceiling tiles stitch together, not with the floor. Breaking one returns the floor item.
 
 ## [1.1.4] - 2026-10-12
 
@@ -121,7 +198,7 @@ First public CurseForge beta. Everything in this jar.
 - [Computer](/blocks/computer) — native OS, `MC Computer <name>`. Browser app needs [MCEF](/reference/integrations).
 - [Vision Switcher](/blocks/vision-switcher) — eight inputs, PGM / PVW, CUT / AUTO, `MC Switcher <name>`.
 - [Pro Monitor](/blocks/pro-monitor) — single-feed desk panel.
-- [Equipment Rack](/blocks/equipment-rack) — six 1U slots, PDU power, rack router / web module.
+- Equipment Rack — six 1U slots, PDU power, rack router / web module.
 - [NDI Router](/blocks/ndi-router), [Multiview](/blocks/multiview), [Winch Park Monitor](/blocks/winch-park-monitor), [Web Terminal](/blocks/web-terminal).
 - [NDI Configuration Card](/items/ndi-config-card).
 - [Cameras](/blocks/cameras) (`MC Cam|PTZ|Jib|Dolly`), [handheld](/items/handheld-camera), [shoulder](/items/shoulder-camera), [drone](/items/drone). Dolly column 0–3 m.
@@ -147,7 +224,8 @@ First public CurseForge beta. Everything in this jar.
 
 Upstream `main` at `32d691b` before this beta. Notes for that tree now live under [1.1.0-beta.1].
 
-[Unreleased]: https://github.com/nanocodium/ndi-displays/compare/1.1.4...HEAD
+[Unreleased]: https://github.com/nanocodium/ndi-displays/compare/1.4.1-beta.1...HEAD
+[1.4.1-beta.1]: https://github.com/nanocodium/ndi-displays/compare/1.1.4...1.4.1-beta.1
 [1.1.4]: https://github.com/nanocodium/ndi-displays/compare/1.1.3...1.1.4
 [1.1.3]: https://github.com/nanocodium/ndi-displays/compare/1.1.2-beta.1...1.1.3
 [1.1.2-beta.1]: https://github.com/nanocodium/ndi-displays/compare/1.1.1-beta.1...1.1.2-beta.1

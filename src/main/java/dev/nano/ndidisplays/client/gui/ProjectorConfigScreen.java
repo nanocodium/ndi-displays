@@ -1,5 +1,6 @@
 package dev.nano.ndidisplays.client.gui;
 
+import dev.nano.ndidisplays.block.ProjectorBlock;
 import dev.nano.ndidisplays.block.ProjectorBlockEntity;
 import dev.nano.ndidisplays.client.ndi.NdiManager;
 import dev.nano.ndidisplays.net.NetworkHandler;
@@ -9,7 +10,6 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -21,7 +21,7 @@ import java.util.List;
  * it is trimmed, the way alignment actually gets done. Apply commits to the server; Cancel puts
  * the projector back exactly as found.
  */
-public class ProjectorConfigScreen extends Screen {
+public class ProjectorConfigScreen extends NdiScreen {
 
     private static final Component[] PATTERN_NAMES = {
             Component.translatable("gui.ndidisplays.pattern.video"),
@@ -199,6 +199,12 @@ public class ProjectorConfigScreen extends Screen {
                             showFrustum = val;
                             preview();
                         }));
+        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.projector.straighten"), b -> {
+            yaw = ProjectorBlock.straightYaw(projector.getBlockState());
+            pitch = keystoneH = keystoneV = shiftH = shiftV = 0.0F;
+            preview();
+            rebuildWidgets();
+        }).bounds(left + 2 * (col + gap), y, col, 18).build());
         y += 26;
 
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.winch.apply"), b -> apply())
@@ -257,7 +263,7 @@ public class ProjectorConfigScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(font, title, width / 2, 10, 0xFFFFFF);
+        graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         int left = width / 2 - 200;
         graphics.drawString(font, "Changes preview live — walk the beam while you trim.",
                 left, height - 28, 0xFF9AA4AC, false);

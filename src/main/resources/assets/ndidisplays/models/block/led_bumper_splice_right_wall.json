@@ -1,0 +1,10 @@
+{
+  "loader": "forge:obj",
+  "model": "ndidisplays:meshes/led_bumper_splice_right_wall.obj",
+  "flip_v": true,
+  "automatic_culling": false,
+  "textures": {
+    "atlas": "ndidisplays:block/led_bumper_atlas",
+    "particle": "ndidisplays:block/led_bumper_atlas"
+  }
+}

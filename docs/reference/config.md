@@ -1,6 +1,6 @@
 # Client config
 
-File: `config/ndidisplays-client.toml` (client only). The server never talks NDI.
+File: `config/ndidisplays-client.toml` (client only).
 
 Values below are the **defaults** from `ClientConfig.java`.
 
@@ -10,12 +10,34 @@ Values below are the **defaults** from `ClientConfig.java`.
 |-----|---------|---------|
 | `mode` | `AUTO` | `AUTO` — broadcast in singleplayer / LAN host only. `ALWAYS` — operator machine on a dedicated server. `NEVER` — receive only. |
 | `handheld` | `true` | Publish `MC Handheld <player>` while the item is held. Several players can each carry one. |
+| `handheldResolution` | `1` | Handheld output: `0` 540p, `1` 720p, `2` 1080p, `3` 2560x720, `4` 5120x1440. |
+| `handheldFps` | `30` | Handheld frame rate, 1–60. |
+| `handheldLens` | `60.0` | Handheld lens angle in degrees, 5–100. |
 | `cameraRange` | `96` | Blocks from the player beyond which a camera stops sending. Its NDI source goes idle and resumes when you come back. Cameras only see what your render distance has loaded. |
 | `cameraRangeUnlimited` | `false` | Ignore `cameraRange`; every active camera in the loaded world keeps sending. |
 
-Both range settings are also on the mod's options page: Mods, NDI Stage Displays, Config.
+The range settings are also on the mod's options page: Mods, NDI Stage Displays, Config.
 
 See [Multiplayer](/guide/multiplayer).
+
+## `[graphics]`
+
+For slower machines. All three are also on the options page.
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `modelQuality` | `HIGH` | Texture detail of the mod's models. `MEDIUM` needs a quarter of the video memory, `LOW` a sixteenth. |
+| `ledPixels` | `true` | Draw every single LED of walls, floors and tiles. Off shows the plain picture, which is much lighter. |
+| `projectorBeam` | `true` | Show a projector's light in the air. |
+
+## `[relay]`
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `mode` | `AUTO` | `AUTO`: draw a source from the server relay only when this machine cannot see it. `ALWAYS`: prefer the relay. `OFF`: local NDI only. |
+| `share` | `AUTO` | Upload this machine's NDI sources for players who cannot receive them. `AUTO`: only when hosting a LAN world. `ALWAYS`: the venue / operator machine. `NEVER`: never. |
+
+Both are also on the mod's options page. See [Server relay](/guide/multiplayer#server-relay).
 
 ## `[drone_pad]`
 
@@ -23,15 +45,20 @@ Values are `button:N`, `axis:N`, `unbound`, or stick tokens `left` / `right`. St
 
 | Key | Default |
 |-----|---------|
-| `climb` | `button:0+axis:5` |
+| `climbTrigger` | `axis:5` |
 | `descend` | `axis:4` |
 | `exit` | `button:1+button:6` |
 | `waypoint` | `button:3` |
 | `menu` | `button:7` |
 | `pathPlay` | `unbound` |
 | `pathStop` | `unbound` |
-| `moveStick` | `left` |
-| `lookStick` | `right` |
+| `modeNext` | `button:5` |
+| `modePrev` | `button:4` |
+| `gimbalReset` | `button:10` |
+| `brake` | `button:9` |
+| `stickModeV2` | `FPS` (also `FPS_SWAPPED`, `MODE_1` to `MODE_4`) |
+| `moveStick` (left stick axes) | `left` |
+| `lookStick` (right stick axes) | `right` |
 | `joystickGuid` | `""` (empty) |
 | `invertLookY` | `false` |
 
@@ -80,6 +107,7 @@ Dev / operator overrides. Gradle `runClient` also accepts `-PdebugCapture` and `
 | `ndidisplays.noCapture` | `false` | Disable every rig capture (screens still receive) |
 | `ndidisplays.debugCapture` | `false` | Log each rig's capture geometry once |
 | `ndidisplays.perfLog` | `false` | Log capture cost and delivered feed rates |
+| `ndidisplays.embeddiumReuse` | `false` | Let captures reuse the player's Sodium section list (faster, but rigs can see only what the player's view reached) |
 | `ndidisplays.volumetricBeam` | `true` | Extra Lights volumetric beams on flown fixtures. Handshake: [Extra Lights](/stage/extra-lights). |
 
 # Server / common config
@@ -103,3 +131,17 @@ Chain hoist size and speed caps. Hitting a cap is a fault, never a partial lift.
 | `maxMotorsPerRig` | `8` | Motors allowed on one structure. |
 
 [Chain Hoist](/blocks/chain-hoist).
+
+## `[relay]`
+
+File: `config/ndidisplays-relay.toml` (common, the server decides).
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `enabled` | `true` | Relay NDI pictures to players over the Minecraft connection. |
+| `serverNdi` | `true` | Dedicated server only: receive sources on the server machine (needs the NDI runtime there). |
+| `maxWidth` | `960` | Relayed frames are scaled to this width, pixels (160–3840). |
+| `fps` | `30` | Highest frame rate per relayed source (1–60). |
+| `quality` | `0.72` | JPEG quality (0.1–1.0). |
+
+[Server relay](/guide/multiplayer#server-relay).

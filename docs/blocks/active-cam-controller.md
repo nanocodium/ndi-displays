@@ -12,7 +12,7 @@ See [Recipes](/reference/recipes) (`active_cam_controller.json`).
 
 ## Configuration
 
-Right-click to open the controller. Bind four [Camera Winches](/blocks/camera-winch) first (NDI card). Fields: working height, max speed, acceleration, Free Look / Track Target, Add point / Play / Pause / Stop / Loop / Clear, emergency STOP.
+The keys on the desk (record, play, stop, loop, pilot) and the red emergency stop can be pressed directly. Right-click elsewhere on it to open the controller. Bind four [Camera Winches](/blocks/camera-winch) first (NDI card). Fields: working height, max speed, acceleration, Free Look / Track Target, Add point / Play / Pause / Stop / Loop / Clear, emergency STOP.
 
 **Take control** is FPV on the gondola (same idea as the drone): WASD, Space / Ctrl for height, mouse look, scroll zoom, **B** adds a waypoint. Xbox pad (`active_cam_pad`): left stick XZ, right stick look, triggers zoom, A add point. Shift leaves FPV. Leave **Live** off unless you need the NDI source.
 

@@ -11,6 +11,7 @@ const PAGE_BY_ID = {
   led_corner: '/blocks/led-panel#90-turns',
   blow_through_panel: '/blocks/blow-through-panel',
   led_floor: '/blocks/led-floor',
+  led_bumper: '/blocks/led-bumper',
   kinetic_winch: '/blocks/kinetic-winch',
   chain_hoist: '/blocks/chain-hoist',
   round_screen: '/blocks/round-screen',
@@ -28,7 +29,8 @@ const PAGE_BY_ID = {
   computer: '/blocks/computer',
   vision_switcher: '/blocks/vision-switcher',
   pro_monitor: '/blocks/pro-monitor',
-  equipment_rack: '/blocks/equipment-rack'
+  wedge_monitor: '/blocks/pro-monitor',
+  ultrawide_monitor: '/blocks/ultrawide-monitor'
 }
 
 /** Catalog thumbnails in docs/public/img/. Missing ids render as an em dash. */
@@ -52,7 +54,7 @@ const IMAGE_BY_ID = {
   computer: '/img/blocks/computer.png',
   vision_switcher: '/img/blocks/vision_switcher.png',
   pro_monitor: '/img/blocks/pro_monitor.png',
-  equipment_rack: '/img/blocks/equipment_rack.png'
+  ultrawide_monitor: '/img/blocks/ultrawide_monitor.png'
 }
 
 function titleFromId(id) {

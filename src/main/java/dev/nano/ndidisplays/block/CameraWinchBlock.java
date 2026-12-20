@@ -2,7 +2,6 @@ package dev.nano.ndidisplays.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -53,17 +52,9 @@ public class CameraWinchBlock extends HorizontalDirectionalBlock implements Enti
         if (player.getItemInHand(hand).getItem() instanceof dev.nano.ndidisplays.item.NdiConfigCardItem) {
             return InteractionResult.PASS;
         }
-        if (!level.isClientSide && level.getBlockEntity(pos) instanceof CameraWinchBlockEntity winch) {
-            if (winch.getControllerPos() != null) {
-                player.displayClientMessage(Component.translatable(
-                        "gui.ndidisplays.activecam.winch_bound",
-                        winch.getControllerPos().getX(),
-                        winch.getControllerPos().getY(),
-                        winch.getControllerPos().getZ()), true);
-            } else {
-                player.displayClientMessage(Component.translatable(
-                        "gui.ndidisplays.activecam.winch_unbound"), true);
-            }
+        if (level.isClientSide) {
+            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                    () -> () -> dev.nano.ndidisplays.client.ClientHooks.openCameraWinch(pos));
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

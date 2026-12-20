@@ -4,7 +4,11 @@
 
 Not a cabinet: a **light source with an image in it**. The block is the chassis; the picture is draped onto whatever world geometry the frustum hits — occlusion included — the way a real projector hits a cyc or a building.
 
-Placement aims it the way the player is looking (yaw and pitch). Fresh units come up on the **alignment grid**. Right-click opens the lens GUI.
+Placement sets it **level and square**, throwing the way you face. **Straighten** in its menu puts it back there after you have aimed it. Fresh units come up on the **alignment grid**. Right-click opens the lens GUI.
+
+## Hanging it
+
+Click the **underside** of a block, such as a truss, and the projector hangs from it in a flying frame with a clamp in each corner. Under a [Concert Stage Craft](/reference/integrations) truss it goes up and down with the truss, and keeps its picture while it moves: the same NDI stream stays connected, and the light follows the lens.
 
 ## Registry ID
 
@@ -35,7 +39,7 @@ The [NDI Configuration Card](/items/ndi-config-card) can write the stored source
 
 ## NDI behavior
 
-**Receive.** The drape is a world-space mesh, not an LED processor canvas. Shadows use a 2048 map (depth bias `-Dndidisplays.projectorShadowBias`, default `0.06` m). The beam starts at the chassis lens and opens at the frustum angles.
+**Receive.** The drape is a world-space mesh, not an LED processor canvas. Shadows use a 2048 map (depth bias `-Dndidisplays.projectorShadowBias`, default `0.06` m). The beam starts at the chassis lens and opens at the frustum angles. Turn the light in the air off with `graphics.projectorBeam` in the [config](/reference/config#graphics).
 
 ## Multiplayer
 
@@ -49,4 +53,4 @@ Every viewing client rebuilds the drape locally. Source name lives on the server
 
 ## Integrations
 
-None required. [Shimmer](/reference/integrations) bloom does not apply (this is not an LED mesh).
+With [RackWorks](/stage/rackworks), a BNC cable patches it directly. [Concert Stage Craft](/reference/integrations) trusses carry it. [Shimmer](/reference/integrations) bloom does not apply (this is not an LED mesh).

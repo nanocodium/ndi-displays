@@ -38,7 +38,7 @@ Live NDI from OBS, a media server, or another machine on the LAN.
 <td width="33%" valign="top">
 
 **Through**
-Walls, floors, curves, projectors, kinetic tiles, switchers, racks,
+Walls, floors, curves, projectors, kinetic tiles, switchers,
 and a processor GUI.
 
 </td>
@@ -364,7 +364,8 @@ configuration card.
 <td width="50%" valign="top">
 
 ### NDI Router
-Publishes a **stable output name** and forwards whichever source is patched
+A small square box for the front-of-house desk. Publishes a **stable output
+name** and forwards whichever source is patched
 to it. Uses NDI routing — no decode, no re-encode, no extra GPU cost.
 
 Rename the output once in OBS; re-patch the router when the show changes.
@@ -421,9 +422,9 @@ Browser app needs MCEF.
 </td>
 <td width="50%" valign="top">
 
-### Equipment Rack
-Six 1U slots. Units are items (web, PDU, switch, patch, recorder, sync,
-blank, rack router). The frame runs only while a PDU is seated and on.
+### Ultrawide Monitor
+A curved 32:9 desk monitor, three blocks wide, showing any NDI source at its
+full resolution.
 
 </td>
 </tr>
@@ -440,7 +441,7 @@ blank, rack router). The frame runs only while a PDU is seated and on.
 ### Required
 1. **Minecraft 1.20.1** + **Forge 47.x**
 2. The mod on **every client** that should see video, and on the **server**
-   (blocks must be registered; the server never talks NDI)
+   (blocks must be registered; the server needs no NDI runtime)
 
 </td>
 <td width="50%" valign="top">
@@ -541,10 +542,13 @@ substring, so the short form survives a hostname change.
 
 <h2 id="multiplayer">Multiplayer</h2>
 
-Install the mod on the server. The server never opens NDI: no runtime, no
-config, no ports.
+Install the mod on the server. It needs no NDI runtime, no
+config and no extra ports.
 
 **Receiving** works for every client with the runtime and LAN access.
+Players who have neither get the picture through the **server relay**, over
+the normal Minecraft connection. One machine that sees the sources sets
+`relay.share = "ALWAYS"`, or the dedicated server receives them itself.
 
 **Broadcasting** must come from **one** machine. Otherwise every client
 publishes a duplicate of every camera and renders it again.
@@ -601,7 +605,7 @@ Two jars land in `build/libs/`:
 <td width="50%" valign="top">
 
 **Ship this**
-`ndidisplays-1.20.1-1.1.4-all.jar`
+`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`
 
 Devolay is bundled via jarJar.
 
@@ -609,7 +613,7 @@ Devolay is bundled via jarJar.
 <td width="50%" valign="top">
 
 **Do not ship**
-`ndidisplays-1.20.1-1.1.4.jar`
+`ndidisplays-1.20.1-1.4.1-beta.1.jar`
 
 No NDI bindings. Devolay will fail at runtime.
 

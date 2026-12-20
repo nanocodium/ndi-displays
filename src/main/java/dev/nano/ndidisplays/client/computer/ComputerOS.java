@@ -3,38 +3,33 @@ package dev.nano.ndidisplays.client.computer;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
+import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.block.ComputerBlockEntity;
+import dev.nano.ndidisplays.client.computer.OsUi.Icon;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalTime;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Function;
 
 /**
  * A computer's operating system — native Minecraft rendering, no browser engine anywhere.
@@ -51,8 +46,8 @@ import java.util.List;
  *
  * Every app is real: the notepad edits, the files persist (per computer, to disk), paint paints,
  * the image viewer fetches over HTTP, the music player plays the game's records through the
- * sound engine at the block, the NDI monitor shows any live source on the network, and the
- * terminal executes its commands.
+ * sound engine at the block, the NDI monitor shows any live source on the network, the timer and
+ * the prompter fill the screen for a show, and the terminal executes its commands.
  */
 public final class ComputerOS {
 
@@ -61,39 +56,69 @@ public final class ComputerOS {
     /** Logical desktop height; width follows the output aspect. */
     public static final int LOGICAL_H = 360;
 
-    static final int C_BAR = 0xFF14141C;
-    static final int C_WIN = 0xFF1C1C26;
-    static final int C_WIN2 = 0xFF23232F;
-    static final int C_EDGE = 0xFF34344A;
-    static final int C_TEXT = 0xFFE8E8F0;
-    static final int C_DIM = 0xFF9AA0B0;
-    static final int C_ACCENT = 0xFF4A9EFF;
-    static final int C_RED = 0xFFC0392B;
+    static final int C_BAR = 0xFF1B1F27;
+    static final int C_WIN = 0xFF22262F;
+    static final int C_SIDE = 0xFF1D2129;
+    static final int C_FIELD = 0xFF15181E;
+    static final int C_KEY = 0xFF333944;
+    static final int C_HOT = 0xFF434B59;
+    static final int C_EDGE = 0xFF383F4B;
+    static final int C_TEXT = 0xFFF0F2F6;
+    static final int C_DIM = 0xFF98A1B0;
+    static final int C_RED = 0xFFE5484D;
 
-    private static final int TASKBAR_H = 18;
+    static final int[] ACCENTS = {0xFF2F7DF6, 0xFF8B5CF6, 0xFFE0468C, 0xFFE5642B, 0xFFC99A12, 0xFF22A06B, 0xFF1497A8};
+    static final String[] WALLPAPERS = {"aurora", "stage", "dunes", "waves", "pixels", "graphite"};
 
-    final String name;
+    static final int TITLE = 18;
+    private static final int TASKBAR = 26;
+    private static final int DOCK = 24;
+    private static final int MENU_W = 216;
+    private static final int MENU_H = 196;
+    private static final int ICON_STEP_Y = 46;
+
+    String name;
     final BlockPos pos;
     final Minecraft mc = Minecraft.getInstance();
-    final Font font;
+    final OsUi ui = new OsUi();
+    final Font font = ui.font;
+    /** The machine this runs on. */
+    ComputerBlockEntity machine;
 
     int wallpaper;
+    int accent;
     boolean clock24 = true;
+    /** A picture from the drive or the web behind the desktop instead, or empty. */
+    String wallpaperUrl = "";
+    private OsPicture wallpaperPicture;
 
     /** The virtual drive: name + kind ("text"/"image") + data (content / URL). */
     final List<OsFile> files = new ArrayList<>();
 
+    private record MenuItem(String label, Runnable run) {
+    }
+
+    private record Toast(String text, long until) {
+    }
+
     private final List<OsWindow> windows = new ArrayList<>();
+    private final List<AppKind> opened = new ArrayList<>();
+    private final List<Toast> toasts = new ArrayList<>();
     private int mouseX = 100;
     private int mouseY = 100;
+    private long mouseMovedAt;
     private boolean startOpen;
+    private final OsField search = new OsField("", this::launchFound);
+    private List<MenuItem> menu = List.of();
+    private int menuX;
+    private int menuY;
     private OsWindow dragging;
     private OsWindow resizing;
+    private OsWindow pressed;
     private int dragDx;
     private int dragDy;
     private OsWindow lastTitleClick;
     private long lastTitleClickAt;
-    private boolean dirty = true;
 
     int width = 640;
     int height = LOGICAL_H;
@@ -102,13 +127,26 @@ public final class ComputerOS {
     public int pixelScale = 2;
 
     record OsFile(String name, String kind, String data) {
+        Icon icon() {
+            return kind.equals("image") ? Icon.PICTURE : Icon.PAGE;
+        }
     }
 
     public ComputerOS(String name, BlockPos pos) {
         this.name = name;
         this.pos = pos;
-        this.font = mc.font;
         loadState();
+    }
+
+    int accent() {
+        return ACCENTS[Math.floorMod(accent, ACCENTS.length)];
+    }
+
+    static int lighter(int colour) {
+        int r = Math.min(255, (colour >> 16 & 255) + 28);
+        int gr = Math.min(255, (colour >> 8 & 255) + 28);
+        int b = Math.min(255, (colour & 255) + 28);
+        return 0xFF000000 | r << 16 | gr << 8 | b;
     }
 
     // ================================================================ rendering
@@ -117,224 +155,564 @@ public final class ComputerOS {
     public void render(GuiGraphics g, int lw, int lh) {
         width = lw;
         height = lh;
+        ui.begin(pixelScale, lh * pixelScale);
+        boolean idle = System.currentTimeMillis() - mouseMovedAt > 2000;
 
-        // wallpaper: a cheap vertical gradient in the chosen palette
-        int[][] wp = {
-                {0xFF0D1B2A, 0xFF232946}, {0xFF2D1B3D, 0xFF0F3460},
-                {0xFF0F2027, 0xFF2C5364}, {0xFF101014, 0xFF16161C}};
-        int[] c = wp[Math.floorMod(wallpaper, wp.length)];
-        g.fillGradient(0, 0, lw, lh, c[0], c[1]);
-
-        // desktop icons
-        int ix = 8;
-        int iy = 8;
-        for (AppKind app : AppKind.values()) {
-            g.fill(ix, iy, ix + 40, iy + 30, 0x30000000);
-            g.drawCenteredString(font, app.glyph, ix + 20, iy + 4, app.colour);
-            g.drawCenteredString(font, app.label, ix + 20, iy + 18, C_TEXT);
-            iy += 38;
-            if (iy > lh - TASKBAR_H - 40) {
-                iy = 8;
-                ix += 48;
+        OsWindow front = focused();
+        if (front != null && front.full) {
+            g.fill(0, 0, lw, lh, 0xFF000000);
+            front.renderFull(g, this, idle);
+            if (!idle) {
+                pointer(g);
             }
+            return;
         }
 
-        // windows, back to front
+        wallpaper(g, wallpaper, 0, 0, lw, lh);
+        OsWindow under = startOpen || !menu.isEmpty() ? null : at(mouseX, mouseY);
+        icons(g, under == null && !startOpen && menu.isEmpty());
         for (OsWindow w : windows) {
             if (!w.minimized) {
-                w.render(g, this);
+                w.render(g, this, w == under, w == front);
             }
         }
-
-        // taskbar
-        int by = lh - TASKBAR_H;
-        g.fill(0, by, lw, lh, C_BAR);
-        g.fill(0, by, lw, by + 1, C_EDGE);
-        g.fill(2, by + 2, 34, lh - 2, startOpen ? C_ACCENT : C_WIN2);
-        g.drawString(font, "Start", 5, by + 5, C_TEXT, false);
-        int tx = 40;
-        for (OsWindow w : windows) {
-            int tw = Math.min(60, font.width(w.app.title()) + 8);
-            g.fill(tx, by + 2, tx + tw, lh - 2, w == focused() && !w.minimized ? C_ACCENT : C_WIN2);
-            g.drawString(font, font.plainSubstrByWidth(w.app.title(), tw - 6), tx + 3, by + 5,
-                    C_TEXT, false);
-            w.taskX = tx;
-            w.taskW = tw;
-            tx += tw + 3;
+        if (dragging != null) {
+            int[] to = snap();
+            if (to != null) {
+                ui.round(g, to[0] + 4, to[1] + 4, to[2] - 8, to[3] - 8, 6, accent() & 0xFFFFFF | 0x60000000);
+            }
         }
-        LocalTime t = LocalTime.now();
-        String clock = clock24
-                ? String.format("%02d:%02d", t.getHour(), t.getMinute())
-                : String.format("%d:%02d %s", t.getHour() % 12 == 0 ? 12 : t.getHour() % 12,
-                        t.getMinute(), t.getHour() >= 12 ? "PM" : "AM");
-        g.drawString(font, clock, lw - font.width(clock) - 4, by + 5, C_DIM, false);
-        String nm = font.plainSubstrByWidth(name, 90);
-        g.drawString(font, nm, lw - font.width(clock) - font.width(nm) - 14, by + 5,
-                C_ACCENT, false);
-
-        // start menu
+        taskbar(g);
         if (startOpen) {
-            int mh = AppKind.values().length * 14 + 6;
-            int my = by - mh - 2;
-            g.fill(2, my, 92, by - 2, C_WIN);
-            g.renderOutline(2, my, 90, mh, C_EDGE);
-            int ey = my + 3;
-            for (AppKind app : AppKind.values()) {
-                g.drawString(font, app.glyph + " " + app.label, 7, ey + 2, C_TEXT, false);
-                ey += 14;
+            startMenu(g);
+        }
+        toasts(g);
+        contextMenu(g);
+        pointer(g);
+    }
+
+    /** One of the wallpapers, or the user's own picture for -1. */
+    void wallpaper(GuiGraphics g, int which, int x, int y, int w, int h) {
+        if (which < 0 && !wallpaperUrl.isEmpty()) {
+            if (wallpaperPicture == null || !wallpaperPicture.url.equals(wallpaperUrl)) {
+                if (wallpaperPicture != null) {
+                    wallpaperPicture.close();
+                }
+                wallpaperPicture = new OsPicture(wallpaperUrl);
+            }
+            if (wallpaperPicture.ready()) {
+                OsUi.cover(g, wallpaperPicture.texture(), wallpaperPicture.aspect(), x, y, w, h);
+                return;
+            }
+        }
+        OsUi.cover(g, mc.getTextureManager().getTexture(new ResourceLocation(NdiDisplays.MODID,
+                "textures/os/wallpaper_" + WALLPAPERS[Math.floorMod(which, WALLPAPERS.length)] + ".png")).getId(),
+                16 / 9.0F, x, y, w, h);
+    }
+
+    private int[] iconAt(int i) {
+        int rows = Math.max(1, (height - TASKBAR - 8) / ICON_STEP_Y);
+        return new int[]{8 + i / rows * 54, 10 + i % rows * ICON_STEP_Y};
+    }
+
+    private void icons(GuiGraphics g, boolean live) {
+        AppKind[] apps = AppKind.values();
+        for (int i = 0; i < apps.length; i++) {
+            int[] at = iconAt(i);
+            if (live && in(at[0], at[1] - 3, 48, 43)) {
+                ui.round(g, at[0], at[1] - 3, 48, 43, 5, 0x30FFFFFF);
+            }
+            ui.icon(g, apps[i].icon, at[0] + 11, at[1], 26, OsUi.WHITE);
+            ui.centred(g, apps[i].label, at[0] + 25, at[1] + 30, 0xA0000000);
+            ui.centred(g, apps[i].label, at[0] + 24, at[1] + 29, C_TEXT);
+        }
+    }
+
+    private boolean in(int x, int y, int w, int h) {
+        return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+    }
+
+    /** Apps on the bar: the ones always there, then whatever else is open. */
+    private List<AppKind> dock() {
+        List<AppKind> all = new ArrayList<>(List.of(AppKind.BROWSER, AppKind.FILES, AppKind.NDI, AppKind.TIMER));
+        for (AppKind kind : opened) {
+            if (!all.contains(kind)) {
+                all.add(kind);
+            }
+        }
+        return all;
+    }
+
+    private int dockX() {
+        return (width - (dock().size() + 1) * DOCK) / 2;
+    }
+
+    private void taskbar(GuiGraphics g) {
+        int by = height - TASKBAR;
+        g.fill(0, by, width, height, 0xE8161A21);
+        g.fill(0, by, width, by + 1, 0x30FFFFFF);
+        int x = dockX();
+        if (startOpen || in(x, by, DOCK, TASKBAR)) {
+            ui.round(g, x + 1, by + 2, DOCK - 2, TASKBAR - 4, 4, 0x28FFFFFF);
+        }
+        ui.icon(g, Icon.START, x + 4, by + 5, 16, lighter(accent()));
+        for (AppKind kind : dock()) {
+            x += DOCK;
+            OsWindow w = window(kind);
+            boolean front = w != null && w == focused() && !w.minimized;
+            if (front || in(x, by, DOCK, TASKBAR)) {
+                ui.round(g, x + 1, by + 2, DOCK - 2, TASKBAR - 4, 4, front ? 0x28FFFFFF : 0x18FFFFFF);
+                if (!front && menu.isEmpty() && !startOpen) {
+                    tip(g, kind.label, x + DOCK / 2, by - 4);
+                }
+            }
+            ui.icon(g, kind.icon, x + 4, by + 4, 16, OsUi.WHITE);
+            if (w != null) {
+                int mark = front ? 8 : 3;
+                ui.round(g, x + DOCK / 2.0F - mark / 2.0F, height - 4, mark, 2, 1, front ? lighter(accent()) : C_DIM);
             }
         }
 
-        // cursor: the pointer belongs on the NDI output too
-        g.fill(mouseX, mouseY, mouseX + 1, mouseY + 7, 0xFFFFFFFF);
-        g.fill(mouseX, mouseY, mouseX + 5, mouseY + 1, 0xFFFFFFFF);
-        g.fill(mouseX + 1, mouseY + 1, mouseX + 4, mouseY + 4, 0xFF000000);
+        LocalDateTime now = LocalDateTime.now();
+        String time = clock(now);
+        String date = now.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ROOT));
+        int right = width - 8;
+        ui.text(g, time, right - font.width(time), by + 4, C_TEXT);
+        ui.text(g, date, right - font.width(date), by + 14, C_DIM);
+        right -= Math.max(font.width(time), font.width(date)) + 8;
+        if (machine != null && machine.isLocked()) {
+            ui.icon(g, Icon.LOCK, right - 10, by + 8, 10, C_DIM);
+            right -= 16;
+        }
+        boolean air = machine != null && machine.isBroadcasting();
+        ui.icon(g, Icon.AIR, right - 13, by + 6, 13, air ? C_RED : 0xFF5A6270);
+        if (in(right - 16, by, 18, TASKBAR)) {
+            tip(g, air ? "On NDI as " + name : "NDI is off", Math.min(right - 6, width - 90), by - 4);
+        }
+        ui.text(g, name, 8, by + 9, dockX() - 14, C_DIM);
+    }
+
+    String clock(LocalDateTime t) {
+        return t.format(DateTimeFormatter.ofPattern(clock24 ? "HH:mm" : "h:mm a", Locale.ROOT));
+    }
+
+    private void tip(GuiGraphics g, String text, int middle, int bottom) {
+        int w = font.width(text) + 10;
+        int x = clamp(middle - w / 2, 2, width - w - 2);
+        ui.framed(g, x, bottom - 14, w, 14, 3, C_BAR, C_EDGE);
+        ui.text(g, text, x + 5, bottom - 11, C_TEXT);
+    }
+
+    // ---------------------------------------------------------------- start menu
+
+    private int menuLeft() {
+        return clamp(dockX() - 30, 4, width - MENU_W - 4);
+    }
+
+    private int menuTop() {
+        return height - TASKBAR - MENU_H - 6;
+    }
+
+    private List<AppKind> foundApps() {
+        String wanted = search.get().trim().toLowerCase(Locale.ROOT);
+        return Arrays.stream(AppKind.values()).filter(k -> k.label.toLowerCase(Locale.ROOT).contains(wanted)).toList();
+    }
+
+    private List<OsFile> foundFiles() {
+        String wanted = search.get().trim().toLowerCase(Locale.ROOT);
+        return files.stream().filter(f -> f.name().toLowerCase(Locale.ROOT).contains(wanted)).limit(3).toList();
+    }
+
+    private void launchFound() {
+        if (!foundApps().isEmpty()) {
+            open(foundApps().get(0));
+        } else if (!foundFiles().isEmpty()) {
+            openFile(foundFiles().get(0));
+        }
+        startOpen = false;
+    }
+
+    private void startMenu(GuiGraphics g) {
+        int x = menuLeft();
+        int y = menuTop();
+        ui.shadow(g, x, y, MENU_W, MENU_H, 14, 0.6F);
+        ui.framed(g, x, y, MENU_W, MENU_H, 8, 0xFF1E232B, C_EDGE);
+        ui.framed(g, x + 10, y + 10, MENU_W - 20, 16, 5, C_FIELD, accent());
+        ui.icon(g, Icon.SEARCH, x + 14, y + 13, 10, C_DIM);
+        search.draw(g, ui, x + 28, y + 14, MENU_W - 46, true, "");
+        if (search.get().isEmpty()) {
+            ui.text(g, "Search apps and files", x + 32, y + 14, 0xFF6C7585);
+        }
+        List<AppKind> apps = foundApps();
+        for (int i = 0; i < apps.size(); i++) {
+            int ax = x + 8 + i % 5 * 40;
+            int ay = y + 34 + i / 5 * 38;
+            if (in(ax, ay, 40, 36)) {
+                ui.round(g, ax, ay, 40, 36, 5, 0x20FFFFFF);
+            }
+            ui.icon(g, apps.get(i).icon, ax + 10, ay + 3, 20, OsUi.WHITE);
+            ui.centred(g, apps.get(i).label, ax + 20, ay + 25, C_TEXT);
+        }
+        List<OsFile> found = foundFiles();
+        for (int i = 0; i < found.size() && apps.size() <= 10; i++) {
+            int fy = y + 34 + (apps.size() + 4) / 5 * 38 + i * 15;
+            if (in(x + 8, fy, MENU_W - 16, 14)) {
+                ui.round(g, x + 8, fy, MENU_W - 16, 14, 4, 0x20FFFFFF);
+            }
+            ui.icon(g, found.get(i).icon(), x + 12, fy + 1, 12, OsUi.WHITE);
+            ui.text(g, found.get(i).name(), x + 30, fy + 3, MENU_W - 50, C_TEXT);
+        }
+        int fy = y + MENU_H - 22;
+        g.fill(x + 1, fy, x + MENU_W - 1, fy + 1, C_EDGE);
+        ui.round(g, x + 10, fy + 4, 14, 14, 7, accent());
+        ui.centred(g, name.replace("MC Computer ", "").substring(0, 1).toUpperCase(Locale.ROOT), x + 17, fy + 7, C_TEXT);
+        ui.text(g, name.replace("MC Computer ", ""), x + 30, fy + 7, MENU_W - 80, C_TEXT);
+        for (int i = 0; i < 2; i++) {
+            int bx = x + MENU_W - 42 + i * 18;
+            if (in(bx, fy + 3, 16, 16)) {
+                ui.round(g, bx, fy + 3, 16, 16, 4, 0x28FFFFFF);
+                tip(g, i == 0 ? "Settings" : "Close everything", bx + 8, fy);
+            }
+            ui.icon(g, i == 0 ? Icon.GEAR : Icon.POWER, bx + 2, fy + 5, 12, C_TEXT);
+        }
+    }
+
+    private void startMenuPress(int mx, int my) {
+        int x = menuLeft();
+        int y = menuTop();
+        if (mx < x || my < y || mx >= x + MENU_W || my >= y + MENU_H) {
+            startOpen = false;
+            return;
+        }
+        List<AppKind> apps = foundApps();
+        for (int i = 0; i < apps.size(); i++) {
+            if (in(x + 8 + i % 5 * 40, y + 34 + i / 5 * 38, 40, 36)) {
+                startOpen = false;
+                open(apps.get(i));
+                return;
+            }
+        }
+        List<OsFile> found = foundFiles();
+        for (int i = 0; i < found.size() && apps.size() <= 10; i++) {
+            if (in(x + 8, y + 34 + (apps.size() + 4) / 5 * 38 + i * 15, MENU_W - 16, 14)) {
+                startOpen = false;
+                openFile(found.get(i));
+                return;
+            }
+        }
+        int fy = y + MENU_H - 22;
+        if (in(x + MENU_W - 42, fy + 3, 16, 16)) {
+            startOpen = false;
+            open(AppKind.SETTINGS);
+        } else if (in(x + MENU_W - 24, fy + 3, 16, 16)) {
+            startOpen = false;
+            new ArrayList<>(windows).forEach(this::close);
+        }
+    }
+
+    // ---------------------------------------------------------------- small things on top
+
+    void notify(String text) {
+        toasts.add(new Toast(text, System.currentTimeMillis() + 2600));
+    }
+
+    private void toasts(GuiGraphics g) {
+        toasts.removeIf(t -> System.currentTimeMillis() > t.until);
+        int y = height - TASKBAR - 8;
+        for (Toast t : toasts) {
+            int w = font.width(t.text) + 28;
+            y -= 20;
+            ui.shadow(g, width - w - 8, y, w, 18, 8, 0.5F);
+            ui.framed(g, width - w - 8, y, w, 18, 5, C_BAR, C_EDGE);
+            ui.icon(g, Icon.TICK, width - w - 2, y + 4, 10, lighter(accent()));
+            ui.text(g, t.text, width - w + 13, y + 5, C_TEXT);
+            y -= 3;
+        }
+    }
+
+    /** Opens a menu at the pointer. Pairs of a label and what it does. */
+    void menu(Object... pairs) {
+        List<MenuItem> items = new ArrayList<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            items.add(new MenuItem((String) pairs[i], (Runnable) pairs[i + 1]));
+        }
+        menu = items;
+        menuX = Math.min(mouseX, width - menuWidth() - 2);
+        menuY = Math.min(mouseY, height - items.size() * 15 - 8);
+    }
+
+    private int menuWidth() {
+        return menu.stream().mapToInt(i -> font.width(i.label)).max().orElse(0) + 22;
+    }
+
+    private void contextMenu(GuiGraphics g) {
+        if (menu.isEmpty()) {
+            return;
+        }
+        int w = menuWidth();
+        int h = menu.size() * 15 + 6;
+        ui.shadow(g, menuX, menuY, w, h, 10, 0.5F);
+        ui.framed(g, menuX, menuY, w, h, 5, 0xFF262B35, C_EDGE);
+        for (int i = 0; i < menu.size(); i++) {
+            int y = menuY + 3 + i * 15;
+            if (in(menuX, y, w, 15)) {
+                ui.round(g, menuX + 3, y, w - 6, 15, 3.5F, accent());
+            }
+            ui.text(g, menu.get(i).label, menuX + 11, y + 4, C_TEXT);
+        }
+    }
+
+    /** The pointer belongs on the NDI output too. */
+    private void pointer(GuiGraphics g) {
+        ui.icon(g, Icon.POINTER, mouseX - 1, mouseY, 13, OsUi.WHITE);
     }
 
     // ================================================================ input (logical coords)
 
     public void mouseMove(int x, int y) {
-        mouseX = clamp(x, 0, width - 1);
-        mouseY = clamp(y, 0, height - 1);
+        int nx = clamp(x, 0, width - 1);
+        int ny = clamp(y, 0, height - 1);
+        if (nx != mouseX || ny != mouseY) {
+            mouseMovedAt = System.currentTimeMillis();
+        }
+        mouseX = nx;
+        mouseY = ny;
         if (dragging != null) {
-            dragging.x = clamp(mouseX - dragDx, -dragging.w + 30, width - 20);
-            dragging.y = clamp(mouseY - dragDy, 0, height - TASKBAR_H - 10);
+            if (dragging.maximized) {
+                // pulled off the top: back to its old size, under the pointer
+                float along = (mouseX - dragging.x) / (float) dragging.w;
+                toggleMaximize(dragging);
+                dragDx = Math.round(dragging.w * along);
+                dragDy = 8;
+            }
+            dragging.x = clamp(mouseX - dragDx, -dragging.w + 50, width - 30);
+            dragging.y = clamp(mouseY - dragDy, 0, height - TASKBAR - TITLE);
+        } else if (resizing != null) {
+            resizing.w = clamp(mouseX - resizing.x + dragDx, 150, width);
+            resizing.h = clamp(mouseY - resizing.y + dragDy, 90, height - TASKBAR);
+        } else {
+            OsWindow w = pressed != null ? pressed : focused();
+            if (w != null && !w.minimized) {
+                w.app.move(mouseX - w.clientX(), mouseY - w.clientY());
+            }
         }
-        if (resizing != null) {
-            resizing.w = clamp(mouseX - resizing.x + dragDx, 120, width);
-            resizing.h = clamp(mouseY - resizing.y + dragDy, 60, height - TASKBAR_H);
+    }
+
+    /** Where a window let go here would go: a half, or everything. */
+    private int[] snap() {
+        int h = height - TASKBAR;
+        if (mouseY <= 1) {
+            return new int[]{0, 0, width, h};
         }
-        OsWindow f = focused();
-        if (f != null && !f.minimized) {
-            f.app.mouseMove(mouseX - f.x - 2, mouseY - f.y - 14);
+        if (mouseX <= 2) {
+            return new int[]{0, 0, width / 2, h};
         }
+        return mouseX >= width - 3 ? new int[]{width / 2, 0, width - width / 2, h} : null;
     }
 
     public void mouseDown(int x, int y, int button) {
         mouseMove(x, y);
-        int by = height - TASKBAR_H;
-
-        // start menu
-        if (startOpen) {
-            int mh = AppKind.values().length * 14 + 6;
-            int my = by - mh - 2;
-            if (x >= 2 && x < 92 && y >= my && y < by - 2) {
-                int idx = (y - my - 3) / 14;
-                AppKind[] apps = AppKind.values();
-                if (idx >= 0 && idx < apps.length) {
-                    open(apps[idx]);
-                }
-                startOpen = false;
-                return;
+        mouseMovedAt = System.currentTimeMillis();
+        OsWindow front = focused();
+        if (front != null && front.full) {
+            if (in(width - 26, 6, 20, 20)) {
+                front.full = false;
+            } else {
+                pressed = front;
+                front.app.press(mouseX, mouseY, button);
             }
-            startOpen = false;
+            return;
         }
-        if (y >= by) {
-            if (x >= 2 && x < 34) {
-                startOpen = !startOpen;
-                return;
-            }
-            for (OsWindow w : windows) {
-                if (x >= w.taskX && x < w.taskX + w.taskW) {
-                    if (w.minimized || w != focused()) {
-                        w.minimized = false;
-                        focus(w);
-                    } else {
-                        w.minimized = true;
-                    }
+        if (!menu.isEmpty()) {
+            List<MenuItem> items = menu;
+            int w = menuWidth();
+            menu = List.of();
+            for (int i = 0; i < items.size(); i++) {
+                if (in(menuX, menuY + 3 + i * 15, w, 15)) {
+                    items.get(i).run.run();
                     return;
                 }
             }
             return;
         }
-
-        // windows, front to back
-        for (int i = windows.size() - 1; i >= 0; i--) {
-            OsWindow w = windows.get(i);
-            if (w.minimized || !w.contains(x, y)) {
-                continue;
+        int by = height - TASKBAR;
+        if (startOpen && y < by) {
+            startMenuPress(mouseX, mouseY);
+            return;
+        }
+        if (y >= by) {
+            int slot = Math.floorDiv(mouseX - dockX(), DOCK);
+            List<AppKind> dock = dock();
+            if (slot == 0) {
+                toggleStart();
+                return;
             }
-            focus(w);
-            if (x >= w.x + w.w - 8 && y >= w.y + w.h - 8) { // resize grip
-                resizing = w;
-                dragDx = w.x + w.w - x;
-                dragDy = w.y + w.h - y;
-            } else if (y < w.y + 14) { // titlebar
-                if (x >= w.x + w.w - 12) {
-                    close(w);
-                } else if (x >= w.x + w.w - 24) {
-                    w.minimized = true;
+            startOpen = false;
+            if (slot >= 1 && slot <= dock.size()) {
+                AppKind kind = dock.get(slot - 1);
+                OsWindow w = window(kind);
+                if (w == null) {
+                    open(kind);
+                } else if (button == 1) {
+                    menu("Close " + kind.label, (Runnable) () -> close(w));
+                } else if (w.minimized || w != front) {
+                    w.minimized = false;
+                    focus(w);
                 } else {
-                    // double-click the titlebar: maximise / restore
-                    long nowMs = System.currentTimeMillis();
-                    if (w == lastTitleClick && nowMs - lastTitleClickAt < 400L) {
-                        toggleMaximize(w);
-                        lastTitleClick = null;
-                        return;
-                    }
-                    lastTitleClick = w;
-                    lastTitleClickAt = nowMs;
-                    dragging = w;
-                    dragDx = x - w.x;
-                    dragDy = y - w.y;
+                    minimize(w);
                 }
-            } else {
-                w.app.mouseDown(x - w.x - 2, y - w.y - 14, button);
             }
             return;
         }
 
-        // desktop icons (single click opens; this is a friendly OS)
-        int ix = 8;
-        int iy = 8;
-        for (AppKind app : AppKind.values()) {
-            if (x >= ix && x < ix + 40 && y >= iy && y < iy + 30) {
-                open(app);
-                return;
+        OsWindow w = at(mouseX, mouseY);
+        if (w == null) {
+            AppKind[] apps = AppKind.values();
+            for (int i = 0; i < apps.length; i++) {
+                int[] at = iconAt(i);
+                if (in(at[0], at[1] - 3, 48, 43)) {
+                    open(apps[i]);
+                    return;
+                }
             }
-            iy += 38;
-            if (iy > height - TASKBAR_H - 40) {
-                iy = 8;
-                ix += 48;
+            if (button == 1) {
+                menu("Next wallpaper", (Runnable) () -> {
+                    wallpaper = (wallpaper + 1) % WALLPAPERS.length;
+                    saveState();
+                }, "Show desktop", (Runnable) () -> windows.forEach(o -> o.minimized = true),
+                        "Settings", (Runnable) () -> open(AppKind.SETTINGS));
             }
+            return;
+        }
+        focus(w);
+        if (!w.maximized && mouseX >= w.x + w.w - 8 && mouseY >= w.y + w.h - 8) {
+            resizing = w;
+            dragDx = w.x + w.w - mouseX;
+            dragDy = w.y + w.h - mouseY;
+        } else if (mouseY < w.y + TITLE) {
+            int key = (w.x + w.w - 3 - mouseX) / 18;
+            if (mouseX < w.x + w.w - 3 && key == 0) {
+                close(w);
+            } else if (key == 1) {
+                toggleMaximize(w);
+            } else if (key == 2) {
+                minimize(w);
+            } else {
+                long nowMs = System.currentTimeMillis();
+                if (w == lastTitleClick && nowMs - lastTitleClickAt < 400L) {
+                    toggleMaximize(w);
+                    lastTitleClick = null;
+                    return;
+                }
+                lastTitleClick = w;
+                lastTitleClickAt = nowMs;
+                dragging = w;
+                dragDx = mouseX - w.x;
+                dragDy = mouseY - w.y;
+                draggedFrom = new int[]{mouseX, mouseY};
+            }
+        } else {
+            pressed = w;
+            w.app.press(mouseX - w.clientX(), mouseY - w.clientY(), button);
         }
     }
 
+    private int[] draggedFrom = {0, 0};
+
     public void mouseUp(int x, int y, int button) {
         mouseMove(x, y);
+        if (dragging != null) {
+            int[] to = mouseX == draggedFrom[0] && mouseY == draggedFrom[1] ? null : snap();
+            if (to != null && to[2] == width) {
+                dragging.y = 20;
+                toggleMaximize(dragging);
+            } else if (to != null) {
+                dragging.x = to[0];
+                dragging.y = to[1];
+                dragging.w = to[2];
+                dragging.h = to[3];
+            }
+        }
         dragging = null;
         resizing = null;
-        OsWindow f = focused();
-        if (f != null && !f.minimized) {
-            f.app.mouseUp(x - f.x - 2, y - f.y - 14, button);
+        if (pressed != null) {
+            OsWindow w = pressed;
+            pressed = null;
+            w.app.release(mouseX - w.clientX(), mouseY - w.clientY(), button);
         }
     }
 
     public void scroll(double amount) {
-        OsWindow f = focused();
-        if (f != null && !f.minimized) {
-            f.app.scroll(amount);
+        OsWindow w = focused() != null && focused().full ? focused() : at(mouseX, mouseY);
+        if (w != null && !startOpen) {
+            w.app.scroll(amount);
         }
     }
 
     public void keyDown(int key, int mods) {
+        boolean ctrl = (mods & GLFW.GLFW_MOD_CONTROL) != 0;
+        if (key == GLFW.GLFW_KEY_LEFT_SUPER || ctrl && key == GLFW.GLFW_KEY_SPACE) {
+            toggleStart();
+            return;
+        }
+        if (startOpen) {
+            search.key(key, mods);
+            return;
+        }
         OsWindow f = focused();
-        if (f != null && !f.minimized) {
+        if (f == null) {
+            return;
+        }
+        if (key == GLFW.GLFW_KEY_F11) {
+            f.full = !f.full;
+        } else if (ctrl && key == GLFW.GLFW_KEY_W) {
+            close(f);
+        } else {
             f.app.keyDown(key, mods);
         }
     }
 
     public void charTyped(char c) {
         OsWindow f = focused();
-        if (f != null && !f.minimized) {
+        if (startOpen) {
+            search.type(c);
+        } else if (f != null) {
             f.app.charTyped(c);
         }
     }
 
+    private void toggleStart() {
+        OsWindow f = focused();
+        if (f != null) {
+            f.full = false;
+        }
+        startOpen = !startOpen;
+        search.set("");
+    }
+
     // ================================================================ window management
 
+    /** The window the keys go to: the front one that is not put away. */
     private OsWindow focused() {
-        return windows.isEmpty() ? null : windows.get(windows.size() - 1);
+        for (int i = windows.size() - 1; i >= 0; i--) {
+            if (!windows.get(i).minimized) {
+                return windows.get(i);
+            }
+        }
+        return null;
+    }
+
+    private OsWindow at(int x, int y) {
+        for (int i = windows.size() - 1; i >= 0; i--) {
+            if (!windows.get(i).minimized && windows.get(i).contains(x, y)) {
+                return windows.get(i);
+            }
+        }
+        return null;
+    }
+
+    private OsWindow window(AppKind kind) {
+        return windows.stream().filter(w -> w.kind == kind).findFirst().orElse(null);
     }
 
     private void focus(OsWindow w) {
@@ -342,32 +720,45 @@ public final class ComputerOS {
         windows.add(w);
     }
 
-    void open(AppKind kind) {
+    private void minimize(OsWindow w) {
+        w.minimized = true;
+        w.full = false;
+    }
+
+    /** Opens the app, or brings it to the front. */
+    OsApp open(AppKind kind) {
+        OsWindow w = window(kind);
+        if (w == null) {
+            w = new OsWindow(kind, kind.start.apply(this));
+            w.w = Math.min(w.app.preferredW(), width - 8);
+            w.h = Math.min(w.app.preferredH() + TITLE, height - TASKBAR - 4);
+            int n = windows.size();
+            w.x = clamp((width - w.w) / 2 + (n % 5 - 2) * 14 + 20, 4, Math.max(4, width - w.w - 4));
+            w.y = clamp((height - TASKBAR - w.h) / 2 + (n % 5 - 2) * 10, 2, Math.max(2, height - TASKBAR - w.h - 2));
+            windows.add(w);
+            opened.add(kind);
+        }
+        w.minimized = false;
+        focus(w);
+        return w.app;
+    }
+
+    /** Fills the whole output with an app's window, or stops. */
+    void toggleFull(OsApp app) {
         for (OsWindow w : windows) {
-            if (w.kind == kind) {
-                w.minimized = false;
-                focus(w);
-                return;
+            if (w.app == app) {
+                w.full = !w.full;
             }
         }
-        OsApp app = switch (kind) {
-            case BROWSER -> new BrowserApp(this);
-            case NOTEPAD -> new NotepadApp(this);
-            case FILES -> new FilesApp(this);
-            case PAINT -> new PaintApp(this);
-            case IMAGES -> new ImageViewerApp(this);
-            case MUSIC -> new MusicApp(this);
-            case NDI -> new NdiMonitorApp(this);
-            case TERMINAL -> new TerminalApp(this);
-            case SETTINGS -> new SettingsApp(this);
-        };
-        OsWindow w = new OsWindow(kind, app);
-        w.w = app.preferredW();
-        w.h = app.preferredH();
-        int n = windows.size();
-        w.x = Math.min(56 + n * 16, Math.max(4, width - w.w - 8));
-        w.y = Math.min(18 + n * 12, Math.max(2, height - TASKBAR_H - w.h - 4));
-        windows.add(w);
+    }
+
+    boolean isFull(OsApp app) {
+        return windows.stream().anyMatch(w -> w.app == app && w.full);
+    }
+
+    /** True while nobody is touching the pointer, so controls can get out of the picture. */
+    boolean pointerIdle() {
+        return System.currentTimeMillis() - mouseMovedAt > 2000;
     }
 
     private void toggleMaximize(OsWindow w) {
@@ -385,7 +776,7 @@ public final class ComputerOS {
             w.x = 0;
             w.y = 0;
             w.w = width;
-            w.h = height - TASKBAR_H;
+            w.h = height - TASKBAR;
             w.maximized = true;
         }
     }
@@ -393,6 +784,7 @@ public final class ComputerOS {
     private void close(OsWindow w) {
         w.app.onClose();
         windows.remove(w);
+        opened.remove(w.kind);
     }
 
     /** Block removed / world left: release textures and sounds, save the drive. */
@@ -401,86 +793,44 @@ public final class ComputerOS {
         for (OsWindow w : new ArrayList<>(windows)) {
             close(w);
         }
+        if (wallpaperPicture != null) {
+            wallpaperPicture.close();
+            wallpaperPicture = null;
+        }
         saveState();
     }
 
     // ================================================================ shared services for apps
 
+    /** The machine got a new name: the drive goes with it, unless one of that name is there already. */
+    boolean rename(String to) {
+        if (Files.exists(stateFile(to))) {
+            return false;
+        }
+        name = to;
+        saveState();
+        return true;
+    }
+
     void saveFile(String fname, String kind, String data) {
+        OsFile file = new OsFile(fname, kind, data);
         for (int i = 0; i < files.size(); i++) {
             if (files.get(i).name().equals(fname)) {
-                files.set(i, new OsFile(fname, kind, data));
+                files.set(i, file);
                 saveState();
                 return;
             }
         }
-        files.add(new OsFile(fname, kind, data));
+        files.add(file);
         saveState();
     }
 
-    void openTextFile(String fname, String content) {
-        open(AppKind.NOTEPAD);
-        for (OsWindow w : windows) {
-            if (w.kind == AppKind.NOTEPAD) {
-                ((NotepadApp) w.app).load(fname, content);
-            }
+    void openFile(OsFile file) {
+        if (file.kind().equals("image")) {
+            ((ImageViewerApp) open(AppKind.IMAGES)).show(file.data());
+        } else {
+            ((NotepadApp) open(AppKind.NOTEPAD)).load(file.name(), file.data());
         }
-    }
-
-    void openImageFile(String url) {
-        open(AppKind.IMAGES);
-        for (OsWindow w : windows) {
-            if (w.kind == AppKind.IMAGES) {
-                ((ImageViewerApp) w.app).show(url);
-            }
-        }
-    }
-
-    /** Blocks drawn straight from a raw GL texture id (NDI streams, paint canvases). */
-    static void rawTexture(GuiGraphics g, int texId, int x, int y, int w, int h) {
-        if (texId == 0) {
-            return;
-        }
-        g.flush();
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        RenderSystem.setShaderTexture(0, texId);
-        RenderSystem.disableBlend();
-        Matrix4f mat = g.pose().last().pose();
-        BufferBuilder b = Tesselator.getInstance().getBuilder();
-        b.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        b.vertex(mat, x, y + h, 0).uv(0.0F, 1.0F).endVertex();
-        b.vertex(mat, x + w, y + h, 0).uv(1.0F, 1.0F).endVertex();
-        b.vertex(mat, x + w, y, 0).uv(1.0F, 0.0F).endVertex();
-        b.vertex(mat, x, y, 0).uv(0.0F, 0.0F).endVertex();
-        BufferUploader.drawWithShader(b.end());
-    }
-
-    /** Async HTTP fetch of an image, delivered on the render thread as a texture id. */
-    void fetchImage(String url, java.util.function.BiConsumer<Integer, String> done) {
-        net.minecraft.Util.backgroundExecutor().execute(() -> {
-            try {
-                byte[] bytes;
-                if (url.startsWith("file:")) {
-                    bytes = Files.readAllBytes(Path.of(java.net.URI.create(url)));
-                } else {
-                    HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-                    conn.setConnectTimeout(5000);
-                    conn.setReadTimeout(10000);
-                    conn.setRequestProperty("User-Agent", "NDI-Displays-Computer");
-                    try (InputStream in = conn.getInputStream()) {
-                        bytes = in.readAllBytes();
-                    }
-                }
-                NativeImage img = NativeImage.read(new java.io.ByteArrayInputStream(bytes));
-                mc.execute(() -> {
-                    DynamicTexture tex = new DynamicTexture(img);
-                    ResourceLocation loc = mc.getTextureManager().register("computer_img", tex);
-                    done.accept(tex.getId(), img.getWidth() + "x" + img.getHeight() + "  " + loc);
-                });
-            } catch (Exception e) {
-                mc.execute(() -> done.accept(0, "failed: " + e.getMessage()));
-            }
-        });
     }
 
     /** The game's records, played positionally at the computer — the block IS the speaker. */
@@ -524,8 +874,8 @@ public final class ComputerOS {
 
     // ================================================================ persistence
 
-    private Path stateFile() {
-        String safe = name.replaceAll("[^A-Za-z0-9._ -]", "_");
+    private Path stateFile(String of) {
+        String safe = of.replaceAll("[^A-Za-z0-9._ -]", "_");
         return mc.gameDirectory.toPath().resolve("ndidisplays").resolve("computers")
                 .resolve(safe + ".json");
     }
@@ -534,6 +884,8 @@ public final class ComputerOS {
         try {
             JsonObject root = new JsonObject();
             root.addProperty("wallpaper", wallpaper);
+            root.addProperty("wallpaperUrl", wallpaperUrl);
+            root.addProperty("accent", accent);
             root.addProperty("clock24", clock24);
             JsonArray arr = new JsonArray();
             for (OsFile f : files) {
@@ -544,7 +896,7 @@ public final class ComputerOS {
                 arr.add(o);
             }
             root.add("files", arr);
-            Path file = stateFile();
+            Path file = stateFile(name);
             Files.createDirectories(file.getParent());
             Files.writeString(file, root.toString(), StandardCharsets.UTF_8);
         } catch (IOException e) {
@@ -555,17 +907,19 @@ public final class ComputerOS {
 
     private void loadState() {
         try {
-            Path file = stateFile();
+            Path file = stateFile(name);
             if (!Files.exists(file)) {
                 files.add(new OsFile("welcome.txt", "text",
-                        "Welcome to " + name + "!\n\nThis machine is a live NDI source —"
-                        + " whatever is on this screen is on the network.\n\nOpen Notepad and"
-                        + " save files here; Paint and Images can fill the drive too."));
+                        "Welcome to " + name.replace("MC Computer ", "") + "!\n\nThis machine is a live NDI source:"
+                        + " whatever is on this screen\nis on the network.\n\nNotes, Paint and Images save to Files.\n"
+                        + "Timer and Prompter fill the whole screen with F11."));
                 return;
             }
             JsonObject root = JsonParser.parseString(
                     Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
             wallpaper = root.has("wallpaper") ? root.get("wallpaper").getAsInt() : 0;
+            wallpaperUrl = root.has("wallpaperUrl") ? root.get("wallpaperUrl").getAsString() : "";
+            accent = root.has("accent") ? root.get("accent").getAsInt() : 0;
             clock24 = !root.has("clock24") || root.get("clock24").getAsBoolean();
             if (root.has("files")) {
                 for (var el : root.getAsJsonArray("files")) {
@@ -587,24 +941,27 @@ public final class ComputerOS {
     // ================================================================ window shell
 
     enum AppKind {
-        BROWSER("[@]", "Browser", 0xFF60A0FF),
-        NOTEPAD("[=]", "Notes", 0xFFF0D060),
-        FILES("[/]", "Files", 0xFF60C0F0),
-        PAINT("[~]", "Paint", 0xFFF080B0),
-        IMAGES("[#]", "Images", 0xFF80E0A0),
-        MUSIC("[>]", "Music", 0xFFB090F0),
-        NDI("[o]", "NDI Mon", 0xFF70E0E0),
-        TERMINAL("[$]", "Term", 0xFF70F070),
-        SETTINGS("[*]", "Settings", 0xFFC0C0D0);
+        BROWSER(Icon.BROWSER, "Browser", BrowserApp::new),
+        NOTEPAD(Icon.NOTES, "Notes", NotepadApp::new),
+        FILES(Icon.FILES, "Files", FilesApp::new),
+        PAINT(Icon.PAINT, "Paint", PaintApp::new),
+        IMAGES(Icon.IMAGES, "Images", ImageViewerApp::new),
+        MUSIC(Icon.MUSIC, "Music", MusicApp::new),
+        NDI(Icon.MONITOR, "Monitor", NdiMonitorApp::new),
+        TIMER(Icon.TIMER, "Timer", TimerApp::new),
+        PROMPTER(Icon.PROMPTER, "Prompter", PrompterApp::new),
+        CALCULATOR(Icon.CALCULATOR, "Calc", CalculatorApp::new),
+        TERMINAL(Icon.TERMINAL, "Terminal", TerminalApp::new),
+        SETTINGS(Icon.SETTINGS, "Settings", SettingsApp::new);
 
-        final String glyph;
+        final Icon icon;
         final String label;
-        final int colour;
+        final Function<ComputerOS, OsApp> start;
 
-        AppKind(String glyph, String label, int colour) {
-            this.glyph = glyph;
+        AppKind(Icon icon, String label, Function<ComputerOS, OsApp> start) {
+            this.icon = icon;
             this.label = label;
-            this.colour = colour;
+            this.start = start;
         }
     }
 
@@ -617,12 +974,12 @@ public final class ComputerOS {
         int h;
         boolean minimized;
         boolean maximized;
+        /** Covers everything, the taskbar too. */
+        boolean full;
         int restoreX;
         int restoreY;
         int restoreW;
         int restoreH;
-        int taskX;
-        int taskW;
 
         OsWindow(AppKind kind, OsApp app) {
             this.kind = kind;
@@ -633,23 +990,56 @@ public final class ComputerOS {
             return px >= x && px < x + w && py >= y && py < y + h;
         }
 
-        void render(GuiGraphics g, ComputerOS os) {
-            g.fill(x, y, x + w, y + h, C_WIN);
-            g.renderOutline(x, y, w, h, C_EDGE);
-            g.fill(x + 1, y + 1, x + w - 1, y + 13, C_WIN2);
-            g.drawString(os.font, os.font.plainSubstrByWidth(app.title(), w - 34),
-                    x + 4, y + 3, C_TEXT, false);
-            g.drawString(os.font, "-", x + w - 21, y + 3, C_DIM, false);
-            g.drawString(os.font, "x", x + w - 10, y + 3, C_RED, false);
-            // resize grip in the corner
-            g.fill(x + w - 6, y + h - 2, x + w - 2, y + h - 1, C_DIM);
-            g.fill(x + w - 2, y + h - 6, x + w - 1, y + h - 2, C_DIM);
-            // No scissor: GuiGraphics scissoring assumes the real window's GUI scale, which is
-            // meaningless inside the computer's own framebuffer. Apps stay inside their bounds.
+        int clientX() {
+            return full ? 0 : x + 1;
+        }
+
+        int clientY() {
+            return full ? 0 : y + TITLE;
+        }
+
+        void renderFull(GuiGraphics g, ComputerOS os, boolean idle) {
+            app.draw(g, os.width, os.height, os.mouseX, os.mouseY);
+            os.ui.unclipAll(g, 0);
+            if (!idle) {
+                os.ui.round(g, os.width - 26, 6, 20, 20, 5, os.in(os.width - 26, 6, 20, 20) ? C_RED : 0xB0202530);
+                os.ui.icon(g, Icon.CLOSE, os.width - 22, 10, 12, C_TEXT);
+            }
+        }
+
+        void render(GuiGraphics g, ComputerOS os, boolean under, boolean front) {
+            OsUi ui = os.ui;
+            if (maximized) {
+                g.fill(x, y, x + w, y + h, C_WIN);
+            } else {
+                ui.shadow(g, x, y, w, h, front ? 16 : 9, front ? 0.65F : 0.4F);
+                ui.framed(g, x, y, w, h, 6, C_BAR, front ? 0xFF4A5261 : C_EDGE);
+            }
+            ui.icon(g, kind.icon, x + 5, y + 3, 12, OsUi.WHITE);
+            ui.text(g, app.title(), x + 21, y + 5, w - 80, front ? C_TEXT : C_DIM);
+            for (int i = 0; i < 3; i++) {
+                int bx = x + w - 3 - (i + 1) * 18;
+                boolean hot = under && os.in(bx, y, 18, TITLE);
+                if (hot) {
+                    ui.round(g, bx + 1, y + 2, 16, TITLE - 4, 3.5F, i == 0 ? C_RED : C_HOT);
+                }
+                ui.icon(g, i == 0 ? Icon.CLOSE : i == 1 ? maximized ? Icon.RESTORE : Icon.FULL : Icon.MINUS,
+                        bx + 4.5F, y + 4.5F, 9, hot || front ? C_TEXT : C_DIM);
+            }
+            int cw = w - 2;
+            int ch = h - TITLE - 1;
+            g.fill(x + 1, y + TITLE, x + w - 1, y + h - (maximized ? 0 : 5), C_WIN);
+            if (!maximized) {
+                ui.round(g, x + 1, y + h - 12, w - 2, 11, 5, C_WIN);
+            }
+            int depth = ui.clipDepth();
+            ui.clip(g, x + 1, y + TITLE, cw, ch);
             g.pose().pushPose();
-            g.pose().translate(x + 2, y + 14, 0);
-            app.render(g, w - 4, h - 16);
+            g.pose().translate(clientX(), clientY(), 0);
+            boolean on = under && os.mouseY >= y + TITLE && os.resizing == null && os.dragging == null;
+            app.draw(g, cw, ch, on ? os.mouseX - clientX() : -1000, on ? os.mouseY - clientY() : -1000);
             g.pose().popPose();
+            ui.unclipAll(g, depth);
         }
     }
 }

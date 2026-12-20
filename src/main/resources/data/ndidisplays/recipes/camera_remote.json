@@ -1,0 +1,26 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "N N",
+        "IRI",
+        " D "
+    ],
+    "key": {
+        "N": {
+            "item": "minecraft:stick"
+        },
+        "I": {
+            "item": "minecraft:iron_nugget"
+        },
+        "R": {
+            "item": "minecraft:redstone"
+        },
+        "D": {
+            "item": "minecraft:blue_dye"
+        }
+    },
+    "result": {
+        "item": "ndidisplays:camera_remote",
+        "count": 1
+    }
+}

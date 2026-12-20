@@ -4,6 +4,10 @@
 
 Walkable module on the XZ plane. Adjacent same-facing tiles stitch into one floor canvas — colour bars, grids, or live video underfoot.
 
+Click the **underside** of a block with the same item and the tile hangs on the ceiling, picture facing down. Ceiling tiles stitch with each other, not with the floor. Breaking one gives the floor item back. The side of a tile already on the ceiling continues the ceiling.
+
+To fly an LED ceiling, put [LED bumpers](/blocks/led-bumper) on top of the tiles: they lie flat and a Concert Stage Craft chain hoist lifts the bumpers with every tile hanging under them.
+
 ## Registry ID
 
 `ndidisplays:led_floor`

@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -32,40 +33,52 @@ import javax.annotation.Nullable;
  */
 public class ProjectorBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
-    private static final VoxelShape SHAPE = Block.box(2, 3, 2, 14, 13, 14);
+    /**
+     * Flown from the block above: in a fly frame, clamped to the chords of a truss. Concert Stage
+     * looks for a state of this name to tell gear that hangs on a rig from gear that stands under it.
+     */
+    public static final BooleanProperty HANGING = BooleanProperty.create("hanging");
+
+    private static final VoxelShape SHAPE = Block.box(0, 0, 0, 16, 11, 16);
+    private static final VoxelShape SHAPE_HANGING = Block.box(0, 0, 0, 16, 16, 16);
 
     public ProjectorBlock(Properties properties) {
         super(properties);
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH)
+                .setValue(HANGING, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, HANGING);
     }
 
     @Override
     @Nullable
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-        return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite());
+        return defaultBlockState().setValue(FACING, ctx.getHorizontalDirection())
+                .setValue(HANGING, ctx.getClickedFace() == Direction.DOWN);
+    }
+
+    /** The pan that points the lens straight out of the block's front. */
+    public static float straightYaw(BlockState state) {
+        return state.getValue(FACING).toYRot();
     }
 
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity by,
                             ItemStack stack) {
         super.setPlacedBy(level, pos, state, by, stack);
-        // Aim along the placer's line of sight, so the projector starts pointing at what the
-        // rigger was looking at — like hanging a fixture roughly aimed, then trimming in the GUI.
-        if (!level.isClientSide && by != null
-                && level.getBlockEntity(pos) instanceof ProjectorBlockEntity projector) {
-            projector.initAim(by.getYRot() + 180.0F, -by.getXRot());
+        // Always level and square to the grid, pointing the way the placer faces; it is trimmed from there.
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof ProjectorBlockEntity projector) {
+            projector.initAim(straightYaw(state), 0.0F);
             level.sendBlockUpdated(pos, state, state, 3);
         }
     }
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
-        return SHAPE;
+        return state.getValue(HANGING) ? SHAPE_HANGING : SHAPE;
     }
 
     @Override

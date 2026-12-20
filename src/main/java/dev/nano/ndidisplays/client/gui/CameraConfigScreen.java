@@ -39,6 +39,7 @@ public class CameraConfigScreen extends NdiScreen {
         super(Component.translatable("gui.ndidisplays.camera.title."
                 + camera.getKind().name().toLowerCase(java.util.Locale.ROOT)));
         this.camera = camera;
+        watchBlock(this.camera);
         this.active = camera.isActive();
         this.resolution = camera.getResolutionIndex();
         // Snap so the button label matches what Apply actually sends.

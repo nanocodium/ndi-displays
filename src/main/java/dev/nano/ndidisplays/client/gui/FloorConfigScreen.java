@@ -61,6 +61,7 @@ public class FloorConfigScreen extends NdiScreen {
     public FloorConfigScreen(LedFloorBlockEntity floor, LedFloorBlockEntity clicked) {
         super(Component.translatable("gui.ndidisplays.floor.title"));
         this.floor = floor;
+        watchBlock(this.floor);
         this.target = clicked;
         this.source = floor.getSourceName();
         this.pxPerBlock = closestPreset(floor.getPixelsPerBlock());

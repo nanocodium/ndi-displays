@@ -59,6 +59,7 @@ public class PanelConfigScreen extends NdiScreen {
     public PanelConfigScreen(LedPanelBlockEntity anchor) {
         super(Component.translatable("gui.ndidisplays.config.title"));
         this.anchor = anchor;
+        watchBlock(this.anchor);
         this.source = anchor.getSourceName();
         // Snap to the preset the button will actually display, so what is shown is what
         // Apply sends — otherwise the label says P3.9 while a stored 250 px/m is applied.

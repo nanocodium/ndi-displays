@@ -84,6 +84,7 @@ public class WinchConfigScreen extends NdiScreen {
     public WinchConfigScreen(KineticWinchBlockEntity winch) {
         super(Component.translatable("gui.ndidisplays.winch.title"));
         this.winch = winch;
+        watchBlock(this.winch);
         this.source = winch.getSourceName();
         this.colsText = String.valueOf(winch.getCanvasCols());
         this.rowsText = String.valueOf(winch.getCanvasRows());

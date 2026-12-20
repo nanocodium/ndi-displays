@@ -35,6 +35,7 @@ public class ScreenDmxSlotsScreen extends NdiScreen {
     public ScreenDmxSlotsScreen(BlockEntity target, @Nullable Screen parent) {
         super(Component.translatable("gui.ndidisplays.screen_dmx.title"));
         this.target = target;
+        watchBlock(this.target);
         this.dmx = ((DmxScreen) target).dmx();
         this.parent = parent;
         for (int i = 0; i < ScreenDmxState.SLOTS; i++) {

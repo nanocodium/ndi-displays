@@ -39,6 +39,7 @@ public class ActiveCamControllerScreen extends NdiScreen {
     public ActiveCamControllerScreen(ActiveCamControllerBlockEntity ctrl) {
         super(Component.translatable("gui.ndidisplays.activecam.title"));
         this.ctrl = ctrl;
+        watchBlock(this.ctrl);
         this.source = ctrl.getSourceName();
         this.live = ctrl.isLiveRequested();
         this.resolution = ctrl.getResolution();

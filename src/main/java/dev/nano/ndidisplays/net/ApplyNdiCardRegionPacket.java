@@ -31,6 +31,8 @@ public record ApplyNdiCardRegionPacket(boolean mainHand, String source, boolean 
 
     /** Selections larger than this per horizontal axis are rejected outright. */
     private static final int MAX_SPAN = 512;
+    /** How far outside the selected box the player may stand when applying the card. */
+    private static final double MAX_REACH = 128.0;
 
     public static void encode(ApplyNdiCardRegionPacket msg, FriendlyByteBuf buf) {
         buf.writeBoolean(msg.mainHand);
@@ -86,7 +88,14 @@ public record ApplyNdiCardRegionPacket(boolean mainHand, String source, boolean 
             int maxX = Math.max(pos1.getX(), pos2.getX());
             int maxY = Math.max(pos1.getY(), pos2.getY());
             int maxZ = Math.max(pos1.getZ(), pos2.getZ());
-            if (maxX - minX > MAX_SPAN || maxZ - minZ > MAX_SPAN) {
+            if (maxX - minX > MAX_SPAN || maxY - minY > MAX_SPAN || maxZ - minZ > MAX_SPAN) {
+                return;
+            }
+            // The player has to be at (or near) the selection they are applying.
+            double nx = Math.max(minX, Math.min(player.getX(), maxX + 1));
+            double ny = Math.max(minY, Math.min(player.getY(), maxY + 1));
+            double nz = Math.max(minZ, Math.min(player.getZ(), maxZ + 1));
+            if (player.distanceToSqr(nx, ny, nz) > MAX_REACH * MAX_REACH) {
                 return;
             }
 

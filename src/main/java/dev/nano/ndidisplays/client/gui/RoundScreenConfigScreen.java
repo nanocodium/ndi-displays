@@ -48,6 +48,7 @@ public class RoundScreenConfigScreen extends NdiScreen {
     public RoundScreenConfigScreen(RoundScreenBlockEntity screen) {
         super(Component.translatable("gui.ndidisplays.round.title"));
         this.screen = screen;
+        watchBlock(this.screen);
         this.source = screen.getSourceName();
         this.pxPerBlock = closestPreset(screen.getPixelsPerBlock());
         this.brightness = screen.getBrightness();

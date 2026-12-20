@@ -24,6 +24,7 @@ public class ProMonitorScreen extends NdiScreen {
     public ProMonitorScreen(ProMonitorBlockEntity mon) {
         super(mon.getBlockState().getBlock().getName());
         this.mon = mon;
+        watchBlock(this.mon);
         this.source = mon.getSourceName();
         this.brightness = mon.getBrightness();
         this.fit = mon.getFit();

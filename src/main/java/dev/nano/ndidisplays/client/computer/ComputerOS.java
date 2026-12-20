@@ -135,7 +135,31 @@ public final class ComputerOS {
     public ComputerOS(String name, BlockPos pos) {
         this.name = name;
         this.pos = pos;
+        this.driveKey = driveKey(pos);
         loadState();
+    }
+
+    /** Which drive file this machine owns: its world (or server) and position, not its name. */
+    private final String driveKey;
+
+    private static String driveKey(BlockPos pos) {
+        Minecraft mc = Minecraft.getInstance();
+        String world;
+        if (mc.getSingleplayerServer() != null) {
+            world = "sp_" + mc.getSingleplayerServer()
+                    .getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+                    .toAbsolutePath().normalize().getFileName();
+        } else if (mc.getCurrentServer() != null) {
+            world = "mp_" + mc.getCurrentServer().ip;
+        } else {
+            world = "unknown";
+        }
+        String dim = mc.level == null ? "unknown" : mc.level.dimension().location().toString();
+        return safe(world) + "/" + safe(dim) + "_" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ();
+    }
+
+    private static String safe(String s) {
+        return s.replaceAll("[^A-Za-z0-9._ -]", "_");
     }
 
     int accent() {
@@ -802,11 +826,9 @@ public final class ComputerOS {
 
     // ================================================================ shared services for apps
 
-    /** The machine got a new name: the drive goes with it, unless one of that name is there already. */
+    /** The machine got a new name: only the label changes, the drive stays with the machine. */
     boolean rename(String to) {
-        if (Files.exists(stateFile(to))) {
-            return false;
-        }
+        // The drive belongs to the machine (world + position), so a rename never clashes.
         name = to;
         saveState();
         return true;
@@ -874,10 +896,17 @@ public final class ComputerOS {
 
     // ================================================================ persistence
 
-    private Path stateFile(String of) {
-        String safe = of.replaceAll("[^A-Za-z0-9._ -]", "_");
-        return mc.gameDirectory.toPath().resolve("ndidisplays").resolve("computers")
-                .resolve(safe + ".json");
+    private Path computersDir() {
+        return mc.gameDirectory.toPath().resolve("ndidisplays").resolve("computers");
+    }
+
+    /** Drives used to be one file per name, shared by every machine and world with that name. */
+    private Path legacyStateFile(String of) {
+        return computersDir().resolve(safe(of) + ".json");
+    }
+
+    private Path stateFile() {
+        return computersDir().resolve(driveKey + ".json");
     }
 
     void saveState() {
@@ -896,7 +925,7 @@ public final class ComputerOS {
                 arr.add(o);
             }
             root.add("files", arr);
-            Path file = stateFile(name);
+            Path file = stateFile();
             Files.createDirectories(file.getParent());
             Files.writeString(file, root.toString(), StandardCharsets.UTF_8);
         } catch (IOException e) {
@@ -907,7 +936,11 @@ public final class ComputerOS {
 
     private void loadState() {
         try {
-            Path file = stateFile(name);
+            Path file = stateFile();
+            if (!Files.exists(file) && Files.exists(legacyStateFile(name))) {
+                // First start after the change: take a copy of the old name-keyed drive.
+                file = legacyStateFile(name);
+            }
             if (!Files.exists(file)) {
                 files.add(new OsFile("welcome.txt", "text",
                         "Welcome to " + name.replace("MC Computer ", "") + "!\n\nThis machine is a live NDI source:"

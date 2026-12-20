@@ -109,6 +109,11 @@ public final class RelayClient {
         if (resolved == null) {
             return null;
         }
+        // A source this machine shares itself is always drawn locally: subscribing to it as
+        // well would make the server pick us as its feeder and send our own frames back.
+        if (shares() && NdiManager.isAvailable() && NdiManager.hasLocalSource(name)) {
+            return null;
+        }
         if (!preferRelay() && NdiManager.isAvailable()
                 && (!NdiManager.localDiscoveryReady() || NdiManager.hasLocalSource(name))) {
             return null;

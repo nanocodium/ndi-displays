@@ -48,6 +48,7 @@ public class SphereScreenConfigScreen extends NdiScreen {
     public SphereScreenConfigScreen(SphereScreenBlockEntity screen) {
         super(Component.translatable("gui.ndidisplays.sphere.title"));
         this.screen = screen;
+        watchBlock(this.screen);
         this.source = screen.getSourceName();
         this.pxPerBlock = closestPreset(screen.getPixelsPerBlock());
         this.brightness = screen.getBrightness();

@@ -53,6 +53,7 @@ public class WebTerminalScreen extends NdiScreen {
     public WebTerminalScreen(WebTerminalBlockEntity terminal) {
         super(Component.translatable("gui.ndidisplays.web.title"));
         this.terminal = terminal;
+        watchBlock(this.terminal);
         this.url = terminal.getUrl();
         this.label = terminal.getLabel();
         this.resolution = terminal.getResolution();

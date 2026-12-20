@@ -56,6 +56,7 @@ public class ChainHoistScreen extends NdiScreen {
     public ChainHoistScreen(ChainHoistBlockEntity hoist) {
         super(Component.translatable("gui.ndidisplays.hoist.title"));
         this.hoist = hoist;
+        watchBlock(this.hoist);
         this.minText = format(hoist.getMinChain());
         this.maxText = format(hoist.getMaxChain());
         this.speedText = format(hoist.getSpeed());

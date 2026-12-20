@@ -692,6 +692,30 @@ public final class CameraFeedManager {
             }
             return false;
         });
+        // Computers and switchers: same reasoning as web terminals above.
+        COMPUTERS.entrySet().removeIf(entry -> {
+            dev.nano.ndidisplays.block.ComputerBlockEntity be = entry.getValue();
+            if (be.isRemoved() || be.getLevel() != level) {
+                Feed dead = COMPUTER_FEEDS.remove(entry.getKey());
+                if (dead != null) {
+                    dead.release();
+                }
+                dev.nano.ndidisplays.client.computer.Computers.close(entry.getKey());
+                return true;
+            }
+            return false;
+        });
+        SWITCHERS.entrySet().removeIf(entry -> {
+            dev.nano.ndidisplays.block.SwitcherBlockEntity be = entry.getValue();
+            if (be.isRemoved() || be.getLevel() != level) {
+                Feed dead = SWITCHER_FEEDS.remove(entry.getKey());
+                if (dead != null) {
+                    dead.release();
+                }
+                return true;
+            }
+            return false;
+        });
     }
 
     /**

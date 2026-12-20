@@ -137,6 +137,11 @@ final class ServerNdi {
     }
 
     private static void giveBack(Pair pair) {
+        // Disconnect first: a pooled receiver left connected keeps pulling the source's video.
+        try {
+            pair.receiver.connect(null);
+        } catch (Throwable ignored) {
+        }
         synchronized (IDLE) {
             IDLE.addLast(pair);
         }
@@ -197,7 +202,9 @@ final class ServerNdi {
                         try {
                             byte[] jpeg = encode(pair.frame);
                             if (jpeg != null) {
-                                RelayServer.publishServerFrame(name, jpeg);
+                                if (running && WORKERS.get(name) == this) {
+                                    RelayServer.publishServerFrame(name, jpeg);
+                                }
                             }
                         } catch (Throwable t) {
                             if (!warned) {

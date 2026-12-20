@@ -248,7 +248,8 @@ public class ChainHoistScreen extends NdiScreen {
 
     private static float parse(String text, float fallback) {
         try {
-            return Float.parseFloat(text.trim().replace(',', '.'));
+            float v = Float.parseFloat(text.trim().replace(',', '.'));
+            return Float.isFinite(v) ? v : fallback;
         } catch (NumberFormatException e) {
             return fallback;
         }

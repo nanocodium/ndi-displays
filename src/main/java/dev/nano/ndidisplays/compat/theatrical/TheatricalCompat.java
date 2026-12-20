@@ -153,6 +153,8 @@ public final class TheatricalCompat {
         } catch (LinkageError e) {
             markBroken(e);
             return null;
+        } catch (RuntimeException e) {
+            return null; // one odd fixture: skip it, the integration itself still works
         }
     }
 
@@ -172,6 +174,8 @@ public final class TheatricalCompat {
             return PERSONALITY_CACHE.computeIfAbsent(blockId, TheatricalFixtureHooks::personalities);
         } catch (LinkageError e) {
             markBroken(e);
+            return java.util.List.of();
+        } catch (RuntimeException e) {
             return java.util.List.of();
         }
     }

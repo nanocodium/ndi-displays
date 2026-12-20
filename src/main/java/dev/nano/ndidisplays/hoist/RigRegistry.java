@@ -229,6 +229,9 @@ public class RigRegistry extends SavedData {
         ListTag list = tag.getList("Rigs", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
+            if (!entry.hasUUID("Id")) {
+                continue;
+            }
             UUID rigId = entry.getUUID("Id");
             BlockPos owner = BlockPos.of(entry.getLong("Owner"));
             List<BlockPos> motors = readPositions(entry.getLongArray("Motors"));

@@ -111,7 +111,7 @@ public final class Computers {
         Iterator<Map.Entry<BlockPos, Entry>> it = COMPUTERS.entrySet().iterator();
         while (it.hasNext()) {
             Entry e = it.next().getValue();
-            if (e.be == null || e.be.isRemoved()) {
+            if (e.be == null || e.be.isRemoved() || e.be.getLevel() != mc.level) {
                 shutdownEntry(e);
                 it.remove();
                 continue;

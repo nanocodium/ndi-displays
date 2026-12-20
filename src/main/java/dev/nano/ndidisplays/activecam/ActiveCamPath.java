@@ -223,6 +223,13 @@ public final class ActiveCamPath {
             UUID target = kt.hasUUID("target") ? kt.getUUID("target") : null;
             keys.add(new Keyframe(kt.getFloat("t"), ActiveCamPose.load(kt), mode, target));
         }
+        keys.sort(java.util.Comparator.comparingDouble(k -> k.t));
+        if (!Float.isFinite(playTime) || playTime < 0.0F) {
+            playTime = 0.0F;
+        }
+        if (keys.size() >= 2 && playTime > duration()) {
+            playTime = duration();
+        }
     }
 
     public static Vec3 lookVector(float pan, float tilt) {

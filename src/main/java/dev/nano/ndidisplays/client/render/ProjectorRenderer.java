@@ -249,6 +249,7 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         RenderSystem.polygonOffset(0.0F, 0.0F);
         RenderSystem.disablePolygonOffset();
         RenderSystem.depthMask(true);
+        RenderSystem.defaultBlendFunc();
         RenderSystem.disableBlend();
     }
 
@@ -738,6 +739,7 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         BufferUploader.drawWithShader(builder.end());
         RenderSystem.enableCull();
         RenderSystem.depthMask(true);
+        RenderSystem.defaultBlendFunc();
         RenderSystem.disableBlend();
         RenderSystem.defaultBlendFunc();
     }

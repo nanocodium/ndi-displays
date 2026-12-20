@@ -45,8 +45,7 @@ public record UpdateScreenCropPacket(BlockPos pos, float u0, float v0, float u1,
                 return;
             }
             Level level = player.level();
-            if (!level.isLoaded(msg.pos)
-                    || msg.pos.distToCenterSqr(player.getX(), player.getY(), player.getZ()) > 64 * 64) {
+            if (!NetworkHandler.mayConfigure(player, msg.pos)) {
                 return;
             }
             BlockEntity be = level.getBlockEntity(msg.pos);

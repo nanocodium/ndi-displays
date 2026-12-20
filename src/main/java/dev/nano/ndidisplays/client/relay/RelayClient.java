@@ -268,6 +268,9 @@ public final class RelayClient {
                         boolean used = report.offered() > 0 || report.inFlight() > 0;
                         linkBudget.update(start, report.congested() ? 1 : 0, used ? 1 : 0);
                     }
+                    if (!running) {
+                        break; // cleared on logout: do not recreate a receiver after shutdownAll
+                    }
                     NdiStream stream = NdiManager.acquireLocal(name);
                     // Skip the encode too when the link would refuse the frame anyway.
                     if (stream != null && Minecraft.getInstance().getConnection() != null && pacer.wouldAdmit(start)) {

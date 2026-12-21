@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Computer drives belong to the machine** (world or server, dimension and position), not its name, so same-named computers no longer overwrite each other. Old name-keyed drives are copied on first start. A computer moved elsewhere starts with a fresh drive.
+- The computer's Images app and wallpaper accept plain Windows, UNC, Unix and `~/` paths (quotes from "Copy as path" are stripped) and bare `www.` addresses.
+- NDI Configuration Card: the selection may be at most 512 blocks tall, and the player must be within 128 blocks of it to apply.
 - **Much less lag.**
   - Cameras draw only what they can see from where they stand, and skip what is hidden behind walls.
   - Cameras, drones, Active Cams, switchers and computers cost next to nothing while nothing shows their picture.
@@ -63,6 +66,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Naming a computer `MC Computer ` (trailing space) crashed the game when its Start menu opened.
+- Very large irregular LED walls and floors re-scanned up to 65,536 blocks per panel every couple of seconds on the render thread. Shape scans now stop at the tile limit.
+- Typing `NaN` or `Infinity` into the chain hoist settings slipped past every clamp and could break the hoist or the save. Rejected on both client and server.
+- One damaged rig entry wiped the whole hoist rig registry. NaN chain lengths and out-of-order or NaN Active Cam keyframes are repaired on load.
+- The screen crop packet skipped the permission check, so spectators, adventure players or players inside claims could recrop any wall within 64 blocks.
+- Two players could take the same jib seat. Boarding now also requires being within 8 blocks and in the same dimension; queued boardings are cleared on logout and server stop.
+- Dedicated-server relay receivers stayed connected to every source ever relayed; a stopped worker and its replacement could publish the same source with colliding frame ids.
+- A player sharing a source could be chosen as its own relay feeder and be sent its own frames back. Shared sources are now always drawn locally.
+- A source both shown on a wall and shared to the relay was received twice off the LAN.
+- The relay client could recreate an NDI receiver after logout.
+- After a dimension change, computers and vision switchers in the old dimension kept rendering, broadcasting and pinning the old level in memory.
+- Typing `r` or Shift in chat released the Active Cam; Active Cam control state survived disconnect; a replaced Active Cam controller could go dark.
+- The drone lost the player's camera view on disconnect, and return to home got stuck climbing into a ceiling.
+- Switching or unplugging a gamepad caused phantom look or climb input.
+- Breaking a hoist motor force-loaded the next motor's chunk; that motor now takes over the rig when its chunk loads, and followers no longer load it either.
+- Work lights placed from pick-block stacks or pasted structures were missing from their group.
+- Settings screens stayed open after their block was broken, and Apply could overwrite a new block placed at the same spot.
+- Additive projectors left the blend function at ONE/ONE for later renderers.
+- A Theatrical fixture that throws no longer escapes the compat guard.
+- Computer pictures refuse PNGs larger than 8192 px before decoding.
+- Loading a picture from a Windows path in the computer failed with "unknown protocol: c".
 - **Relayed video plays at full frame rate on a home connection.** It used to show one frame every second or so, seconds late, and held up the player's other game packets with it. Each frame was a fixed ~80 KB at 30 fps, about 20 Mbit/s per player, and the server only checked Netty's 64 KB send limit, so frames piled up in the system's buffers. Now every frame is acknowledged; a link sends the next one only while it has no queue, and the frame size follows what the slowest links can take (quality first, then width, never under 320 px). In a model of a 10 Mbit/s link with 40 ms ping: 14 fps 3.7 s late before, 29 fps 0.1 s late now; at 2 Mbit/s: 3 fps 13 s late before, 24 fps 0.3 s late now. Client and server must both have this version.
 - A projector's beam in front of an LED wall could be missing, depending on where they stood.
 - **NDI 6 on Windows is found.** With only NDI 6 installed, the mod said the NDI runtime was missing, because the library it uses looks for NDI 5 alone. It now also finds NDI 6, the usual install folders, and a runtime installed while the launcher was open. When NDI does not start, the log gives the real reason.

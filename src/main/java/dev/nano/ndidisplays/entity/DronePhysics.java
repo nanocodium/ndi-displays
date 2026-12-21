@@ -101,7 +101,9 @@ public final class DronePhysics {
 
             switch (rthPhase) {
                 case CLIMB -> {
-                    if (pos.y >= home.y + 5.6) {
+                    // Under a ceiling the climb stalls: carry on at the height reached.
+                    boolean stalled = flying && pos.y > home.y + 1.0 && Math.abs(velocity.y) < 0.01;
+                    if (pos.y >= home.y + 5.6 || stalled) {
                         rthPhase = RthPhase.TRANSIT;
                     } else {
                         desired = new Vec3(0.0, maxSpeed * 0.60, 0.0);

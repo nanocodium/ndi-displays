@@ -26,16 +26,69 @@ final class OsPicture {
     private String status = "Loading…";
     private boolean closed;
 
-    OsPicture(String url) {
+    OsPicture(String address) {
+        String url = normalize(address);
         this.url = url;
         Util.ioPool().execute(() -> {
             try {
-                NativeImage image = NativeImage.read(new ByteArrayInputStream(fetch(url)));
+                byte[] data = fetch(url);
+                // PNG declares its size in the IHDR chunk: refuse huge images before decoding.
+                if (data.length >= 24 && (data[0] & 0xFF) == 0x89 && data[1] == 'P') {
+                    java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(data, 16, 8);
+                    int w = b.getInt();
+                    int h = b.getInt();
+                    if (w <= 0 || h <= 0 || w > 8192 || h > 8192) {
+                        status = "Could not load it: image is too large (" + w + "x" + h + ")";
+                        return;
+                    }
+                }
+                NativeImage image = NativeImage.read(new ByteArrayInputStream(data));
                 Minecraft.getInstance().execute(() -> show(image));
             } catch (Exception e) {
                 status = "Could not load it: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             }
         });
+    }
+
+    /**
+     * Turns what people actually paste into something we can load: a Windows path
+     * ({@code C:\\Users\\me\\pic.png}, with or without the quotes "Copy as path" adds),
+     * a network share ({@code \\\\server\\share\\pic.png}), a Unix or {@code ~} path, or a bare
+     * web address without {@code https://}. Anything already a URL is left alone.
+     */
+    static String normalize(String address) {
+        if (address == null) {
+            return "";
+        }
+        String a = address.trim();
+        if (a.length() >= 2 && (a.startsWith("\"") && a.endsWith("\"")
+                || a.startsWith("'") && a.endsWith("'"))) {
+            a = a.substring(1, a.length() - 1).trim();
+        }
+        if (a.isEmpty()) {
+            return a;
+        }
+        boolean windowsDrive = a.matches("^[A-Za-z]:[\\\\/].*");
+        boolean uncShare = a.startsWith("\\\\");
+        boolean unixPath = a.startsWith("/") || a.startsWith("~/");
+        if (windowsDrive || uncShare || unixPath) {
+            try {
+                if ((windowsDrive || uncShare) && java.io.File.separatorChar == '/') {
+                    throw new IllegalArgumentException("Windows path on a Unix machine");
+                }
+                String p = a.startsWith("~/") ? System.getProperty("user.home") + a.substring(1) : a;
+                return Path.of(p).toUri().toString();
+            } catch (RuntimeException notAPathHere) {
+                // e.g. a Windows path typed on Linux: build the file URL by hand
+                String slashes = a.replace('\\', '/');
+                return "file:///" + (slashes.startsWith("//") ? slashes.substring(2) : slashes)
+                        .replace(" ", "%20");
+            }
+        }
+        if (!a.contains("://") && !a.startsWith("file:") && a.regionMatches(true, 0, "www.", 0, 4)) {
+            return "https://" + a;
+        }
+        return a;
     }
 
     private static byte[] fetch(String url) throws IOException {

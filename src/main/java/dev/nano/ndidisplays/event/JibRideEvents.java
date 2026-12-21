@@ -54,10 +54,11 @@ public final class JibRideEvents {
         // refused outright, and holding sneak while riding is also what dismounts you — so
         // forcing the mount just seats the player and throws them straight back off. Waiting for
         // the key to come up sidesteps both instead of fighting them.
-        PENDING.put(player.getUUID(), new Pending(event.getPos(), player.tickCount));
+        PENDING.put(player.getUUID(), new Pending(event.getPos(), level.dimension(), level.getGameTime()));
     }
 
-    private record Pending(net.minecraft.core.BlockPos jib, int queuedAt) {
+    private record Pending(net.minecraft.core.BlockPos jib,
+            net.minecraft.resources.ResourceKey<Level> dimension, long queuedAt) {
     }
 
     private static final java.util.Map<java.util.UUID, Pending> PENDING =
@@ -65,6 +66,16 @@ public final class JibRideEvents {
 
     /** Give up if the key is never released, rather than boarding someone much later. */
     private static final int PENDING_TIMEOUT_TICKS = 60;
+
+    @SubscribeEvent
+    public static void onLoggedOut(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
+        PENDING.remove(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(net.minecraftforge.event.server.ServerStoppedEvent event) {
+        PENDING.clear();
+    }
 
     @SubscribeEvent
     public static void onPlayerTick(net.minecraftforge.event.TickEvent.PlayerTickEvent event) {
@@ -77,7 +88,10 @@ public final class JibRideEvents {
         if (pending == null) {
             return;
         }
-        if (player.tickCount - pending.queuedAt() > PENDING_TIMEOUT_TICKS || player.isPassenger()) {
+        long age = player.level().getGameTime() - pending.queuedAt();
+        if (age < 0 || age > PENDING_TIMEOUT_TICKS || player.isPassenger()
+                || !player.level().dimension().equals(pending.dimension())
+                || player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pending.jib())) > 64.0) {
             PENDING.remove(player.getUUID());
             return;
         }
@@ -89,6 +103,12 @@ public final class JibRideEvents {
         Level level = player.level();
         if (!(level.getBlockState(pending.jib()).getBlock() instanceof NdiCameraBlock cam)
                 || cam.getKind() != CameraKind.JIB) {
+            return;
+        }
+        boolean taken = !level.getEntitiesOfClass(JibSeatEntity.class,
+                new net.minecraft.world.phys.AABB(pending.jib()).inflate(2.0),
+                s -> pending.jib().equals(s.jibPos()) && s.isVehicle()).isEmpty();
+        if (taken) {
             return;
         }
         JibSeatEntity seat = JibSeatEntity.create(level, pending.jib());

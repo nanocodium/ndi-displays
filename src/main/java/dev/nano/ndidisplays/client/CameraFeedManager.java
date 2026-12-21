@@ -515,10 +515,12 @@ public final class CameraFeedManager {
     }
 
     public static void unregisterActiveCam(ActiveCamControllerBlockEntity be) {
-        Feed feed = ACTIVE_CAM_FEEDS.remove(be.getBlockPos());
-        if (feed != null) {
-            feed.release();
+        Feed feed = ACTIVE_CAM_FEEDS.get(be.getBlockPos());
+        if (feed == null || feed.activeCam != be) {
+            return; // a newer controller already owns this position
         }
+        ACTIVE_CAM_FEEDS.remove(be.getBlockPos());
+        feed.release();
         ActiveCamClientState.remove(be.getBlockPos());
     }
 
@@ -688,6 +690,30 @@ public final class CameraFeedManager {
                     dead.release();
                 }
                 dev.nano.ndidisplays.client.web.WebBrowsers.close(entry.getKey());
+                return true;
+            }
+            return false;
+        });
+        // Computers and switchers: same reasoning as web terminals above.
+        COMPUTERS.entrySet().removeIf(entry -> {
+            dev.nano.ndidisplays.block.ComputerBlockEntity be = entry.getValue();
+            if (be.isRemoved() || be.getLevel() != level) {
+                Feed dead = COMPUTER_FEEDS.remove(entry.getKey());
+                if (dead != null) {
+                    dead.release();
+                }
+                dev.nano.ndidisplays.client.computer.Computers.close(entry.getKey());
+                return true;
+            }
+            return false;
+        });
+        SWITCHERS.entrySet().removeIf(entry -> {
+            dev.nano.ndidisplays.block.SwitcherBlockEntity be = entry.getValue();
+            if (be.isRemoved() || be.getLevel() != level) {
+                Feed dead = SWITCHER_FEEDS.remove(entry.getKey());
+                if (dead != null) {
+                    dead.release();
+                }
                 return true;
             }
             return false;

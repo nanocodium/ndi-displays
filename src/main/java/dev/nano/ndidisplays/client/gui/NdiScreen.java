@@ -50,6 +50,39 @@ public abstract class NdiScreen extends Screen {
     private static final int LEAST_HEIGHT = 330;
     private static final int LEAST_HALF_WIDTH = 150;
 
+    /** The block this screen configures; the screen closes once it is broken or replaced. */
+    @javax.annotation.Nullable
+    private net.minecraft.world.level.block.entity.BlockEntity watched;
+
+    protected final void watchBlock(net.minecraft.world.level.block.entity.BlockEntity be) {
+        this.watched = be;
+    }
+
+    /** Closes a settings screen whose block is gone, so Apply cannot hit a replacement block. */
+    @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = dev.nano.ndidisplays.NdiDisplays.MODID,
+            value = net.minecraftforge.api.distmarker.Dist.CLIENT)
+    public static final class BlockWatcher {
+        private BlockWatcher() {
+        }
+
+        @net.minecraftforge.eventbus.api.SubscribeEvent
+        public static void onClientTick(net.minecraftforge.event.TickEvent.ClientTickEvent event) {
+            if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) {
+                return;
+            }
+            Minecraft mc = Minecraft.getInstance();
+            if (!(mc.screen instanceof NdiScreen screen) || screen.watched == null) {
+                return;
+            }
+            var be = screen.watched;
+            if (mc.level == null || be.isRemoved() || be.getLevel() != mc.level
+                    || mc.level.getBlockEntity(be.getBlockPos()) != be) {
+                screen.watched = null;
+                screen.onClose();
+            }
+        }
+    }
+
     protected NdiScreen(Component title) {
         super(title);
     }

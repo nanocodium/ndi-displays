@@ -53,6 +53,7 @@ public class SwitcherScreen extends NdiScreen {
     public SwitcherScreen(SwitcherBlockEntity sw) {
         super(Component.translatable("gui.ndidisplays.switcher.title"));
         this.sw = sw;
+        watchBlock(this.sw);
     }
 
     private void send(int op, int index, String text) {

@@ -39,7 +39,10 @@ class ImageViewerApp extends OsApp {
 
     private void load() {
         onClose();
-        String address = url.get().trim();
+        String address = OsPicture.normalize(url.get());
+        if (!address.equals(url.get())) {
+            url.set(address); // show the file:/// form the path became
+        }
         if (!address.isEmpty()) {
             picture = new OsPicture(address);
             focus = null;

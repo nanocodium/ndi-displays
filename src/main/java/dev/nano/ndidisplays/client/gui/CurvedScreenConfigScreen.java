@@ -54,6 +54,7 @@ public class CurvedScreenConfigScreen extends NdiScreen {
     public CurvedScreenConfigScreen(CurvedScreenBlockEntity screen) {
         super(Component.translatable("gui.ndidisplays.curved.title"));
         this.screen = screen;
+        watchBlock(this.screen);
         this.source = screen.getSourceName();
         this.pxPerBlock = closestPreset(screen.getPixelsPerBlock());
         this.brightness = screen.getBrightness();

@@ -221,7 +221,17 @@ public final class ActiveCamPath {
             } catch (IllegalArgumentException ignored) {
             }
             UUID target = kt.hasUUID("target") ? kt.getUUID("target") : null;
+            if (!Float.isFinite(kt.getFloat("t"))) {
+                continue;
+            }
             keys.add(new Keyframe(kt.getFloat("t"), ActiveCamPose.load(kt), mode, target));
+        }
+        keys.sort(java.util.Comparator.comparingDouble(k -> k.t));
+        if (!Float.isFinite(playTime) || playTime < 0.0F) {
+            playTime = 0.0F;
+        }
+        if (keys.size() >= 2 && playTime > duration()) {
+            playTime = duration();
         }
     }
 

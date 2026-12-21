@@ -84,7 +84,8 @@ public final class RelayServer {
         /** The budget last sent to an uploading feeder. Game thread. */
         int toldBudget;
         /** Server-fed sources number their own frames. */
-        int nextFrameId;
+        final java.util.concurrent.atomic.AtomicInteger nextFrameId =
+                new java.util.concurrent.atomic.AtomicInteger();
 
         Feed(String name, UUID feeder) {
             this.name = name;
@@ -222,7 +223,7 @@ public final class RelayServer {
         if (feed == null || !SERVER_FEEDER.equals(feed.feeder) || feed.viewers.isEmpty()) {
             return;
         }
-        int frameId = feed.nextFrameId++ & 0x3FFFFFFF;
+        int frameId = feed.nextFrameId.getAndIncrement() & 0x3FFFFFFF;
         int size = RelayChunkPacket.DOWNLOAD_CHUNK;
         int count = (jpeg.length + size - 1) / size;
         if (count > RelayChunkPacket.MAX_CHUNKS) {

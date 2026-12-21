@@ -50,6 +50,15 @@ public class WorklightBlockEntity extends BlockEntity {
         return getBlockState().getValue(WorklightBlock.LIT);
     }
 
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        // Pick-block stacks and pasted structures carry the group in NBT without joining it.
+        if (level instanceof ServerLevel server && group != null && !group.isEmpty()) {
+            WorklightGroups.get(server).join(group, worldPosition);
+        }
+    }
+
     /** Server side: moves the lamp between groups, keeping the saved index in step. */
     public void setGroup(String newGroup) {
         String normalised = WorklightGroups.normalise(newGroup);

@@ -25,6 +25,7 @@ public class RouterConfigScreen extends NdiPickerScreen {
     public RouterConfigScreen(NdiRouterBlockEntity router) {
         super(Component.translatable("gui.ndidisplays.router.title"));
         this.router = router;
+        watchBlock(this.router);
         this.outputName = router.getOutputName();
         this.pattern = router.getPattern();
         this.patternResolution = router.getPatternResolution();

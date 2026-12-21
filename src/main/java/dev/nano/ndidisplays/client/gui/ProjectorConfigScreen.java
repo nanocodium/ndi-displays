@@ -67,6 +67,7 @@ public class ProjectorConfigScreen extends NdiScreen {
     public ProjectorConfigScreen(ProjectorBlockEntity projector) {
         super(Component.translatable("gui.ndidisplays.projector.title"));
         this.projector = projector;
+        watchBlock(this.projector);
         this.source = projector.getSourceName();
         this.pattern = projector.getTestPattern();
         this.yaw = projector.getYaw();

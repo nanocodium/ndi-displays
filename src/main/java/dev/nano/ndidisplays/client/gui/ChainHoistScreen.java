@@ -56,6 +56,7 @@ public class ChainHoistScreen extends NdiScreen {
     public ChainHoistScreen(ChainHoistBlockEntity hoist) {
         super(Component.translatable("gui.ndidisplays.hoist.title"));
         this.hoist = hoist;
+        watchBlock(this.hoist);
         this.minText = format(hoist.getMinChain());
         this.maxText = format(hoist.getMaxChain());
         this.speedText = format(hoist.getSpeed());
@@ -248,7 +249,8 @@ public class ChainHoistScreen extends NdiScreen {
 
     private static float parse(String text, float fallback) {
         try {
-            return Float.parseFloat(text.trim().replace(',', '.'));
+            float v = Float.parseFloat(text.trim().replace(',', '.'));
+            return Float.isFinite(v) ? v : fallback;
         } catch (NumberFormatException e) {
             return fallback;
         }

@@ -123,6 +123,9 @@ public final class DronePilotMode {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null) {
+            if (activeDrone != null) {
+                clearSession(mc);
+            }
             activeDrone = null;
             return null;
         }

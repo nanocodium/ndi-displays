@@ -526,11 +526,18 @@ public final class DroneGamepad {
                 bestEnergy = energy;
             }
         }
-        if (preferred != null && (best == null || bestEnergy < 0.25F)) {
-            return preferred;
+        Snapshot chosen = preferred != null && (best == null || bestEnergy < 0.25F) ? preferred : best;
+        int jid = chosen == null ? -1 : chosen.jid();
+        if (jid != lastJid) {
+            // Another pad (or none): its axes have not been seen centred yet.
+            lastJid = jid;
+            java.util.Arrays.fill(CENTERED_MAPPED, false);
+            java.util.Arrays.fill(CENTERED_RAW, false);
         }
-        return best;
+        return chosen;
     }
+
+    private static int lastJid = -1;
 
     private static float energy(Snapshot snap) {
         float energy = 0.0F;

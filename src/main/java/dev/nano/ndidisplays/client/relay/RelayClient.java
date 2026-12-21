@@ -109,6 +109,11 @@ public final class RelayClient {
         if (resolved == null) {
             return null;
         }
+        // A source this machine shares itself is always drawn locally: subscribing to it as
+        // well would make the server pick us as its feeder and send our own frames back.
+        if (shares() && NdiManager.isAvailable() && NdiManager.hasLocalSource(name)) {
+            return null;
+        }
         if (!preferRelay() && NdiManager.isAvailable()
                 && (!NdiManager.localDiscoveryReady() || NdiManager.hasLocalSource(name))) {
             return null;
@@ -267,6 +272,9 @@ public final class RelayClient {
                         RelayPacer.Report report = pacer.takeReport();
                         boolean used = report.offered() > 0 || report.inFlight() > 0;
                         linkBudget.update(start, report.congested() ? 1 : 0, used ? 1 : 0);
+                    }
+                    if (!running) {
+                        break; // cleared on logout: do not recreate a receiver after shutdownAll
                     }
                     NdiStream stream = NdiManager.acquireLocal(name);
                     // Skip the encode too when the link would refuse the frame anyway.

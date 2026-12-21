@@ -90,6 +90,14 @@ public final class ActiveCamPilotMode {
         return !leaving && leaveGrace > 0;
     }
 
+    /** Drop all control state without telling the server (used on logout / level change). */
+    public static void reset() {
+        controlling = null;
+        leaving = false;
+        leaveGrace = 0;
+        accZoom = 0.0F;
+    }
+
     public static void release() {
         leaving = true;
         BlockPos pos = controlling();
@@ -224,7 +232,7 @@ public final class ActiveCamPilotMode {
         boolean sneak = GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
                 || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS
                 || mc.options.keyShift.isDown();
-        if (pressR || (sneak && leaveGrace <= 0)) {
+        if (mc.screen == null && (pressR || (sneak && leaveGrace <= 0))) {
             release();
             return;
         }

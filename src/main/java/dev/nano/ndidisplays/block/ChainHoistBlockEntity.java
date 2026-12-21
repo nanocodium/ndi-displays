@@ -196,6 +196,10 @@ public class ChainHoistBlockEntity extends BlockEntity {
     /** Applies limits, speed and group from the GUI. Movement targets come separately. */
     public void applyConfig(float newMin, float newMax, float newSpeed, String newGroup) {
         float configMax = HoistConfig.maxChainLength();
+        // NaN/Infinity pass every min/max clamp: keep the current values instead.
+        if (!Float.isFinite(newMin)) newMin = this.minChain;
+        if (!Float.isFinite(newMax)) newMax = this.maxChain;
+        if (!Float.isFinite(newSpeed)) newSpeed = this.speed;
         this.minChain = Math.max(0, Math.min(newMin, configMax));
         this.maxChain = Math.max(this.minChain, Math.min(newMax, configMax));
         this.speed = Math.max(0.01F, Math.min(newSpeed, HoistConfig.maxSpeed()));
@@ -833,6 +837,9 @@ public class ChainHoistBlockEntity extends BlockEntity {
     }
 
     private float clampTarget(float value) {
+        if (!Float.isFinite(value)) {
+            value = chainLength;
+        }
         return Math.max(minChain, Math.min(value, maxChain));
     }
 
@@ -1119,6 +1126,16 @@ public class ChainHoistBlockEntity extends BlockEntity {
             clearRig();
             return;
         }
+        if (rig.owner().equals(worldPosition)) {
+            // Promoted while this chunk was unloaded: take over and repose like a reload would.
+            owner = true;
+            pendingLand = true;
+            sync();
+            return;
+        }
+        if (!server.isLoaded(rig.owner())) {
+            return; // wait for the elected owner; never force-load it or promote over it
+        }
         if (!(server.getBlockEntity(rig.owner()) instanceof ChainHoistBlockEntity ownerBe)
                 || !rigId.equals(ownerBe.rigId)) {
             owner = true;
@@ -1195,6 +1212,10 @@ public class ChainHoistBlockEntity extends BlockEntity {
             return;
         }
         BlockPos next = registry.promote(rigId, worldPosition);
+        if (next != null && !server.isLoaded(next)) {
+            // Successor is in an unloaded chunk: keep the promotion, it claims ownership on load.
+            return;
+        }
         if (next != null
                 && server.getBlockEntity(next) instanceof ChainHoistBlockEntity successor) {
             successor.owner = true;
@@ -1246,6 +1267,9 @@ public class ChainHoistBlockEntity extends BlockEntity {
     public void load(CompoundTag tag) {
         super.load(tag);
         chainLength = tag.getFloat("Chain");
+        if (!Float.isFinite(chainLength) || chainLength < 0) {
+            chainLength = 0;
+        }
         prevChain = chainLength;
         targetChain = tag.getFloat("Target");
         minChain = tag.getFloat("MinChain");

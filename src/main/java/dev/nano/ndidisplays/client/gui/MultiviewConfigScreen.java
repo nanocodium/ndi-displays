@@ -31,6 +31,7 @@ public class MultiviewConfigScreen extends NdiScreen {
     public MultiviewConfigScreen(MultiviewBlockEntity monitor) {
         super(Component.translatable("gui.ndidisplays.multiview.title"));
         this.monitor = monitor;
+        watchBlock(this.monitor);
         this.layout = monitor.getLayout();
         this.screenWidth = monitor.getScreenWidth();
         this.brightness = monitor.getBrightness();

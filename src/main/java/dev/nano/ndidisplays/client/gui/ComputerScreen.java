@@ -35,6 +35,7 @@ public class ComputerScreen extends NdiScreen {
     public ComputerScreen(ComputerBlockEntity pc) {
         super(Component.translatable("gui.ndidisplays.computer.title"));
         this.pc = pc;
+        watchBlock(this.pc);
     }
 
     @Override

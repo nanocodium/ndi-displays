@@ -354,7 +354,20 @@ public final class NdiManager {
             if (relay != null) {
                 stream = streams.computeIfAbsent(sourceName, n -> NdiStream.relayed(n, relay));
             } else if (isAvailable()) {
-                stream = streams.computeIfAbsent(sourceName, NdiStream::new);
+                // The relay uploader may already hold a local receiver for this source: adopt it
+                // instead of pulling the same stream off the LAN twice.
+                NdiStream uploading = streams.remove(LOCAL_KEY + sourceName);
+                if (uploading != null) {
+                    NdiStream prior = streams.putIfAbsent(sourceName, uploading);
+                    if (prior != null) {
+                        streams.putIfAbsent(LOCAL_KEY + sourceName, uploading); // put it back
+                        stream = prior;
+                    } else {
+                        stream = uploading;
+                    }
+                } else {
+                    stream = streams.computeIfAbsent(sourceName, NdiStream::new);
+                }
             } else {
                 return null;
             }

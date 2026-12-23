@@ -36,6 +36,7 @@ Every client pulls NDI itself — no server transcode, no shared texture upload.
 - [OBS, Resolume, and the wall](/guide/ndi-software) — DistroAV output, patch a cabinet, Arena NDI
 - [Block catalog](/blocks/) generated from `NdiDisplays.java`
 - [Video Projector](/blocks/projector) — throw NDI onto the world
+- [Projection Screen](/blocks/projection-screen) — a motorised drop-down screen with a remote
 - [Computer](/blocks/computer) · [Vision Switcher](/blocks/vision-switcher)
 - [Chain Hoist](/blocks/chain-hoist) — fly truss, SEF speakers, scenery
 - [Hoist Remote](/items/hoist-remote) — yellow belly-box, groups, e-stop

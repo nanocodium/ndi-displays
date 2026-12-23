@@ -1,0 +1,18 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "IRI",
+        "WWW",
+        "BIB"
+    ],
+    "key": {
+        "I": { "item": "minecraft:iron_ingot" },
+        "R": { "item": "minecraft:redstone" },
+        "W": { "item": "minecraft:white_wool" },
+        "B": { "item": "minecraft:black_dye" }
+    },
+    "result": {
+        "item": "ndidisplays:projection_screen",
+        "count": 1
+    }
+}

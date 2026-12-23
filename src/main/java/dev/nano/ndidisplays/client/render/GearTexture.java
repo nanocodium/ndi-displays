@@ -23,7 +23,7 @@ public final class GearTexture extends AbstractTexture {
 
     private static final int LEVELS = 4;
     private static final String[] NAMES = {"broadcast_camera", "ptz_camera", "jib_camera", "track_camera",
-            "cable_cam", "drone", "worklight", "shoulder_rig"};
+            "cable_cam", "drone", "worklight", "shoulder_rig", "projection_screen"};
 
     private final ResourceLocation location;
 

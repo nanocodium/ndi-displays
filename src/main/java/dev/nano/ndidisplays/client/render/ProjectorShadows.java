@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.block.NdiCameraBlockEntity;
+import dev.nano.ndidisplays.block.ProjectionScreenBlockEntity;
 import dev.nano.ndidisplays.block.ProjectorBlockEntity;
 import dev.nano.ndidisplays.client.CameraFeedManager;
 import net.minecraft.client.Minecraft;
@@ -173,6 +174,12 @@ public final class ProjectorShadows {
                     + Float.floatToIntBits(entity.getYHeadRot()) * 5
                     + (entity instanceof net.minecraft.world.entity.LivingEntity living && living.swinging
                             ? living.swingTime + 1 : 0);
+        }
+        for (var screen : ProjectionScreenBlockEntity.inClientLevel(mc.level)) {
+            if (screen.getBlockPos().distToCenterSqr(from) < (far + 32.0) * (far + 32.0)) {
+                hash += screen.getBlockPos().hashCode() * 31 + Float.floatToIntBits(screen.shownOut()) * 17
+                        + Float.floatToIntBits(screen.pictureWidth());
+            }
         }
         return hash;
     }

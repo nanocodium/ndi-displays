@@ -99,6 +99,8 @@ final class Scenarios {
         all.add(new Engine.Scenario("compat.rackworks-rack", Rack::run));
         all.add(new Engine.Scenario("compat.rackworks-app", Rack::app));
         all.add(new Engine.Scenario("cameras.drive-by-hand", Rigs::run));
+        all.add(new Engine.Scenario("screens.projection", Screens::run));
+        all.add(new Engine.Scenario("screens.on-moving-truss", Screens::onLift));
         all.add(new Engine.Scenario("drone.controls", Scenarios::droneControls));
         Interface.register(all);
         all.add(new Engine.Scenario("gui.monkey", Scenarios::guiMonkey));
@@ -638,7 +640,7 @@ final class Scenarios {
         home(e);
         // Distance, eye height above the plinth, and how far to the side the camera stands.
         Map<String, double[]> shots = new java.util.LinkedHashMap<>();
-        for (String id : List.of("computer", "ndi_router", "vision_switcher", "web_terminal", "pro_monitor", "wedge_monitor", "projector",
+        for (String id : List.of("computer", "ndi_router", "vision_switcher", "web_terminal", "pro_monitor", "wedge_monitor", "projector", "projection_screen",
                 "ptz_camera", "blow_through_panel", "led_panel")) {
             shots.put(id, new double[]{id.equals("ndi_router") ? 1.15 : 1.7, 1.0, 0.8});
         }
@@ -775,7 +777,7 @@ final class Scenarios {
     }
 
     /** Takes the blocks out of the world onto a Concert Stage lift, as its towers and hoists do. */
-    private static void lift(Engine e, List<BlockPos> blocks, int up) throws ReflectiveOperationException {
+    static void lift(Engine e, List<BlockPos> blocks, int up) throws ReflectiveOperationException {
         ServerLevel level = level(e);
         Class<?> type = Class.forName("com.concertstage.lift.LiftStructureEntity");
         Class<?> entry = Class.forName("com.concertstage.lift.LiftStructureEntity$Entry");

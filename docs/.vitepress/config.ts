@@ -61,6 +61,7 @@ export default defineConfig({
           { text: 'Active Cam Controller', link: '/blocks/active-cam-controller' },
           { text: 'Chain Hoist', link: '/blocks/chain-hoist' },
           { text: 'Video Projector', link: '/blocks/projector' },
+          { text: 'Projection Screen', link: '/blocks/projection-screen' },
           { text: 'Winch Park Monitor', link: '/blocks/winch-park-monitor' },
           { text: 'NDI Router', link: '/blocks/ndi-router' },
           { text: 'Multiview Monitor', link: '/blocks/multiview' },
@@ -81,6 +82,7 @@ export default defineConfig({
           { text: 'NDI Drone', link: '/items/drone' },
           { text: 'Camera Remote', link: '/items/camera-remote' },
           { text: 'Hoist Remote', link: '/items/hoist-remote' },
+          { text: 'Projection Screen Remote', link: '/items/screen-remote' },
           { text: 'Work Light Remote', link: '/items/worklight-remote' }
         ]
       },

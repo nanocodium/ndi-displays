@@ -10,6 +10,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.nano.ndidisplays.ClientConfig;
 import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.block.ProjectionScreenBlockEntity;
 import dev.nano.ndidisplays.block.ProjectorBlockEntity;
 import dev.nano.ndidisplays.client.ClientSetup;
 import net.minecraft.client.Minecraft;
@@ -155,19 +156,20 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         poseStack.translate(anchor.getX() - poseAnchor.getX(), anchor.getY() - poseAnchor.getY(),
                 anchor.getZ() - poseAnchor.getZ());
         try {
-            drawAt(be, light.lens.subtract(Vec3.atLowerCornerOf(anchor)), mesh, shadow, poseStack, buffers);
+            drawAt(be, light.lens.subtract(Vec3.atLowerCornerOf(anchor)), mesh,
+                    cloths(be, light.lens, anchor), shadow, poseStack, buffers);
         } finally {
             poseStack.popPose();
         }
     }
 
     /** @param lens the lens, relative to the mesh's anchor, as is everything below */
-    private static void drawAt(ProjectorBlockEntity be, Vec3 lens, Mesh mesh, ProjectorShadows.Shadow shadow,
-                               PoseStack poseStack, MultiBufferSource buffers) {
+    private static void drawAt(ProjectorBlockEntity be, Vec3 lens, Mesh mesh, List<float[]> cloths,
+                               ProjectorShadows.Shadow shadow, PoseStack poseStack, MultiBufferSource buffers) {
         if (be.showFrustum()) {
             drawFrustum(be, lens, poseStack, buffers);
         }
-        if (mesh.quads().isEmpty()) {
+        if (mesh.quads().isEmpty() && cloths.isEmpty()) {
             return;
         }
         // One program per blend mode. A core shader's JSON blend is re-applied inside
@@ -192,6 +194,11 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
             }
         } else {
             texId = FallbackTextures.white();
+        }
+
+        if (!cloths.isEmpty()) {
+            // The cloth itself may still be waiting in a buffer, and would be drawn over its picture.
+            Minecraft.getInstance().renderBuffers().bufferSource().endBatch();
         }
 
         shader.safeGetUniform("ProjParams").set(be.getBrightness(), be.getFeather(),
@@ -231,7 +238,19 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         Matrix4f mat = poseStack.last().pose();
         BufferBuilder builder = Tesselator.getInstance().getBuilder();
         builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        for (float[] q : mesh.quads()) {
+        emit(builder, mat, mesh.quads());
+        emit(builder, mat, cloths);
+        BufferUploader.drawWithShader(builder.end());
+
+        RenderSystem.polygonOffset(0.0F, 0.0F);
+        RenderSystem.disablePolygonOffset();
+        RenderSystem.depthMask(true);
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableBlend();
+    }
+
+    private static void emit(BufferBuilder builder, Matrix4f mat, List<float[]> quads) {
+        for (float[] q : quads) {
             for (int i = 0; i < 4; i++) {
                 int o = i * 6;
                 float lum = Math.abs(q[o + 5]);
@@ -244,13 +263,28 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
                         .endVertex();
             }
         }
-        BufferUploader.drawWithShader(builder.end());
+    }
 
-        RenderSystem.polygonOffset(0.0F, 0.0F);
-        RenderSystem.disablePolygonOffset();
-        RenderSystem.depthMask(true);
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableBlend();
+    /**
+     * The white of every projection screen that hangs in this light. Kept out of the mesh, which is
+     * only rebuilt now and then: the picture has to stay on cloth that is being rolled out.
+     */
+    private static List<float[]> cloths(ProjectorBlockEntity be, Vec3 lens, BlockPos anchor) {
+        List<float[]> quads = new ArrayList<>();
+        Matrix4f m = null;
+        for (ProjectionScreenBlockEntity screen : ProjectionScreenBlockEntity.inClientLevel(be.getLevel())) {
+            Vec3[] white = screen.whiteCorners(screen.shownOut(), SURFACE_EPSILON);
+            Vec3 normal = Vec3.atLowerCornerOf(screen.facing().getNormal());
+            if (white == null || normal.dot(lens.subtract(white[0])) <= 0.0
+                    || white[0].add(white[2]).scale(0.5).distanceTo(lens) > be.getFar() + screen.pictureWidth()) {
+                continue;
+            }
+            if (m == null) {
+                m = projectorMatrix(be, lens.subtract(Vec3.atLowerCornerOf(anchor)));
+            }
+            emitQuad(quads, m, lens, anchor, white, normal, 0.0F);
+        }
+        return quads;
     }
 
     // ------------------------------------------------------------------ optics

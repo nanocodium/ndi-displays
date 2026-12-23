@@ -247,5 +247,9 @@ public final class NetworkHandler {
                 ScreenDmxPacket::encode, ScreenDmxPacket::decode, ScreenDmxPacket::handle);
         CHANNEL.registerMessage(id++, RelayAckPacket.class,
                 RelayAckPacket::encode, RelayAckPacket::decode, RelayAckPacket::handle);
+        CHANNEL.registerMessage(id++, ScreenMotorPacket.class,
+                ScreenMotorPacket::encode, ScreenMotorPacket::decode, ScreenMotorPacket::handle);
+        CHANNEL.registerMessage(id++, ScreenSetupPacket.class,
+                ScreenSetupPacket::encode, ScreenSetupPacket::decode, ScreenSetupPacket::handle);
     }
 }

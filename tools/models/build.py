@@ -9,7 +9,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-MODULES = ["desk", "rigging", "cameras", "handheld", "stage"]
+MODULES = ["desk", "rigging", "cameras", "handheld", "stage", "screens"]
 
 
 def main():

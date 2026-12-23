@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- With Oculus installed, the glowing lenses of Concert Stage Craft fixtures no longer float in the sky while an NDI camera is filming. They were left over from the camera's picture and drawn again in the player's view.
+
 ## [2.0.0] - 2026-12-21
 
 Major update: remade models, new menus, server relay and RackWorks support. Ship **`ndidisplays-1.20.1-2.0.0-all.jar`**. Client and server must both run this version.

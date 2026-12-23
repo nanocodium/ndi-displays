@@ -333,7 +333,7 @@ public class HoistRemoteScreen extends Screen {
     // ------------------------------------------------------------------ drawing helpers
 
     /** Filled rectangle with rounded corners, built row by row off a circle. */
-    private static void roundRect(GuiGraphics g, int x, int y, int w, int h, int colour, int r) {
+    static void roundRect(GuiGraphics g, int x, int y, int w, int h, int colour, int r) {
         int radius = Math.min(r, Math.min(w, h) / 2);
         for (int i = 0; i < h; i++) {
             int edge = Math.min(i, h - 1 - i);
@@ -346,21 +346,21 @@ public class HoistRemoteScreen extends Screen {
         }
     }
 
-    private static void disc(GuiGraphics g, int cx, int cy, int r, int colour) {
+    static void disc(GuiGraphics g, int cx, int cy, int r, int colour) {
         for (int dy = -r; dy <= r; dy++) {
             int dx = (int) Math.round(Math.sqrt(Math.max(0, r * r - dy * dy)));
             g.fill(cx - dx, cy + dy, cx + dx, cy + dy + 1, colour);
         }
     }
 
-    private static void lamp(GuiGraphics g, int cx, int cy, int colour) {
+    static void lamp(GuiGraphics g, int cx, int cy, int colour) {
         disc(g, cx, cy, 5, 0xFF000000);
         disc(g, cx, cy, 4, colour);
         g.fill(cx - 1, cy - 2, cx + 1, cy - 1, 0x60FFFFFF);
     }
 
     /** Vertical triangle: the up and down keys' only marking. */
-    private static void triangleV(GuiGraphics g, int cx, int cy, int halfW, int h,
+    static void triangleV(GuiGraphics g, int cx, int cy, int halfW, int h,
                                   boolean up, int colour) {
         for (int i = 0; i < h; i++) {
             int w = Math.max(1, Math.round(halfW * (i + 1f) / h));

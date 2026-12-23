@@ -129,6 +129,8 @@ public final class ClientSetup {
                 ctx -> new dev.nano.ndidisplays.client.render.WebTerminalRenderer());
         event.registerBlockEntityRenderer(NdiDisplays.PROJECTOR_BE.get(),
                 ctx -> new dev.nano.ndidisplays.client.render.ProjectorRenderer());
+        event.registerBlockEntityRenderer(NdiDisplays.PROJECTION_SCREEN_BE.get(),
+                ctx -> new dev.nano.ndidisplays.client.render.ProjectionScreenRenderer());
         event.registerBlockEntityRenderer(NdiDisplays.COMPUTER_BE.get(),
                 ctx -> new dev.nano.ndidisplays.client.render.ComputerRenderer());
         event.registerBlockEntityRenderer(NdiDisplays.PRO_MONITOR_BE.get(),

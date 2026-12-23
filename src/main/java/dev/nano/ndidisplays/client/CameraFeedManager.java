@@ -817,6 +817,62 @@ public final class CameraFeedManager {
                 GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING));
     }
 
+    /** The model-view matrix block entities were drawn with in the level pass now running. */
+    private static final org.joml.Matrix4f LEVEL_VIEW = new org.joml.Matrix4f();
+    private static boolean levelViewKnown;
+
+    /**
+     * Draws what is still batched while the level pass that batched it is running.
+     *
+     * Oculus swaps the shared buffer source for one of its own between the start and end of
+     * LevelRenderer.renderLevel, shader pack or not, and that one ignores endBatch(RenderType).
+     * Concert Stage draws its fixtures' lens faces last, at the weather stage, with exactly that
+     * call: they stayed in Oculus' buffer with the rig camera's pose baked in and came out in the
+     * player's next frame, glowing discs in the sky far from any fixture. The endBatch() after a
+     * capture cannot reach them, because by then the normal buffer source is back. The player's
+     * own frames are drained too, or their lenses would turn up in the next capture instead.
+     *
+     * Lowest priority, so it runs after every other mod has drawn at this stage.
+     */
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void drainLevelBatches(net.minecraftforge.client.event.RenderLevelStageEvent event) {
+        var stage = event.getStage();
+        boolean blockEntities =
+                stage == net.minecraftforge.client.event.RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES;
+        if (!blockEntities
+                && stage != net.minecraftforge.client.event.RenderLevelStageEvent.Stage.AFTER_WEATHER) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        // A shader pack owns the order things are drawn in, and another mod's camera its own buffers.
+        if (!capturing && System.nanoTime() - healUntil >= 0L
+                || event.getCamera() != mc.gameRenderer.getMainCamera()
+                || dev.nano.ndidisplays.client.render.ShaderPackCompat.shaderPackActive()) {
+            levelViewKnown = false;
+            return;
+        }
+        if (blockEntities) {
+            LEVEL_VIEW.set(RenderSystem.getModelViewMatrix());
+            levelViewKnown = true;
+            return;
+        }
+        if (!levelViewKnown) {
+            return;
+        }
+        levelViewKnown = false;
+        PoseStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushPose();
+        modelView.setIdentity();
+        modelView.mulPoseMatrix(LEVEL_VIEW);
+        RenderSystem.applyModelViewMatrix();
+        try {
+            mc.renderBuffers().bufferSource().endBatch();
+        } finally {
+            modelView.popPose();
+            RenderSystem.applyModelViewMatrix();
+        }
+    }
+
     private static final java.util.Set<String> HEALED_STAGES = new java.util.HashSet<>();
     /**
      * Until when the player's frames are checked: a while after each capture. Asking the driver for

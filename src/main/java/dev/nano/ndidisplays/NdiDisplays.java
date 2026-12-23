@@ -235,6 +235,25 @@ public class NdiDisplays {
                     () -> BlockEntityType.Builder.of(dev.nano.ndidisplays.block.ProjectorBlockEntity::new,
                             PROJECTOR.get()).build(null));
 
+    /** Motorised drop-down screen for the projector, with its radio handset. */
+    public static final RegistryObject<Block> PROJECTION_SCREEN = BLOCKS.register("projection_screen",
+            () -> new dev.nano.ndidisplays.block.ProjectionScreenBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLACK)
+                    .strength(1.5F)
+                    .sound(SoundType.METAL)
+                    .noOcclusion()));
+
+    public static final RegistryObject<Item> PROJECTION_SCREEN_ITEM = ITEMS.register("projection_screen",
+            () -> new BlockItem(PROJECTION_SCREEN.get(), new Item.Properties()));
+
+    public static final RegistryObject<BlockEntityType<dev.nano.ndidisplays.block.ProjectionScreenBlockEntity>> PROJECTION_SCREEN_BE =
+            BLOCK_ENTITIES.register("projection_screen",
+                    () -> BlockEntityType.Builder.of(dev.nano.ndidisplays.block.ProjectionScreenBlockEntity::new,
+                            PROJECTION_SCREEN.get()).build(null));
+
+    public static final RegistryObject<Item> SCREEN_REMOTE_ITEM = ITEMS.register("screen_remote",
+            () -> new dev.nano.ndidisplays.item.ScreenRemoteItem(new Item.Properties().stacksTo(1)));
+
     public static final RegistryObject<Block> ROUND_SCREEN = BLOCKS.register("round_screen",
             () -> new dev.nano.ndidisplays.block.RoundScreenBlock(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_BLACK)
@@ -580,6 +599,8 @@ public class NdiDisplays {
                         output.accept(ROUND_SCREEN_ITEM.get());
                         output.accept(SPHERE_SCREEN_ITEM.get());
                         output.accept(PROJECTOR_ITEM.get());
+                        output.accept(PROJECTION_SCREEN_ITEM.get());
+                        output.accept(SCREEN_REMOTE_ITEM.get());
                         output.accept(CURVED_SCREEN_ITEM.get());
                         output.accept(MULTIVIEW_ITEM.get());
                         output.accept(WINCH_PARK_MONITOR_ITEM.get());

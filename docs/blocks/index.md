@@ -9,7 +9,7 @@ outline: deep
 
 Registered in `NdiDisplays.java` via `BLOCKS.register("…")` (not `BLOCKS.register(modBus)`).
 
-**28** blocks in the current source.
+**30** blocks in the current source.
 
 | | Registry ID | Wiki |
 |---|-------------|------|
@@ -24,6 +24,7 @@ Registered in `NdiDisplays.java` via `BLOCKS.register("…")` (not `BLOCKS.regis
 | — | `ndidisplays:active_cam_controller` | [Active Cam Controller](/blocks/active-cam-controller) |
 | <img src="/img/hero/hoist_in_use.png" alt="Chain Hoist" width="96" /> | `ndidisplays:chain_hoist` | [Chain Hoist](/blocks/chain-hoist) |
 | <img src="/img/blocks/projector.png" alt="Projector" width="96" /> | `ndidisplays:projector` | [Projector](/blocks/projector) |
+| <img src="/img/blocks/projection_screen.png" alt="Projection Screen" width="96" /> | `ndidisplays:projection_screen` | [Projection Screen](/blocks/projection-screen) |
 | <img src="/img/blocks/round_screen.png" alt="Round Screen" width="96" /> | `ndidisplays:round_screen` | [Round Screen](/blocks/round-screen) |
 | — | `ndidisplays:sphere_screen` | [Sphere Screen](/blocks/sphere-screen) |
 | <img src="/img/blocks/curved_screen.png" alt="Curved Screen" width="96" /> | `ndidisplays:curved_screen` | [Curved Screen](/blocks/curved-screen) |
@@ -40,6 +41,7 @@ Registered in `NdiDisplays.java` via `BLOCKS.register("…")` (not `BLOCKS.regis
 | <img src="/img/blocks/vision_switcher.png" alt="Vision Switcher" width="96" /> | `ndidisplays:vision_switcher` | [Vision Switcher](/blocks/vision-switcher) |
 | <img src="/img/blocks/pro_monitor.png" alt="Pro Monitor" width="96" /> | `ndidisplays:pro_monitor` | [Pro Monitor](/blocks/pro-monitor) |
 | <img src="/img/blocks/ultrawide_monitor.png" alt="Ultrawide Monitor" width="96" /> | `ndidisplays:ultrawide_monitor` | [Ultrawide Monitor](/blocks/ultrawide-monitor) |
+| — | `ndidisplays:wedge_monitor` | [Wedge Monitor](/blocks/pro-monitor) |
 | <img src="/img/blocks/web_terminal.png" alt="Web Terminal" width="96" /> | `ndidisplays:web_terminal` | [Web Terminal](/blocks/web-terminal) |
 
 Creative tab: **NDI Stage Displays**. Server registers every block; NDI I/O is client-only.

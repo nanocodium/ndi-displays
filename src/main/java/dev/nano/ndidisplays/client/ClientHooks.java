@@ -65,6 +65,23 @@ public final class ClientHooks {
         }
     }
 
+    public static void openProjectionScreen(BlockPos pos) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.level.getBlockEntity(pos)
+                instanceof dev.nano.ndidisplays.block.ProjectionScreenBlockEntity screen) {
+            mc.setScreen(new dev.nano.ndidisplays.client.gui.ProjectionScreenScreen(screen));
+        }
+    }
+
+    public static void openScreenRemote(java.util.List<BlockPos> screens) {
+        Minecraft.getInstance().setScreen(new dev.nano.ndidisplays.client.gui.ScreenRemoteScreen(screens));
+    }
+
+    /** Every tick that a projection screen's motor turns. */
+    public static void projectionScreenMotor(dev.nano.ndidisplays.block.ProjectionScreenBlockEntity screen) {
+        dev.nano.ndidisplays.client.ScreenMotorSound.running(screen);
+    }
+
     /** Opens or refreshes the hoist radio remote from a server snapshot. */
     public static void hoistRemoteState(
             dev.nano.ndidisplays.net.HoistGroupListPacket msg) {

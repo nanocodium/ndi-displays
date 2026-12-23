@@ -6,12 +6,14 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.nano.ndidisplays.ClientConfig;
 import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.block.ProjectorBlockEntity;
 import dev.nano.ndidisplays.client.ClientSetup;
+import dev.nano.ndidisplays.compat.littletiles.LittleTilesSurfaces;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -62,6 +64,9 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
      */
     private static final int MAX_FACES = 30000;
     private static final int MAX_QUADS = 30000;
+    /** On top of those, so that a finely carved block near the lens cannot cost the wall its picture. */
+    private static final int MAX_TILE_QUADS = 150000;
+    private static final int MAX_TILE_BLOCKS = 8192;
 
     /** A face whose projected span exceeds this fraction of the frame gets subdivided. */
     private static final float SUBDIV_UV_SPAN = 0.08F;
@@ -71,11 +76,81 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
     private static final double SURFACE_EPSILON = 0.0035;
 
     /**
-     * One drape quad: 4 × (x, y, z, u, v, intensity), relative to {@code anchor}: near the lens, so
-     * that float precision holds however far from spawn the stage is. {@code lens} is where the light
-     * was when the faces were picked; a rig in motion keeps them until it has moved on a little.
+     * What the light falls on, relative to {@code anchor}: near the lens, so that float precision
+     * holds however far from spawn the stage is. {@code lens} is where the light was when the faces
+     * were picked; a rig in motion keeps them until it has moved on a little. {@code carved} is what
+     * {@code tiles} was made from.
      */
-    private record Mesh(List<float[]> quads, BlockPos anchor, Vec3 lens) {
+    private record Mesh(Drape blocks, Drape tiles, List<Carved> carved, BlockPos anchor, Vec3 lens) {
+    }
+
+    /** A LittleTiles block and its surfaces, which stay the same list until it is carved again. */
+    private record Carved(BlockPos pos, List<float[]> faces) {
+        boolean same(Carved other) {
+            return faces == other.faces && pos.equals(other.pos);
+        }
+    }
+
+    /**
+     * Quads of 4 × (x, y, z, u, v, intensity), kept on the graphics card while they are being drawn:
+     * a carved wall can have a hundred thousand, too many to hand over every frame.
+     */
+    private static final class Drape {
+        private static final long IDLE_MS = 3000L;
+        private static final List<Drape> UPLOADED = new ArrayList<>();
+
+        final List<float[]> quads;
+        private VertexBuffer buffer;
+        private long drawn;
+
+        Drape(List<float[]> quads) {
+            this.quads = quads;
+        }
+
+        void draw(Matrix4f modelView, ShaderInstance shader) {
+            if (quads.isEmpty()) {
+                return;
+            }
+            drawn = System.currentTimeMillis();
+            if (buffer == null) {
+                BufferBuilder builder = Tesselator.getInstance().getBuilder();
+                builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+                for (float[] q : quads) {
+                    for (int i = 0; i < 4; i++) {
+                        int o = i * 6;
+                        float lum = Math.abs(q[o + 5]);
+                        // UV0 carries the face normal's x/y (full float precision); the normal's z sign
+                        // rides in the luminance slot's sign and z is recovered in the shader. Colour g
+                        // marks that sign for the shader (0 = negative z, 1 = positive).
+                        builder.vertex(q[o], q[o + 1], q[o + 2])
+                                .uv(q[o + 3], q[o + 4])
+                                .color(lum, q[o + 5] < 0.0F ? 0.0F : 1.0F, 0.0F, 1.0F)
+                                .endVertex();
+                    }
+                }
+                buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
+                buffer.bind();
+                buffer.upload(builder.end());
+                UPLOADED.add(this);
+            } else {
+                buffer.bind();
+            }
+            buffer.drawWithShader(modelView, RenderSystem.getProjectionMatrix(), shader);
+            VertexBuffer.unbind();
+        }
+
+        /** Whoever stopped drawing one, for whatever reason, need not say so. */
+        static void dropIdle() {
+            long now = System.currentTimeMillis();
+            UPLOADED.removeIf(drape -> {
+                if (now - drape.drawn < IDLE_MS) {
+                    return false;
+                }
+                drape.buffer.close();
+                drape.buffer = null;
+                return true;
+            });
+        }
     }
 
     /** How far a moving lens may get from where its mesh was built. */
@@ -124,6 +199,7 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
     public static void onStage(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             later = new java.util.ArrayList<>();
+            Drape.dropIdle();
         } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES && later != null) {
             java.util.List<Runnable> lights = later;
             later = null;
@@ -167,7 +243,7 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         if (be.showFrustum()) {
             drawFrustum(be, lens, poseStack, buffers);
         }
-        if (mesh.quads().isEmpty()) {
+        if (mesh.blocks().quads.isEmpty() && mesh.tiles().quads.isEmpty()) {
             return;
         }
         // One program per blend mode. A core shader's JSON blend is re-applied inside
@@ -200,10 +276,8 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         // the fragment shader projects every pixel itself, so UVs are exact everywhere, not just
         // at vertices, and the image glides with a moving rig although its mesh is reused.
         shader.safeGetUniform("ProjectorMat").set(projectorMatrix(be, lens));
-        // Vertices are baked through the BER pose (camera-relative view space); the shader
-        // inverts that to recover block-local positions before projecting them.
-        shader.safeGetUniform("InvPoseMat").set(
-                new Matrix4f(poseStack.last().pose()).invert());
+        // The vertices are already in that space; the pose is in the model view matrix.
+        shader.safeGetUniform("InvPoseMat").set(new Matrix4f());
         java.util.function.Consumer<ShaderInstance> shadowUniforms = program -> shadow(program, mesh, shadow);
         shadowUniforms.accept(shader);
         drawBeam(be, lens, mesh.anchor(), texId, shadowUniforms, poseStack);
@@ -228,23 +302,9 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         RenderSystem.polygonOffset(-1.0F, -10.0F);
         RenderSystem.enablePolygonOffset();
 
-        Matrix4f mat = poseStack.last().pose();
-        BufferBuilder builder = Tesselator.getInstance().getBuilder();
-        builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        for (float[] q : mesh.quads()) {
-            for (int i = 0; i < 4; i++) {
-                int o = i * 6;
-                float lum = Math.abs(q[o + 5]);
-                // UV0 carries the face normal's x/y (full float precision); the normal's z sign
-                // rides in the luminance slot's sign and z is recovered in the shader. Colour g
-                // marks that sign for the shader (0 = negative z, 1 = positive).
-                builder.vertex(mat, q[o], q[o + 1], q[o + 2])
-                        .uv(q[o + 3], q[o + 4])
-                        .color(lum, q[o + 5] < 0.0F ? 0.0F : 1.0F, 0.0F, 1.0F)
-                        .endVertex();
-            }
-        }
-        BufferUploader.drawWithShader(builder.end());
+        Matrix4f modelView = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(poseStack.last().pose());
+        mesh.blocks().draw(modelView, shader);
+        mesh.tiles().draw(modelView, shader);
 
         RenderSystem.polygonOffset(0.0F, 0.0F);
         RenderSystem.disablePolygonOffset();
@@ -320,14 +380,19 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         // Stamp first: a 512 m cube walk used to outlast REBUILD_MS, so every frame
         // started another scan and the client froze.
         light.meshBuiltAt = now;
-        Mesh mesh = buildMesh(be, light.lens, light.moving ? MOVE_REBUILD + be.getFar() * 0.01 : 0.0, level);
+        Mesh before = light.mesh instanceof Mesh old && light.meshRevision == be.clientRevision
+                && old.lens().equals(light.lens) ? old : null;
+        Mesh mesh = buildMesh(be, light.lens, light.moving ? MOVE_REBUILD + be.getFar() * 0.01 : 0.0, level, before);
         light.mesh = mesh;
         light.meshRevision = be.clientRevision;
         return mesh;
     }
 
-    /** @param slack how far the lens may travel before the next build; takes in faces it may reach by then */
-    private static Mesh buildMesh(ProjectorBlockEntity be, Vec3 origin, double slack, Level level) {
+    /**
+     * @param slack  how far the lens may travel before the next build; takes in faces it may reach by then
+     * @param before the last mesh, if the projector has not changed since
+     */
+    private static Mesh buildMesh(ProjectorBlockEntity be, Vec3 origin, double slack, Level level, Mesh before) {
         BlockPos anchor = BlockPos.containing(origin);
         Matrix4f m = projectorMatrix(be, origin.subtract(Vec3.atLowerCornerOf(anchor)));
         Vec3 dir = lensDirection(be);
@@ -370,6 +435,10 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         record Candidate(double dist2, BlockPos pos, Direction face) {
         }
         List<Candidate> candidates = new ArrayList<>(4096);
+        record Tiles(double dist2, BlockPos pos) {
+        }
+        List<Tiles> tiles = new ArrayList<>();
+        LittleTilesSurfaces littleTiles = LittleTilesSurfaces.in(level);
         double far2 = far * far;
         final int maxCandidates = MAX_FACES * 2;
         int minSection = level.getSectionIndex(minY);
@@ -433,7 +502,8 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
                                 continue;
                             }
                             p.set(x, y, z);
-                            if (!state.isSolidRender(level, p)) {
+                            boolean carved = littleTiles != null && littleTiles.isTiles(state);
+                            if (!carved && !state.isSolidRender(level, p)) {
                                 continue;
                             }
                             double bx = x + 0.5 - origin.x;
@@ -445,6 +515,12 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
                             }
                             double invD = 1.0 / Math.sqrt(d2);
                             if ((bx * dir.x + by * dir.y + bz * dir.z) * invD < cosCone) {
+                                continue;
+                            }
+                            if (carved) {
+                                if (tiles.size() < MAX_TILE_BLOCKS) {
+                                    tiles.add(new Tiles(d2, p.immutable()));
+                                }
                                 continue;
                             }
                             for (Direction face : Direction.values()) {
@@ -489,12 +565,51 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
             // could reach; the depth compare decides what actually receives light.
             emitFace(quads, m, origin, anchor, cand.pos, cand.face, n, edge);
         }
+        tiles.sort((a, b) -> Double.compare(a.dist2, b.dist2));
+        List<Carved> carved = new ArrayList<>(tiles.size());
+        for (Tiles block : tiles) {
+            carved.add(new Carved(block.pos, littleTiles.faces(block.pos)));
+        }
+        Drape drape = before != null && same(carved, before.carved()) ? before.tiles()
+                : new Drape(tileQuads(carved, m, origin, anchor, slack, edge));
         if (quads.isEmpty() && !candidates.isEmpty()) {
             com.mojang.logging.LogUtils.getLogger().info(
                     "[ndidisplays] projector at {}: {} candidate faces, all rejected — check aim/occlusion",
                     be.getBlockPos(), candidates.size());
         }
-        return new Mesh(quads, anchor, origin);
+        return new Mesh(new Drape(quads), drape, carved, anchor, origin);
+    }
+
+    private static boolean same(List<Carved> now, List<Carved> before) {
+        if (now.size() != before.size()) {
+            return false;
+        }
+        for (int i = 0; i < now.size(); i++) {
+            if (!now.get(i).same(before.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<float[]> tileQuads(List<Carved> carved, Matrix4f m, Vec3 origin, BlockPos anchor,
+                                           double slack, float edge) {
+        List<float[]> quads = new ArrayList<>();
+        for (Carved block : carved) {
+            for (float[] q : block.faces()) {
+                Vec3 n = new Vec3(q[12], q[13], q[14]);
+                Vec3 off = Vec3.atLowerCornerOf(block.pos()).add(n.scale(SURFACE_EPSILON));
+                if (n.dot(origin.subtract(off.add(q[0], q[1], q[2]))) <= -slack) {
+                    continue;
+                }
+                Vec3[] corners = new Vec3[4];
+                for (int i = 0; i < 4; i++) {
+                    corners[i] = off.add(q[i * 3], q[i * 3 + 1], q[i * 3 + 2]);
+                }
+                emitQuad(quads, m, origin, anchor, corners, n, edge, MAX_TILE_QUADS);
+            }
+        }
+        return quads;
     }
 
     /** Conservative cone vs AABB: skip chunks / sections the beam cannot reach. */
@@ -539,12 +654,12 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
     private static void emitFace(List<float[]> quads, Matrix4f m, Vec3 origin, BlockPos anchor,
                                  BlockPos pos, Direction face, Vec3 n, float edge) {
         Vec3[] corners = faceCorners(pos, face, n);
-        emitQuad(quads, m, origin, anchor, corners, n, edge);
+        emitQuad(quads, m, origin, anchor, corners, n, edge, MAX_QUADS);
     }
 
     private static void emitQuad(List<float[]> quads, Matrix4f m, Vec3 origin, BlockPos anchor,
-                                 Vec3[] c, Vec3 n, float edge) {
-        if (quads.size() >= MAX_QUADS) {
+                                 Vec3[] c, Vec3 n, float edge, int limit) {
+        if (quads.size() >= limit) {
             return;
         }
         // Frame cull only: UVs and occlusion are both per-fragment now. A face is dropped only

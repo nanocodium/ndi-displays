@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Projectors light [LittleTiles](https://modrinth.com/mod/littletiles).** The picture lands on the tiles as they were carved, slopes included, so a thin panel works as a projection screen. Before, tiles only cast a shadow. Glass tiles are skipped, like glass blocks. Nothing changes without LittleTiles.
+
+### Changed
+
+- The surfaces a projector lights stay on the graphics card between frames, so a large or finely carved wall costs next to no frame time.
+
 ## [2.0.0] - 2026-12-21
 
 Major update: remade models, new menus, server relay and RackWorks support. Ship **`ndidisplays-1.20.1-2.0.0-all.jar`**. Client and server must both run this version.

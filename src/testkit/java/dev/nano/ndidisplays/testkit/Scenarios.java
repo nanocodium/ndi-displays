@@ -85,6 +85,7 @@ final class Scenarios {
         all.add(new Engine.Scenario("compat.foreign-blocks", Scenarios::foreignBlocks));
         all.add(new Engine.Scenario("blocks.ultrawide-breaks-whole", Scenarios::ultrawideBreaks));
         all.add(new Engine.Scenario("compat.projector-on-moving-truss", Scenarios::projectorOnLift));
+        all.add(new Engine.Scenario("compat.projector-on-little-tiles", Tiles::run));
         all.add(new Engine.Scenario("blocks.gallery", Scenarios::gallery));
         all.add(new Engine.Scenario("blocks.portraits", Scenarios::portraits));
         all.add(new Engine.Scenario("blocks.every-state", Scenarios::everyBlock));
@@ -472,7 +473,7 @@ final class Scenarios {
     }
 
     /** Puts a plain magenta picture on the network until {@code on} goes false. */
-    private static String magenta(java.util.concurrent.atomic.AtomicBoolean on) {
+    static String magenta(java.util.concurrent.atomic.AtomicBoolean on) {
         String source = "Testkit Magenta " + ProcessHandle.current().pid() + " " + System.nanoTime() % 100000;
         Thread pump = new Thread(() -> {
             java.nio.ByteBuffer data = java.nio.ByteBuffer.allocateDirect(320 * 180 * 4);
@@ -760,7 +761,7 @@ final class Scenarios {
     }
 
     /** Share of the frame lit magenta, and the height (0 top, 1 bottom) of its middle. */
-    private static double[] spot(Pixels frame) {
+    static double[] spot(Pixels frame) {
         long count = 0;
         double sum = 0;
         for (int i = 0; i < frame.abgr.length; i++) {

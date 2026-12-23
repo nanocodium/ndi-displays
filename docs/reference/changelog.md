@@ -9,6 +9,7 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Added
 
+- **Projectors light [LittleTiles](https://modrinth.com/mod/littletiles).** The picture lands on the tiles as they were carved, slopes included, so a thin panel works as a projection screen. Before, tiles only cast a shadow. Glass tiles are skipped, like glass blocks. Nothing changes without LittleTiles.
 - **Server relay** for NDI, so NDI Bridge is no longer needed. The picture travels over the normal Minecraft connection: a player on another network, or with no NDI runtime, still sees a wall's source. The feeder is the dedicated server itself when it sits on the source's LAN, or a player who shares their sources (`relay.share` in the client config). Frames are JPEG at up to 960 px / 30 fps (`config/ndidisplays-relay.toml`), about 2.5 MB/s per viewer for moving video at full size. Every player acknowledges each frame, and a link that cannot keep up gets the same frame rate at a smaller, softer picture instead of falling behind. Relayed sources appear in the source picker. The options page has the relay mode and sharing switches.
 - **RackWorks support, optional.** With [RackWorks](https://github.com/G0TH-mmy/Rackworks) 4.4 or newer, its BNC cables carry pictures from our cameras to the NDI router, switcher, projector and monitors. A **1U NDI Router** mounts in its racks with mains, SDI sockets, working front keys and a screen. Its laptop and tablet get an NDI Monitor app. Without RackWorks nothing else is missing.
 - **Keys you can press.** The router, vision switcher, Active Cam desk and chain hoist work from the buttons on the block itself, and their small screens show what they are doing. The camera winch and the handheld camera have menus.
@@ -26,6 +27,7 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Changed
 
+- The surfaces a projector lights stay on the graphics card between frames, so a large or finely carved wall costs next to no frame time.
 - **Much less lag.**
   - Cameras draw only what they can see from where they stand, and skip what is hidden behind walls.
   - Cameras, drones, Active Cams, switchers and computers cost next to nothing while nothing shows their picture.

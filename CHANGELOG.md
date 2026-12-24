@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Projectors turn on their mount.** Pan turns the yoke and tilt swings the projector in it, standing or hung, and the light follows the lens. Before, only the light moved. A cable in the SDI socket on its back moves with it.
 - **Motorised Projection Screen** (`projection_screen`). A drop-down screen for the projector, hung under a ceiling or truss or fixed to a wall: motor case, white cloth with a black mask, tension cables and a weighted bar. Width (1 to 24 m), shape, speed and lower limit are set in its menu. The projector's picture stays on the cloth while it moves, and a lowered screen keeps the light off what is behind it. Redstone lowers and raises it.
 - **Projection Screen Remote** (`screen_remote`). Pair up to 16 screens by right-clicking them, then send them up or down, or stop them on the way.
+- **Projectors light [LittleTiles](https://modrinth.com/mod/littletiles).** The picture lands on the tiles as they were carved, slopes included, so a thin panel works as a projection screen. Before, tiles only cast a shadow. Glass tiles are skipped, like glass blocks. Nothing changes without LittleTiles.
+
+### Changed
+
+- The surfaces a projector lights stay on the graphics card between frames, so a large or finely carved wall costs next to no frame time.
 
 ### Changed
 

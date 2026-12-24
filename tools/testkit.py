@@ -37,6 +37,8 @@ ENVIRONMENTS = {
     "embeddium": (["embeddium"], "Embeddium replaces the chunk renderer"),
     "stage-embeddium": (STAGE + ["embeddium", "entityculling", "ImmediatelyFast", "ok_zoomer"],
                         "stage mods, render optimisers and a zoom mod"),
+    "littletiles": (["LittleTiles", "CreativeCore"], "LittleTiles, vanilla renderer"),
+    "littletiles-embeddium": (["LittleTiles", "CreativeCore", "embeddium"], "LittleTiles with Embeddium"),
     "shimmer": (STAGE + ["Shimmer"], "stage mods with Shimmer's bloom"),
     "full": (None, "the whole pack"),
 }

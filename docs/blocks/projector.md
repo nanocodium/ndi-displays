@@ -61,4 +61,6 @@ Every viewing client rebuilds the drape locally. Source name lives on the server
 
 ## Integrations
 
+[LittleTiles](https://modrinth.com/mod/littletiles) builds catch the picture on their real shape, slopes included, so a thin tile panel makes a projection screen. Glass tiles are not lit, like glass blocks. Tiles that are moving, such as an opening door, are not lit.
+
 With [RackWorks](/stage/rackworks), a BNC cable patches it directly. [Concert Stage Craft](/reference/integrations) trusses carry it. [Shimmer](/reference/integrations) bloom does not apply (this is not an LED mesh).

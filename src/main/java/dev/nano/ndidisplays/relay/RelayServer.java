@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.net.NetworkHandler;
 import dev.nano.ndidisplays.net.RelayAckPacket;
+import dev.nano.ndidisplays.net.RelayAudioPacket;
 import dev.nano.ndidisplays.net.RelayCatalogPacket;
 import dev.nano.ndidisplays.net.RelayChunkPacket;
 import dev.nano.ndidisplays.net.RelayUploadPacket;
@@ -65,7 +66,7 @@ public final class RelayServer {
     /** The feeder id used when the server's own NDI receiver feeds a source. Random, as some clients join with an all-zero id. */
     static final UUID SERVER_FEEDER = UUID.randomUUID();
 
-    private record Subscription(Set<String> names, long seenAt) {
+    private record Subscription(Set<String> names, Set<String> heard, long seenAt) {
     }
 
     /** One relayed source: who feeds it, and who is watching. */
@@ -83,6 +84,10 @@ public final class RelayServer {
         final RelayBudget budget = new RelayBudget();
         /** The budget last sent to an uploading feeder. Game thread. */
         int toldBudget;
+        /** Viewers who can hear it. */
+        volatile List<ServerPlayer> listeners = List.of();
+        /** Whether the uploading feeder was asked for the sound. Game thread. */
+        boolean toldAudio;
         /** Server-fed sources number their own frames. */
         final java.util.concurrent.atomic.AtomicInteger nextFrameId =
                 new java.util.concurrent.atomic.AtomicInteger();
@@ -163,11 +168,12 @@ public final class RelayServer {
 
     // ---- client requests (game thread) -----------------------------------------------------
 
-    public static void onSubscribe(ServerPlayer player, List<String> names) {
+    public static void onSubscribe(ServerPlayer player, List<String> names, List<String> heard) {
         Set<String> wanted = new LinkedHashSet<>(names);
+        Set<String> audible = new LinkedHashSet<>(heard);
         Subscription old = SUBSCRIPTIONS.put(player.getUUID(),
-                new Subscription(wanted, System.currentTimeMillis()));
-        if (old == null || !old.names.equals(wanted)) {
+                new Subscription(wanted, audible, System.currentTimeMillis()));
+        if (old == null || !old.names.equals(wanted) || !old.heard.equals(audible)) {
             maintain(); // start or stop feeds now, not up to a second later
         }
     }
@@ -197,6 +203,43 @@ public final class RelayServer {
             // The whole frame is here (slices arrive in order): the feeder paces its uploads by this.
             NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
                     new RelayAckPacket(chunk.name(), chunk.frameId()));
+        }
+    }
+
+    /** Sound from an uploading player. */
+    public static void onUploadAudio(ServerPlayer player, RelayAudioPacket sound) {
+        Feed feed = FEEDS.get(sound.name());
+        if (feed != null && player.getUUID().equals(feed.feeder)) {
+            forward(feed, sound);
+        }
+    }
+
+    /** Sound from the server's own NDI receiver. */
+    static void publishServerAudio(RelayAudioPacket sound) {
+        Feed feed = FEEDS.get(sound.name());
+        if (feed != null && SERVER_FEEDER.equals(feed.feeder)) {
+            forward(feed, sound);
+        }
+    }
+
+    /** Whether anyone can hear a source. */
+    static boolean hasListeners(String name) {
+        Feed feed = FEEDS.get(name);
+        return feed != null && !feed.listeners.isEmpty();
+    }
+
+    private static void forward(Feed feed, RelayAudioPacket sound) {
+        Packet<?> packet = null;
+        long now = System.currentTimeMillis();
+        for (ServerPlayer listener : feed.listeners) {
+            RelayPacer pacer = feed.pacers.get(listener.getUUID());
+            if (listener.hasDisconnected() || pacer != null && pacer.stalled(now)) {
+                continue;
+            }
+            if (packet == null) {
+                packet = NetworkHandler.CHANNEL.toVanillaPacket(sound, NetworkDirection.PLAY_TO_CLIENT);
+            }
+            listener.connection.send(packet);
         }
     }
 
@@ -360,6 +403,14 @@ public final class RelayServer {
                 startFeed(srv, feed);
             }
             feed.viewers = List.copyOf(e.getValue());
+            feed.listeners = RelayConfig.audio() ? feed.viewers.stream().filter(p -> {
+                Subscription s = SUBSCRIPTIONS.get(p.getUUID());
+                return s != null && s.heard.contains(name);
+            }).toList() : List.of();
+            if (feed.toldAudio == feed.listeners.isEmpty()) {
+                feed.toldAudio = !feed.toldAudio;
+                tellUploader(srv, feed);
+            }
             Set<UUID> ids = new HashSet<>();
             feed.viewers.forEach(p -> ids.add(p.getUUID()));
             feed.forwarding.keySet().retainAll(ids);
@@ -408,7 +459,7 @@ public final class RelayServer {
                 feed.toldBudget = budget;
                 NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> uploader),
                         new RelayUploadPacket(feed.name, true, RelayConfig.maxWidth(), RelayConfig.fps(),
-                                RelayConfig.quality(), budget));
+                                RelayConfig.quality(), budget, feed.toldAudio));
             }
         }
     }
@@ -445,12 +496,23 @@ public final class RelayServer {
             feed.toldBudget = feed.budget.get();
             NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> uploader),
                     new RelayUploadPacket(feed.name, true, RelayConfig.maxWidth(), RelayConfig.fps(),
-                            RelayConfig.quality(), feed.toldBudget));
+                            RelayConfig.quality(), feed.toldBudget, feed.toldAudio));
+        }
+    }
+
+    /** Tells an uploading player what is wanted of them now. */
+    private static void tellUploader(MinecraftServer srv, Feed feed) {
+        ServerPlayer uploader = SERVER_FEEDER.equals(feed.feeder) ? null : srv.getPlayerList().getPlayer(feed.feeder);
+        if (uploader != null) {
+            NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> uploader),
+                    new RelayUploadPacket(feed.name, true, RelayConfig.maxWidth(), RelayConfig.fps(),
+                            RelayConfig.quality(), feed.toldBudget, feed.toldAudio));
         }
     }
 
     private static void stopFeed(MinecraftServer srv, Feed feed) {
         feed.viewers = List.of();
+        feed.listeners = List.of();
         if (SERVER_FEEDER.equals(feed.feeder)) {
             ServerNdi.stopFeed(feed.name);
             return;
@@ -458,7 +520,7 @@ public final class RelayServer {
         ServerPlayer uploader = srv.getPlayerList().getPlayer(feed.feeder);
         if (uploader != null) {
             NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> uploader),
-                    new RelayUploadPacket(feed.name, false, 0, 0, 0.0F, 0));
+                    new RelayUploadPacket(feed.name, false, 0, 0, 0.0F, 0, false));
         }
     }
 

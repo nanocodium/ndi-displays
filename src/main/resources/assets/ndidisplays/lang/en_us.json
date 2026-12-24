@@ -1,4 +1,9 @@
 {
+  "gui.ndidisplays.projector.speaker": "Speaker",
+  "gui.ndidisplays.projector.speaker.tip": "Plays the NDI source's sound out of the projector. Its loudness also follows the game's Jukebox/Note Blocks volume.",
+  "gui.ndidisplays.projector.volume": "Volume: %s%%",
+  "gui.ndidisplays.options.projector_sound": "Projector sound",
+  "gui.ndidisplays.options.projector_sound.tip": "Hear the sound of NDI sources out of projectors. Only for you; each projector also has its own switch.",
   "gui.ndidisplays.options.performance": "Performance",
   "gui.ndidisplays.options.performance.open": "Single settings…",
   "gui.ndidisplays.options.performance.tip": "How hard this mod works your computer. Low is for weak machines, High is the normal setting, Ultra is for strong graphics cards.",

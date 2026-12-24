@@ -36,6 +36,8 @@ See [Recipes](/reference/recipes) (`projector.json`). Iron, glass, LED panel.
 | Feather | Soft-edge width, up to 0.4 of the frame |
 | Additive | Overlap blend: add light (`true`, default) or replace |
 | Show frustum | Calibration wireframe |
+| Speaker | Play the NDI source's sound out of the projector (default on) |
+| Volume | Loudness of the speaker, 0–100% (default 100%) |
 
 The [NDI Configuration Card](/items/ndi-config-card) can write the stored source onto the projector.
 
@@ -48,6 +50,16 @@ The menu says how close it got. From far off to the side the corrections run out
 ## NDI behavior
 
 **Receive.** The drape is a world-space mesh, not an LED processor canvas. Shadows use a 2048 map (depth bias `-Dndidisplays.projectorShadowBias`, default `0.06` m). The beam starts at the glass of the lens and opens at the frustum angles. It shows as shafts of light in drifting haze and stops at whatever stands in it. Turn the light in the air off with `graphics.projectorBeam` in the [config](/reference/config#graphics).
+
+## Sound
+
+With **NDI Video** showing, the sound of the source comes out of the projector. It is loud close up, a quarter as strong halfway out, and gone at 48 blocks for this one, 24 for the [Classroom Projector](/blocks/classroom-projector). It is on by default.
+
+- **Speaker** in the menu turns it off for that projector, for everyone.
+- `sound.projectorSound` in the [config](/reference/config#sound), also on the options page, turns it off for you alone.
+- The game's Jukebox/Note Blocks slider sets how loud it is for you.
+
+Several projectors on one source play it once, from the direction of the nearest ones. The four loudest sources play at a time. A source with more than two channels is heard by its first two, mixed into one. Sound trails the picture by about a fifth of a second, a little more on a machine that stutters. Through the [server relay](/guide/multiplayer#server-relay) it trails a little more.
 
 ## Multiplayer
 

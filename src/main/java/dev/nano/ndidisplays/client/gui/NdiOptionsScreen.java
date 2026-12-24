@@ -72,13 +72,20 @@ public class NdiOptionsScreen extends NdiScreen {
                         }));
         y += 26;
 
+        addRenderableWidget(CycleButton.onOffBuilder(ClientConfig.PROJECTOR_SOUND.get())
+                .withTooltip(on -> Tooltip.create(Component.translatable("gui.ndidisplays.options.projector_sound.tip")))
+                .create(left, y, 158, 20, Component.translatable("gui.ndidisplays.options.projector_sound"),
+                        (b, on) -> {
+                            ClientConfig.PROJECTOR_SOUND.set(on);
+                            ClientConfig.SPEC.save();
+                        }));
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.pad.open"),
                 b -> {
                     if (minecraft != null) {
                         minecraft.setScreen(new DronePadOptionsScreen(this));
                     }
                 })
-                .bounds(left, y, 320, 20).build());
+                .bounds(left + 162, y, 158, 20).build());
         y += 28;
 
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose())

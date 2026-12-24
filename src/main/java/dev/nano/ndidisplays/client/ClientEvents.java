@@ -49,6 +49,7 @@ public final class ClientEvents {
             CameraFeedManager.purgeStale(level);
             dev.nano.ndidisplays.client.ndi.RouterManager.purgeStale(level);
         }
+        ProjectorSpeakers.tick();
         NdiManager.tick();
         dev.nano.ndidisplays.client.ndi.RouterManager.tick();
         if (dev.nano.ndidisplays.client.render.LedWallRenderer.SHIMMER_LOADED) {

@@ -402,6 +402,17 @@ public final class NdiManager {
         return names;
     }
 
+    /** Those of them somebody here wants to hear. */
+    public static java.util.Set<String> relayedNamesHeard() {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (NdiStream stream : streams.values()) {
+            if (stream.isRelayed() && stream.isListenedTo()) {
+                names.add(stream.getRelayName());
+            }
+        }
+        return names;
+    }
+
     /** Every relayed stream fed by relay source {@code relayName}. */
     public static void forEachRelayed(String relayName, java.util.function.Consumer<NdiStream> action) {
         for (NdiStream stream : streams.values()) {

@@ -1,4 +1,9 @@
 {
+  "gui.ndidisplays.projector.speaker": "Haut-parleur",
+  "gui.ndidisplays.projector.speaker.tip": "Diffuse le son de la source NDI depuis le projecteur. Son niveau suit aussi le volume Juke-box/Blocs musicaux du jeu.",
+  "gui.ndidisplays.projector.volume": "Volume : %s %%",
+  "gui.ndidisplays.options.projector_sound": "Son des projecteurs",
+  "gui.ndidisplays.options.projector_sound.tip": "Entendre le son des sources NDI depuis les projecteurs. Pour vous seulement ; chaque projecteur a aussi son propre réglage.",
   "gui.ndidisplays.options.performance": "Performances",
   "gui.ndidisplays.options.performance.open": "Réglages détaillés…",
   "gui.ndidisplays.options.performance.tip": "Charge demandée à votre ordinateur. Bas pour les machines modestes, Élevé est le réglage normal, Ultra pour les cartes graphiques puissantes.",

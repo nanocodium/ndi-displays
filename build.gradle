@@ -123,6 +123,8 @@ logger.lifecycle("[ndidisplays] NDI runtime dir: ${ndiRuntimeDir}" +
 sourceSets {
     // RackWorks' add-on API as bare signatures (see its README): compiled against, never shipped
     rackworksApi
+    // The same for the parts of LittleTiles that the projector reads
+    littletilesApi
     testkit {
         compileClasspath += main.output
         runtimeClasspath += main.output
@@ -252,6 +254,7 @@ jarJar.enable()
 
 dependencies {
     compileOnly sourceSets.rackworksApi.output
+    compileOnly sourceSets.littletilesApi.output
     minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
 
     minecraftLibrary "me.walkerknapp:devolay:${devolayVersion}"

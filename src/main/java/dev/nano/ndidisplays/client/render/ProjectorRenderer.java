@@ -14,6 +14,7 @@ import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.block.ProjectionScreenBlockEntity;
 import dev.nano.ndidisplays.block.ProjectorBlockEntity;
 import dev.nano.ndidisplays.client.ClientSetup;
+import dev.nano.ndidisplays.compat.littletiles.LittleTilesSurfaces;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -68,6 +69,9 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
      */
     private static final int MAX_FACES = 30000;
     private static final int MAX_QUADS = 30000;
+    /** On top of those, so that a finely carved block near the lens cannot cost the wall its picture. */
+    private static final int MAX_TILE_QUADS = 150000;
+    private static final int MAX_TILE_BLOCKS = 8192;
 
     /** A face whose projected span exceeds this fraction of the frame gets subdivided. */
     private static final float SUBDIV_UV_SPAN = 0.08F;
@@ -77,14 +81,51 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
     private static final double SURFACE_EPSILON = 0.0035;
 
     /**
-     * One drape quad: 4 × (x, y, z, u, v, intensity), relative to {@code anchor}: near the lens, so
-     * that float precision holds however far from spawn the stage is. {@code lens} is where the light
-     * was when the faces were picked; a rig in motion keeps them until it has moved on a little.
+     * What the light falls on, relative to {@code anchor}: near the lens, so that float precision
+     * holds however far from spawn the stage is. {@code lens} is where the light was when the faces
+     * were picked; a rig in motion keeps them until it has moved on a little. {@code carved} is what
+     * {@code tiles} was made from.
      */
-    private record Mesh(List<float[]> quads, BlockPos anchor, Vec3 lens, KeptMesh kept) {
+    private record Mesh(Drape blocks, Drape tiles, List<Carved> carved, BlockPos anchor, Vec3 lens) {
+        boolean isEmpty() {
+            return blocks.quads.isEmpty() && tiles.quads.isEmpty();
+        }
+    }
 
-        boolean same(Mesh other) {
-            if (!anchor.equals(other.anchor) || quads.size() != other.quads.size()) {
+    /** A LittleTiles block and its surfaces, which stay the same list until it is carved again. */
+    private record Carved(BlockPos pos, List<float[]> faces) {
+        boolean same(Carved other) {
+            return faces == other.faces && pos.equals(other.pos);
+        }
+    }
+
+    /** Quads of 4 × (x, y, z, u, v, intensity), and where they are kept on the graphics card. */
+    private record Drape(List<float[]> quads, KeptMesh kept) {
+
+        Drape(List<float[]> quads) {
+            this(quads, new KeptMesh());
+        }
+
+        void draw(Matrix4f modelView, ShaderInstance shader) {
+            if (!quads.isEmpty()) {
+                kept.draw(quads, modelView, shader);
+            }
+        }
+
+        /** The old one if it is the same and already on the card, else this, and the old one goes. */
+        Drape insteadOf(Drape old, boolean sameAnchor) {
+            if (old == this) {
+                return this;
+            }
+            if (sameAnchor && same(old)) {
+                return old;
+            }
+            old.kept.close();
+            return this;
+        }
+
+        private boolean same(Drape other) {
+            if (quads.size() != other.quads.size()) {
                 return false;
             }
             for (int i = 0; i < quads.size(); i++) {
@@ -269,7 +310,7 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         if (be.showFrustum()) {
             drawFrustum(be, lens, poseStack, buffers);
         }
-        if (mesh.quads().isEmpty() && cloths.isEmpty()) {
+        if (mesh.isEmpty() && cloths.isEmpty()) {
             return;
         }
         // One program per blend mode. A core shader's JSON blend is re-applied inside
@@ -308,10 +349,9 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         // the fragment shader projects every pixel itself, so UVs are exact everywhere, not just
         // at vertices, and the image glides with a moving rig although its mesh is reused.
         shader.safeGetUniform("ProjectorMat").set(projectorMatrix(be, lens));
-        // Vertices are baked through the BER pose (camera-relative view space); the shader
-        // inverts that to recover block-local positions before projecting them.
-        shader.safeGetUniform("InvPoseMat").set(
-                new Matrix4f(poseStack.last().pose()).invert());
+        // Cloth is baked through the BER pose (camera-relative view space); the shader inverts that
+        // to recover block-local positions before projecting them. What is kept on the card is not.
+        shader.safeGetUniform("InvPoseMat").set(new Matrix4f(poseStack.last().pose()).invert());
         java.util.function.Consumer<ShaderInstance> shadowUniforms = program -> shadow(program, mesh, shadow);
         shadowUniforms.accept(shader);
         drawBeam(be, lens, mesh.anchor(), texId, shadowUniforms, poseStack);
@@ -337,11 +377,13 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         RenderSystem.enablePolygonOffset();
 
         Matrix4f mat = poseStack.last().pose();
-        if (!mesh.quads().isEmpty()) {
+        if (!mesh.isEmpty()) {
             // Laid out once in the mesh's own space, and moved by the matrix instead of vertex by vertex.
             Matrix4f back = new Matrix4f(mat).invert();
+            Matrix4f modelView = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(mat);
             shader.safeGetUniform("InvPoseMat").set(new Matrix4f());
-            mesh.kept().draw(mesh.quads(), new Matrix4f(RenderSystem.getModelViewMatrix()).mul(mat), shader);
+            mesh.blocks().draw(modelView, shader);
+            mesh.tiles().draw(modelView, shader);
             shader.safeGetUniform("InvPoseMat").set(back);
         }
         // Cloth is thinner than the offset above: from behind, the picture would come through it.
@@ -398,7 +440,7 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
             if (m == null) {
                 m = projectorMatrix(be, lens.subtract(Vec3.atLowerCornerOf(anchor)));
             }
-            emitQuad(quads, m, lens, anchor, white, normal, 0.0F);
+            emitQuad(quads, m, lens, anchor, white, normal, 0.0F, MAX_QUADS);
         }
         return quads;
     }
@@ -470,21 +512,23 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         // Stamp first: a 512 m cube walk used to outlast REBUILD_MS, so every frame
         // started another scan and the client froze.
         light.meshBuiltAt = now;
-        Mesh mesh = buildMesh(be, light.lens, light.moving ? MOVE_REBUILD + be.getFar() * 0.01 : 0.0, level);
+        Mesh before = old != null && light.meshRevision == be.clientRevision && old.lens().equals(light.lens) ? old : null;
+        Mesh mesh = buildMesh(be, light.lens, light.moving ? MOVE_REBUILD + be.getFar() * 0.01 : 0.0, level, before);
         if (old != null) {
-            if (mesh.same(old)) {
-                mesh = new Mesh(old.quads(), old.anchor(), mesh.lens(), old.kept()); // already on the card
-            } else {
-                old.kept().close();
-            }
+            boolean anchored = mesh.anchor().equals(old.anchor());
+            mesh = new Mesh(mesh.blocks().insteadOf(old.blocks(), anchored), mesh.tiles().insteadOf(old.tiles(), anchored),
+                    mesh.carved(), mesh.anchor(), mesh.lens());
         }
         light.mesh = mesh;
         light.meshRevision = be.clientRevision;
         return mesh;
     }
 
-    /** @param slack how far the lens may travel before the next build; takes in faces it may reach by then */
-    private static Mesh buildMesh(ProjectorBlockEntity be, Vec3 origin, double slack, Level level) {
+    /**
+     * @param slack  how far the lens may travel before the next build; takes in faces it may reach by then
+     * @param before the last mesh, if the projector has not changed since
+     */
+    private static Mesh buildMesh(ProjectorBlockEntity be, Vec3 origin, double slack, Level level, Mesh before) {
         BlockPos anchor = BlockPos.containing(origin);
         Matrix4f m = projectorMatrix(be, origin.subtract(Vec3.atLowerCornerOf(anchor)));
         Vec3 dir = lensDirection(be);
@@ -527,6 +571,10 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
         record Candidate(double dist2, BlockPos pos, Direction face) {
         }
         List<Candidate> candidates = new ArrayList<>(4096);
+        record Tiles(double dist2, BlockPos pos) {
+        }
+        List<Tiles> tiles = new ArrayList<>();
+        LittleTilesSurfaces littleTiles = LittleTilesSurfaces.in(level);
         double far2 = far * far;
         final int maxCandidates = MAX_FACES * 2;
         int minSection = level.getSectionIndex(minY);
@@ -590,7 +638,8 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
                                 continue;
                             }
                             p.set(x, y, z);
-                            if (!state.isSolidRender(level, p)) {
+                            boolean carved = littleTiles != null && littleTiles.isTiles(state);
+                            if (!carved && !state.isSolidRender(level, p)) {
                                 continue;
                             }
                             double bx = x + 0.5 - origin.x;
@@ -602,6 +651,12 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
                             }
                             double invD = 1.0 / Math.sqrt(d2);
                             if ((bx * dir.x + by * dir.y + bz * dir.z) * invD < cosCone) {
+                                continue;
+                            }
+                            if (carved) {
+                                if (tiles.size() < MAX_TILE_BLOCKS) {
+                                    tiles.add(new Tiles(d2, p.immutable()));
+                                }
                                 continue;
                             }
                             for (Direction face : Direction.values()) {
@@ -646,12 +701,51 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
             // could reach; the depth compare decides what actually receives light.
             emitFace(quads, m, origin, anchor, cand.pos, cand.face, n, edge);
         }
+        tiles.sort((a, b) -> Double.compare(a.dist2, b.dist2));
+        List<Carved> carved = new ArrayList<>(tiles.size());
+        for (Tiles block : tiles) {
+            carved.add(new Carved(block.pos, littleTiles.faces(block.pos)));
+        }
+        Drape drape = before != null && same(carved, before.carved()) ? before.tiles()
+                : new Drape(tileQuads(carved, m, origin, anchor, slack, edge));
         if (quads.isEmpty() && !candidates.isEmpty()) {
             com.mojang.logging.LogUtils.getLogger().info(
                     "[ndidisplays] projector at {}: {} candidate faces, all rejected — check aim/occlusion",
                     be.getBlockPos(), candidates.size());
         }
-        return new Mesh(quads, anchor, origin, new KeptMesh());
+        return new Mesh(new Drape(quads), drape, carved, anchor, origin);
+    }
+
+    private static boolean same(List<Carved> now, List<Carved> before) {
+        if (now.size() != before.size()) {
+            return false;
+        }
+        for (int i = 0; i < now.size(); i++) {
+            if (!now.get(i).same(before.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<float[]> tileQuads(List<Carved> carved, Matrix4f m, Vec3 origin, BlockPos anchor,
+                                           double slack, float edge) {
+        List<float[]> quads = new ArrayList<>();
+        for (Carved block : carved) {
+            for (float[] q : block.faces()) {
+                Vec3 n = new Vec3(q[12], q[13], q[14]);
+                Vec3 off = Vec3.atLowerCornerOf(block.pos()).add(n.scale(SURFACE_EPSILON));
+                if (n.dot(origin.subtract(off.add(q[0], q[1], q[2]))) <= -slack) {
+                    continue;
+                }
+                Vec3[] corners = new Vec3[4];
+                for (int i = 0; i < 4; i++) {
+                    corners[i] = off.add(q[i * 3], q[i * 3 + 1], q[i * 3 + 2]);
+                }
+                emitQuad(quads, m, origin, anchor, corners, n, edge, MAX_TILE_QUADS);
+            }
+        }
+        return quads;
     }
 
     /** Conservative cone vs AABB: skip chunks / sections the beam cannot reach. */
@@ -696,12 +790,12 @@ public class ProjectorRenderer implements BlockEntityRenderer<ProjectorBlockEnti
     private static void emitFace(List<float[]> quads, Matrix4f m, Vec3 origin, BlockPos anchor,
                                  BlockPos pos, Direction face, Vec3 n, float edge) {
         Vec3[] corners = faceCorners(pos, face, n);
-        emitQuad(quads, m, origin, anchor, corners, n, edge);
+        emitQuad(quads, m, origin, anchor, corners, n, edge, MAX_QUADS);
     }
 
     private static void emitQuad(List<float[]> quads, Matrix4f m, Vec3 origin, BlockPos anchor,
-                                 Vec3[] c, Vec3 n, float edge) {
-        if (quads.size() >= MAX_QUADS) {
+                                 Vec3[] c, Vec3 n, float edge, int limit) {
+        if (quads.size() >= limit) {
             return;
         }
         // Frame cull only: UVs and occlusion are both per-fragment now. A face is dropped only

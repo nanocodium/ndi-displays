@@ -68,6 +68,15 @@ public class ComputerBlock extends HorizontalDirectionalBlock implements EntityB
     }
 
     @Override
+    @SuppressWarnings("deprecation")
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState to, boolean moved) {
+        if (!state.is(to.getBlock()) && level instanceof net.minecraft.server.level.ServerLevel server) {
+            dev.nano.ndidisplays.computer.SharedDesktops.get(server).forget(pos);
+        }
+        super.onRemove(state, level, pos, to, moved);
+    }
+
+    @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
         if (!(level.getBlockEntity(pos) instanceof ComputerBlockEntity pc)) {

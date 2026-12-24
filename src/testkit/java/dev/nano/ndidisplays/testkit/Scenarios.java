@@ -1385,7 +1385,7 @@ final class Scenarios {
                     e.client(() -> {
                         e.mc.player.getInventory().selected = fuzz.random.nextInt(9);
                         try {
-                            NetworkHandler.CHANNEL.sendToServer(packet);
+                            (packet instanceof dev.nano.ndidisplays.net.ComputerDesktopPacket ? NetworkHandler.DESKTOPS : NetworkHandler.CHANNEL).sendToServer(packet);
                         } catch (io.netty.handler.codec.EncoderException tooLong) {
                             // The client refuses to send it; the server never sees it.
                         }

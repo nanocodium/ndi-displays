@@ -183,6 +183,7 @@ final class Crowd {
         all.put("server.wall", this::wall);
         all.put("server.hoists", this::hoists);
         all.put("server.relay", this::relay);
+        all.put("server.computer", this::computer);
         all.put("server.leave", this::leave);
         try {
             Files.createDirectories(REPORT.getParent());
@@ -224,7 +225,11 @@ final class Crowd {
     // ------------------------------------------------------------------ scenarios
 
     private Bot enter(String name, int x) throws Exception {
-        Bot bot = new Bot(name);
+        return enter(new Bot(name), x);
+    }
+
+    private Bot enter(Bot bot, int x) throws Exception {
+        String name = bot.name;
         bot.connect(loop, server.getPort());
         until(name + " to join", 40, () -> {
             if (bot.lost != null) {
@@ -469,6 +474,93 @@ final class Crowd {
     }
 
     /** Everyone leaves at once, and someone comes back. */
+    /** One player at a computer, everyone else watching; then a late one, a locked one and a flood. */
+    private void computer() throws Exception {
+        ServerLevel level = server.overworld();
+        BlockPos pos = new BlockPos(0, -60, 6);
+        onServer(() -> level.setBlock(pos, NdiDisplays.COMPUTER.get().defaultBlockState(), 3));
+        Bot at = bots.get(0);
+        Bot far = bots.get(bots.size() - 1);
+        Bot older = new Bot("Older");
+        older.older = true;
+        enter(older, 2);
+        place(far, 1000);
+        ticks(20);
+        measure();
+        java.util.Random random = new java.util.Random(7);
+        byte[] desk = new byte[400];
+        for (int i = 0; i < 100; i++) {
+            random.nextBytes(desk);
+            type(at, pos, "desk", desk.clone());
+            ticks(1);
+        }
+        byte[] paint = new byte[200_000];
+        random.nextBytes(paint);
+        type(at, pos, "PAINT", paint);
+        ticks(20);
+        tell("one player at a computer", "desktops");
+        for (Bot bot : bots.subList(1, bots.size() - 1)) {
+            check(Arrays.equals(bot.desktop.get("desk"), desk) && Arrays.equals(bot.desktop.get("PAINT"), paint),
+                    bot.name + " does not see what is on the computer");
+        }
+        check(at.desktop.isEmpty(), "whoever typed is told what they typed");
+        check(far.desktop.isEmpty(), "a player 1000 blocks away is told about the computer");
+        type(far, pos, "desk", new byte[]{1});
+        ticks(10);
+        check(Arrays.equals(bots.get(1).desktop.get("desk"), desk), "a player 1000 blocks away can use the computer");
+        check(older.lost == null && older.desktop.isEmpty() && older.packets("desktops") == 0,
+                "a player with an older version is told about the computer: " + older.lost);
+        older.leave();
+        place(far, 4);
+        ask(far, pos);
+        until("the desktop to reach who comes later", 10, () -> far.desktopsWhole.get() == 1);
+        check(Arrays.equals(far.desktop.get("desk"), desk) && Arrays.equals(far.desktop.get("PAINT"), paint),
+                "who comes later does not see what is on the computer");
+        type(at, pos, "PAINT", new byte[0]);
+        ticks(10);
+        check(!bots.get(1).desktop.containsKey("PAINT"), "a closed app stays open for the others");
+
+        onServer(() -> {
+            var pc = (dev.nano.ndidisplays.block.ComputerBlockEntity) level.getBlockEntity(pos);
+            pc.setOwner(player(at).getUUID());
+            pc.applyComputerConfig("", pc.getResolution(), pc.getFps(), false, true);
+            return null;
+        });
+        Bot other = bots.get(1);
+        type(other, pos, "desk", new byte[]{2});
+        ticks(10);
+        check(Arrays.equals(bots.get(2).desktop.get("desk"), desk), "someone else can use a locked computer");
+        check(other.desktopsWhole.get() == 1, "who may not use it is not shown again what is on it");
+        type(at, pos, "desk", new byte[]{3});
+        ticks(10);
+        check(Arrays.equals(bots.get(2).desktop.get("desk"), new byte[]{3}), "the owner cannot use the locked computer");
+
+        measure();
+        for (int i = 0; i < 40; i++) {
+            type(at, pos, "PAINT", new byte[400_000]);
+        }
+        type(at, pos, "PAINT", new byte[700_000]);
+        ticks(60);
+        tell("the same player sending 16 MB at once", "desktops");
+        check(bots.get(1).bytes("desktops") < 9_000_000, "a flood is passed on: " + bots.get(1).bytes("desktops") + " bytes");
+        onServer(() -> level.removeBlock(pos, false));
+        check(onServer(() -> dev.nano.ndidisplays.computer.SharedDesktops.get(level).parts(pos).isEmpty()),
+                "a broken computer leaves its desktop behind");
+    }
+
+    private static void ask(Bot bot, BlockPos pos) {
+        bot.send(new dev.nano.ndidisplays.net.ComputerDesktopPacket(pos, "", 0, 1, 0, new byte[0]));
+    }
+
+    private static void type(Bot bot, BlockPos pos, String key, byte[] data) {
+        int piece = dev.nano.ndidisplays.net.ComputerDesktopPacket.PIECE;
+        int count = Math.max(1, (data.length + piece - 1) / piece);
+        for (int i = 0; i < count; i++) {
+            bot.send(new dev.nano.ndidisplays.net.ComputerDesktopPacket(pos, key, i, count, 0,
+                    Arrays.copyOfRange(data, i * piece, Math.min(data.length, (i + 1) * piece))));
+        }
+    }
+
     private void leave() throws Exception {
         for (Bot bot : bots) {
             bot.leave();

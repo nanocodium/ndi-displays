@@ -1,6 +1,8 @@
 package dev.nano.ndidisplays.client.computer;
 
 import dev.nano.ndidisplays.client.ndi.NdiManager;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 import org.lwjgl.glfw.GLFW;
 
@@ -165,5 +167,25 @@ class TerminalApp extends OsApp {
     void scroll(double amount) {
         scroll = ComputerOS.clamp(scroll + (int) Math.signum(amount) * 3, 0,
                 Math.max(0, lines.size() - 3));
+    }
+
+    @Override
+    OsField[] fields() {
+        return new OsField[]{input};
+    }
+
+    @Override
+    void save(JsonObject to) {
+        JsonArray all = new JsonArray();
+        lines.subList(Math.max(0, lines.size() - 300), lines.size()).forEach(all::add);
+        to.add("lines", all);
+        to.addProperty("scroll", scroll);
+    }
+
+    @Override
+    void load(JsonObject from, long shift) {
+        lines.clear();
+        from.getAsJsonArray("lines").forEach(l -> lines.add(l.getAsString()));
+        scroll = ComputerOS.clamp(from.get("scroll").getAsInt(), 0, lines.size());
     }
 }

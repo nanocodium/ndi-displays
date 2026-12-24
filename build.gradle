@@ -278,8 +278,11 @@ dependencies {
     // alpha.28 artifact is years of API behind (old dmx.DMXNetworkData) and is only a
     // fallback so the project still compiles on a machine without the local checkout.
     // artnet4j is needed because DMXConsumer's signature references RDMDeviceId.
-    def theatricalLocalClasses = file("${rootDir}/../Theatrical-official-1.20.1/common/build/classes/java/main")
-    if (theatricalLocalClasses.isDirectory()) {
+    // Looked for further up too: a git worktree of this project sits deeper than its main checkout.
+    def theatricalLocalClasses = ['..', '../../../..'].collect {
+        file("${rootDir}/${it}/Theatrical-official-1.20.1/common/build/classes/java/main")
+    }.find { it.isDirectory() }
+    if (theatricalLocalClasses != null) {
         compileOnly files(theatricalLocalClasses)
     } else {
         compileOnly fg.deobf(project.dependencies.create('dev.imabad:Theatrical-forge:1.0.0-alpha.28.120+mc1.20.1') { transitive = false })

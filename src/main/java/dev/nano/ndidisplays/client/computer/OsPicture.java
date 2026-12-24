@@ -91,7 +91,10 @@ final class OsPicture {
         return a;
     }
 
-    private static byte[] fetch(String url) throws IOException {
+    static byte[] fetch(String url) throws IOException {
+        if (url.startsWith("data:")) {
+            return java.util.Base64.getDecoder().decode(url.substring(url.indexOf(',') + 1));
+        }
         if (url.startsWith("file:")) {
             return Files.readAllBytes(Path.of(URI.create(url)));
         }

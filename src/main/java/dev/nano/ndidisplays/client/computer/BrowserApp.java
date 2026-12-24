@@ -2,6 +2,7 @@ package dev.nano.ndidisplays.client.computer;
 
 import dev.nano.ndidisplays.client.web.WebBrowsers;
 import dev.nano.ndidisplays.client.computer.OsUi.Icon;
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**
@@ -17,6 +18,8 @@ class BrowserApp extends OsApp {
     private static final int BAR_H = 21;
 
     private final OsField address = new OsField("https://duckduckgo.com/", this::go);
+    /** What was last gone to; pages followed from there are not known here. */
+    private String page = address.get();
     private boolean navigate = true;
     private int viewW = 1;
     private int viewH = 1;
@@ -49,7 +52,7 @@ class BrowserApp extends OsApp {
         // Keyed by the computer's own block position: one Chromium per machine, closed with it.
         WebBrowsers.Session s = WebBrowsers.peek(os.pos);
         if (s == null && navigate) {
-            s = WebBrowsers.session(os.pos, address.get(), wantW, wantH,
+            s = WebBrowsers.session(os.pos, page, wantW, wantH,
                     os.mc.level == null ? 0L : os.mc.level.getGameTime());
             navigate = false;
         }
@@ -70,7 +73,7 @@ class BrowserApp extends OsApp {
         WebBrowsers.Session s = WebBrowsers.peek(os.pos);
         if (s != null && now - wantSince > 300L
                 && (s.width() != wantW || s.height() != wantH)) {
-            WebBrowsers.session(os.pos, address.get(), wantW, wantH,
+            WebBrowsers.session(os.pos, page, wantW, wantH,
                     os.mc.level == null ? 0L : os.mc.level.getGameTime());
         }
     }
@@ -84,6 +87,7 @@ class BrowserApp extends OsApp {
                             java.nio.charset.StandardCharsets.UTF_8);
             address.set(typed);
         }
+        page = typed;
         WebBrowsers.Session s = WebBrowsers.session(os.pos, typed, wantW, wantH,
                 os.mc.level == null ? 0L : os.mc.level.getGameTime());
         if (s != null) {
@@ -216,5 +220,29 @@ class BrowserApp extends OsApp {
     @Override
     void onClose() {
         WebBrowsers.close(os.pos);
+    }
+
+    @Override
+    OsField[] fields() {
+        return new OsField[]{address};
+    }
+
+    @Override
+    void save(JsonObject to) {
+        to.addProperty("page", page);
+    }
+
+    @Override
+    void load(JsonObject from, long shift) {
+        String to = from.get("page").getAsString();
+        // a page on the web only, never a file on this disk
+        if ((to.startsWith("https://") || to.startsWith("http://")) && !to.equals(page)) {
+            page = to;
+            if (WebBrowsers.peek(os.pos) == null) {
+                navigate = true;
+            } else {
+                WebBrowsers.session(os.pos, page, wantW, wantH, os.mc.level == null ? 0L : os.mc.level.getGameTime());
+            }
+        }
     }
 }

@@ -1,6 +1,7 @@
 package dev.nano.ndidisplays.client.computer;
 
 import net.minecraft.client.Minecraft;
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 import org.lwjgl.glfw.GLFW;
 
@@ -125,5 +126,19 @@ final class OsField {
             g.fill(x + at - shift, y - 1, x + at - shift + 1, y + 9, OsUi.WHITE);
         }
         ui.unclip(g);
+    }
+
+    JsonObject save() {
+        JsonObject o = new JsonObject();
+        o.addProperty("text", text.toString());
+        o.addProperty("at", cursor);
+        o.addProperty("all", all);
+        return o;
+    }
+
+    void load(JsonObject o) {
+        set(o.get("text").getAsString());
+        cursor = ComputerOS.clamp(o.get("at").getAsInt(), 0, text.length());
+        all = o.get("all").getAsBoolean();
     }
 }

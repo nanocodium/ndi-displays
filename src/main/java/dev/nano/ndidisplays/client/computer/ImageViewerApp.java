@@ -1,6 +1,7 @@
 package dev.nano.ndidisplays.client.computer;
 
 import dev.nano.ndidisplays.client.computer.OsUi.Icon;
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**
@@ -33,12 +34,19 @@ class ImageViewerApp extends OsApp {
     }
 
     void show(String address) {
-        url.set(address);
-        load();
+        if (address.startsWith("data:")) { // a picture with no address worth reading
+            url.set("");
+            close();
+            picture = new OsPicture(address);
+            focus = null;
+        } else {
+            url.set(address);
+            load();
+        }
     }
 
     private void load() {
-        onClose();
+        close();
         String address = OsPicture.normalize(url.get());
         if (!address.equals(url.get())) {
             url.set(address); // show the file:/// form the path became
@@ -51,10 +59,7 @@ class ImageViewerApp extends OsApp {
 
     @Override
     void onClose() {
-        if (picture != null) {
-            picture.close();
-            picture = null;
-        }
+        close();
     }
 
     @Override
@@ -88,12 +93,45 @@ class ImageViewerApp extends OsApp {
     }
 
     private void save() {
-        String address = url.get().trim();
+        String address = picture != null && picture.url.startsWith("data:") ? picture.url : url.get().trim();
         if (address.isEmpty()) {
+            return;
+        }
+        if (address.startsWith("data:")) {
+            os.saveFile("picture", "image", address);
+            os.notify("Saved to Files");
             return;
         }
         String name = address.substring(address.lastIndexOf('/') + 1).replaceAll("[?#].*", "").replaceAll("[^A-Za-z0-9._-]", "_");
         os.saveFile(name.isEmpty() ? "picture" : name, "image", address);
         os.notify("Saved to Files");
+    }
+
+    @Override
+    OsField[] fields() {
+        return new OsField[]{url};
+    }
+
+    @Override
+    void save(JsonObject to) {
+        to.addProperty("picture", picture == null ? "" : SharedPictures.share(picture.url));
+    }
+
+    @Override
+    void load(JsonObject from, long shift) {
+        String address = SharedPictures.received(from.get("picture").getAsString());
+        if (address.isEmpty()) {
+            close();
+        } else if (picture == null || !picture.url.equals(address)) {
+            close();
+            picture = new OsPicture(address);
+        }
+    }
+
+    private void close() {
+        if (picture != null) {
+            picture.close();
+            picture = null;
+        }
     }
 }

@@ -18,7 +18,8 @@ import javax.annotation.Nullable;
  *
  * The block holds the machine's world-visible identity — name, output resolution, FPS, whether
  * it broadcasts, who owns it and whether it is locked. The desktop itself (windows, apps, the
- * virtual drive) is client-side runtime state, rendered natively into the computer's private
+ * virtual drive) is drawn by every client for itself, from a state the server passes around
+ * ({@link dev.nano.ndidisplays.computer.SharedDesktops}), rendered natively into the computer's private
  * framebuffer and published as the NDI source {@code MC Computer <name>} — no browser engine
  * involved anywhere.
  */

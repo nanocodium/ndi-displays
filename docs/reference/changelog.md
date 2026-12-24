@@ -9,6 +9,7 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Added
 
+- **Shared computers.** In multiplayer everyone now sees the same desktop on a computer: on its monitor, on the seat screen and in its NDI source. Windows, pointer, text, drawings, timers and the drive go through the server and are saved with the world. Notes and pictures on a computer's drive are therefore visible to the other players near it. In the browser only the typed address is shared. The server and each player need this version for it; without it the others can still join, with a desktop of their own.
 - **Performance modes** on the options page and in the config: Low, Medium, High and Ultra, with single settings for models, LED pixels, projector beams and projector shadows. High is how it looked before.
 - **Projector speakers.** The sound of an NDI source comes out of the projector showing it and fades with distance. Each projector has a switch and a volume in its menu, and the options page turns it off for you alone. The server relay carries the sound too, at about 24 KB/s per listener, and only while the source has any. Server and players need the same version.
 - **Auto Fit** in the projector menu. It fits the picture to the projection screen in front of the lens, or squares it up on a flat wall, and says how close it got.
@@ -65,6 +66,9 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Fixed
 
+- **The computer's NDI source showed a different desktop** than the player at the computer had in front of them. Every player's game ran its own copy, and the machine that sends NDI sent its own.
+- The NDI button on a computer says so when this game is not the one that sends NDI.
+- The project also builds in a git worktree next to a local Theatrical checkout.
 - **1U NDI Router**: its menu closed again the moment it opened.
 - Small leftovers of a world stayed in memory after leaving it (Active Cam positions, LED walls under a shader pack), and a video stream that went from 4K to a small picture kept its 4K buffers.
 - Settings changed in quick succession could be lost again when the config file was read back.

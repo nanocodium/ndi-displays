@@ -1,6 +1,7 @@
 package dev.nano.ndidisplays.client.computer;
 
 import dev.nano.ndidisplays.client.computer.OsUi.Icon;
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 import org.lwjgl.glfw.GLFW;
 
@@ -139,6 +140,25 @@ class TimerApp extends OsApp {
             toggle();
         } else if (key == GLFW.GLFW_KEY_R) {
             reset();
+        }
+    }
+
+    @Override
+    void save(JsonObject to) {
+        to.addProperty("mode", mode);
+        to.addProperty("length", length);
+        to.addProperty("gone", gone);
+        to.addProperty("since", since);
+    }
+
+    @Override
+    void load(JsonObject from, long shift) {
+        mode = ComputerOS.clamp(from.get("mode").getAsInt(), 0, MODES.length - 1);
+        length = Math.max(0, Math.min(99 * 60_000L, from.get("length").getAsLong()));
+        gone = from.get("gone").getAsLong();
+        since = from.get("since").getAsLong();
+        if (since != 0) {
+            since += shift;
         }
     }
 }

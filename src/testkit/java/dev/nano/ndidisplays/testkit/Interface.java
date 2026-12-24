@@ -476,6 +476,14 @@ final class Interface {
         try {
             scale(e, 2);
             place(e, block("computer"), SPOT);
+            e.server(() -> {
+                Scenarios.level(e).setBlock(TWIN, Scenarios.level(e).getBlockState(SPOT), 3);
+                for (BlockPos pos : List.of(SPOT, TWIN)) {
+                    var pc = (dev.nano.ndidisplays.block.ComputerBlockEntity) Scenarios.level(e).getBlockEntity(pos);
+                    pc.applyComputerConfig("Twin", pc.getResolution(), 30, false, false);
+                    Scenarios.level(e).sendBlockUpdated(pos, pc.getBlockState(), pc.getBlockState(), 3);
+                }
+            });
             use(e, SPOT);
             e.ticks(20);
             photo(e, "os-desktop");
@@ -514,6 +522,7 @@ final class Interface {
                     os.mouseMove(320, 175);
                 });
                 e.ticks(25);
+                same(e, app, true);
                 photo(e, "os-" + app.toLowerCase(java.util.Locale.ROOT));
                 os(e, os -> {
                     if (app.equals("Timer")) {
@@ -527,6 +536,7 @@ final class Interface {
                 }
                 os(e, os -> os.keyDown(87, 2));
             }
+            restored(e);
             Fuzz fuzz = new Fuzz(e.seed);
             for (int i = 0; i < 3000 * e.rounds; i++) {
                 int x = fuzz.random.nextInt(640);
@@ -553,6 +563,9 @@ final class Interface {
                 if (i % 20 == 0) {
                     e.frames(1);
                 }
+                if (i % 100 == 0) {
+                    same(e, "press " + i, false);
+                }
             }
             photo(e, "os-after-mashing");
         } finally {
@@ -561,12 +574,118 @@ final class Interface {
         }
     }
 
+    private static final BlockPos TWIN = SPOT.east(2);
+
+    /** The desktop as other players' games are told, without the moments in it, which differ by a few ms. */
+    private static java.util.Map<String, String> told(ComputerOS os) {
+        var parts = new java.util.TreeMap<>(os.parts(true));
+        parts.replaceAll((key, text) -> text.replaceAll("\\b1\\d{12}\\b", "T"));
+        return parts;
+    }
+
+    /** Another computer that is only given what this one sends has to be, and look, the same. */
+    private static void same(Engine e, String when, boolean look) {
+        e.client(() -> {
+            for (BlockPos pos : List.of(SPOT, TWIN)) {
+                Computers.note((dev.nano.ndidisplays.block.ComputerBlockEntity) e.mc.level.getBlockEntity(pos));
+            }
+        });
+        e.frames(3);
+        e.client(() -> {
+            ComputerOS from = Computers.os(SPOT);
+            ComputerOS to = Computers.os(TWIN);
+            if (to == null) {
+                throw new Engine.Failure("the second computer is not running");
+            }
+            from.parts(true).forEach((key, text) -> {
+                try {
+                    dev.nano.ndidisplays.client.computer.DesktopLink.apply(to, key,
+                            dev.nano.ndidisplays.client.computer.DesktopLink.pack(text), 0);
+                } catch (Exception x) {
+                    throw new Engine.Failure(when + ": " + key + " cannot be read back: " + x);
+                }
+            });
+            compare(e, when, told(from), told(to));
+        });
+        if (!look) {
+            return;
+        }
+        double off = 1;
+        for (int i = 0; i < 20 && off > 0.002; i++) { // a cursor may blink between the two
+            e.ticks(2);
+            off = e.client(() -> {
+                int[] a = screen(SPOT);
+                int[] b = screen(TWIN);
+                int wrong = 0;
+                for (int p = 0; p < a.length; p++) {
+                    wrong += a[p] == b[p] ? 0 : 1;
+                }
+                return wrong / (double) a.length;
+            });
+        }
+        Testkit.LOG.info("[testkit] {} on the second computer: {}% of the pixels differ", when, String.format("%.3f", off * 100));
+        e.check(off <= 0.002, when + " looks different on the second computer: " + off * 100 + "% of the pixels");
+    }
+
+    private static void compare(Engine e, String when, java.util.Map<String, String> want, java.util.Map<String, String> got) {
+        e.check(want.keySet().equals(got.keySet()), when + ": has " + got.keySet() + " instead of " + want.keySet());
+        want.forEach((key, text) -> {
+            String other = got.getOrDefault(key, "");
+            if (!text.equals(other)) {
+                int at = 0;
+                while (at < Math.min(text.length(), other.length()) && text.charAt(at) == other.charAt(at)) {
+                    at++;
+                }
+                int from = Math.max(0, at - 40);
+                e.check(false, when + ": " + key + " differs: ..." + text.substring(from, Math.min(text.length(), at + 60))
+                        + "... became ..." + other.substring(from, Math.min(other.length(), at + 60)));
+            }
+        });
+    }
+
+    private static int[] screen(BlockPos pos) {
+        com.mojang.blaze3d.systems.RenderSystem.bindTexture(Computers.textureId(pos));
+        int w = org.lwjgl.opengl.GL11.glGetTexLevelParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, 0, org.lwjgl.opengl.GL11.GL_TEXTURE_WIDTH);
+        int h = org.lwjgl.opengl.GL11.glGetTexLevelParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, 0, org.lwjgl.opengl.GL11.GL_TEXTURE_HEIGHT);
+        try (var image = new com.mojang.blaze3d.platform.NativeImage(w, h, false)) {
+            image.downloadTexture(0, true);
+            return image.getPixelsRGBA();
+        }
+    }
+
+    /** What a player who comes later, or a restart, gets: only what the server kept. */
+    private static void restored(Engine e) {
+        os(e, os -> {
+            os.keyDown(32, 2);
+            "Notes".chars().forEach(c -> os.charTyped((char) c));
+            os.keyDown(257, 0);
+        });
+        e.ticks(5);
+        os(e, os -> "kept by the server".chars().forEach(c -> os.charTyped((char) c)));
+        e.ticks(80);
+        var before = e.client(() -> told(Computers.os(SPOT)));
+        e.check(before.getOrDefault("NOTEPAD", "").contains("kept by the server"), "the note was not typed: " + before.keySet());
+        int parts = e.server(() -> dev.nano.ndidisplays.computer.SharedDesktops.get(Scenarios.level(e)).parts(SPOT).size());
+        e.check(parts == before.size(), "the server has " + parts + " parts of " + before.keySet());
+        ComputerOS old = e.client(() -> Computers.os(SPOT));
+        e.client(() -> Computers.close(SPOT));
+        e.ticks(40);
+        e.client(() -> {
+            ComputerOS now = Computers.os(SPOT);
+            e.check(now != null && now != old, "the computer did not start again");
+            if (now != null) {
+                compare(e, "started again", before, told(now));
+            }
+        });
+    }
+
     private static void os(Engine e, java.util.function.Consumer<ComputerOS> job) {
         e.client(() -> {
             ComputerOS os = Computers.os(SPOT);
             if (os == null) {
                 throw new Engine.Failure("the computer is not running");
             }
+            Computers.touched(SPOT);
             job.accept(os);
         });
     }

@@ -4,6 +4,7 @@ import dev.nano.ndidisplays.block.ComputerBlockEntity;
 import dev.nano.ndidisplays.client.computer.OsUi.Icon;
 import dev.nano.ndidisplays.net.NetworkHandler;
 import dev.nano.ndidisplays.net.UpdateComputerConfigPacket;
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**
@@ -156,5 +157,20 @@ class SettingsApp extends OsApp {
             ui.text(g, rows[i][0], x, 50 + i * 14, ComputerOS.C_DIM);
             ui.text(g, rows[i][1], x + 54, 50 + i * 14, ComputerOS.C_TEXT);
         }
+    }
+
+    @Override
+    OsField[] fields() {
+        return new OsField[]{name};
+    }
+
+    @Override
+    void save(JsonObject to) {
+        to.addProperty("page", page);
+    }
+
+    @Override
+    void load(JsonObject from, long shift) {
+        page = ComputerOS.clamp(from.get("page").getAsInt(), 0, PAGES.length - 1);
     }
 }

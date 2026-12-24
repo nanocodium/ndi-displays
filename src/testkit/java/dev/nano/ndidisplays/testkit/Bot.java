@@ -81,6 +81,10 @@ final class Bot extends SimpleChannelInboundHandler<ByteBuf> {
     volatile boolean askedForSound;
     private static final int UPLOAD = kind(new RelayUploadPacket("", false, 0, 0, 0, 0, false));
     private static final int SCREEN_DMX = screenDmx();
+    private static final ResourceLocation DESKTOPS = new ResourceLocation(NdiDisplays.MODID, "desktops");
+    /** What this player was told is on a computer, by part. */
+    final Map<String, byte[]> desktop = new ConcurrentHashMap<>();
+    final java.util.concurrent.atomic.AtomicInteger desktopsWhole = new java.util.concurrent.atomic.AtomicInteger();
 
     final String name;
     /** What arrived over the wire, compressed, with everything in it. */
@@ -91,6 +95,8 @@ final class Bot extends SimpleChannelInboundHandler<ByteBuf> {
     final Map<BlockPos, Float> chains = new ConcurrentHashMap<>();
     /** Sources the server wants from this player right now. */
     final Map<String, Boolean> uploads = new ConcurrentHashMap<>();
+    /** Plays with a version from before computers were shared. */
+    boolean older;
     volatile boolean playing;
     volatile String lost;
     volatile FrameSink sink;
@@ -152,7 +158,9 @@ final class Bot extends SimpleChannelInboundHandler<ByteBuf> {
 
     /** Sends one of the mod's own messages. */
     void send(Object message) {
-        send(NetworkHandler.CHANNEL.toVanillaPacket(message, NetworkDirection.PLAY_TO_SERVER));
+        var channel = message instanceof dev.nano.ndidisplays.net.ComputerDesktopPacket
+                ? NetworkHandler.DESKTOPS : NetworkHandler.CHANNEL;
+        send(channel.toVanillaPacket(message, NetworkDirection.PLAY_TO_SERVER));
     }
 
     private void send(Packet<?> packet) {
@@ -235,7 +243,11 @@ final class Bot extends SimpleChannelInboundHandler<ByteBuf> {
         FriendlyByteBuf answer = new FriendlyByteBuf(Unpooled.buffer());
         if (kind == 1) {
             answer.writeByte(2);
-            new HandshakeMessages.C2SModListReply().encode(answer);
+            var reply = new HandshakeMessages.C2SModListReply();
+            if (older) {
+                reply.getChannels().remove(DESKTOPS);
+            }
+            reply.encode(answer);
         } else {
             answer.writeByte(99);
         }
@@ -256,6 +268,10 @@ final class Bot extends SimpleChannelInboundHandler<ByteBuf> {
                 int kind = in.readUnsignedByte();
                 count(kind == CHUNK ? "relay" : kind == SCREEN_DMX ? "screens" : "mod", size);
                 ours(kind, in);
+            } else if (to.equals(DESKTOPS)) {
+                in.readUnsignedByte();
+                count("desktops", size);
+                desktop(in);
             } else {
                 count("other", size);
             }
@@ -300,6 +316,17 @@ final class Bot extends SimpleChannelInboundHandler<ByteBuf> {
             chains.put(pos, tag.getFloat("Chain"));
         } else if (tag.contains("DmxDimmer")) {
             dimmers.put(pos, tag.getInt("DmxDimmer"));
+        }
+    }
+
+    private void desktop(FriendlyByteBuf in) {
+        var packet = dev.nano.ndidisplays.net.ComputerDesktopPacket.decode(in);
+        if (packet.key().isEmpty()) {
+            desktopsWhole.incrementAndGet();
+        } else if (packet.data().length == 0) {
+            desktop.remove(packet.key());
+        } else {
+            desktop.put(packet.key(), packet.data());
         }
     }
 

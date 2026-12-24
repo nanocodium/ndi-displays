@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.block.ComputerBlockEntity;
+import dev.nano.ndidisplays.net.ComputerDesktopPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
@@ -72,6 +73,21 @@ public final class Computers {
         return e == null ? null : e.os;
     }
 
+    /** The player here did something on this computer, so it is theirs to show to the others. */
+    public static void touched(BlockPos pos) {
+        ComputerOS os = os(pos);
+        if (os != null) {
+            os.link.touch();
+        }
+    }
+
+    public static void receive(ComputerDesktopPacket msg) {
+        ComputerOS os = os(msg.pos());
+        if (os != null) { // one that is not running yet asks for everything when it starts
+            os.link.receive(msg.key(), msg.data(), msg.age());
+        }
+    }
+
     public static void close(BlockPos pos) {
         Entry e = COMPUTERS.remove(pos.immutable());
         if (e != null) {
@@ -115,6 +131,9 @@ public final class Computers {
                 shutdownEntry(e);
                 it.remove();
                 continue;
+            }
+            if (e.os != null) {
+                e.os.link.tick(mc.player != null && mc.player.getUUID().equals(e.be.getOwner()));
             }
             // Out of sight it only keeps painting for whoever receives it over NDI. What is open
             // on it stays open, so a timer is still right when someone comes back.

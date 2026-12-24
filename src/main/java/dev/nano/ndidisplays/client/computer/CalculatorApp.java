@@ -1,5 +1,6 @@
 package dev.nano.ndidisplays.client.computer;
 
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 import org.lwjgl.glfw.GLFW;
 
@@ -128,5 +129,26 @@ class CalculatorApp extends OsApp {
         if (KEYS.indexOf(key) >= 0) {
             press(key);
         }
+    }
+
+    @Override
+    void save(JsonObject to) {
+        to.addProperty("shown", shown);
+        to.addProperty("kept", kept == null ? "" : kept.toString());
+        to.addProperty("pending", String.valueOf(pending));
+        to.addProperty("fresh", fresh);
+    }
+
+    @Override
+    void load(JsonObject from, long shift) {
+        String number = from.get("shown").getAsString();
+        if (!number.equals("Error")) {
+            new BigDecimal(number); // refuses anything it could not count on with
+        }
+        shown = number;
+        String before = from.get("kept").getAsString();
+        kept = before.isEmpty() ? null : new BigDecimal(before);
+        pending = from.get("pending").getAsString().charAt(0);
+        fresh = from.get("fresh").getAsBoolean();
     }
 }

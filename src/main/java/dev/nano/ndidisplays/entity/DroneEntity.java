@@ -92,6 +92,7 @@ public class DroneEntity extends Entity {
     @Nullable
     private Vec3 homePos;
     private DronePhysics.RthPhase rthPhase = DronePhysics.RthPhase.NONE;
+    private int blockedClimbTicks;
     private boolean hasPilotInput;
     private int inputGrace;
     private float inputForward;
@@ -393,6 +394,7 @@ public class DroneEntity extends Entity {
             syncPath();
         }
         rthPhase = DronePhysics.RthPhase.CLIMB;
+        blockedClimbTicks = 0;
         entityData.set(FLYING, true);
         entityData.set(FLIGHT_STATE, DronePhysics.FlightState.RTH.ordinal());
         if (player != null) {
@@ -507,7 +509,8 @@ public class DroneEntity extends Entity {
         DronePhysics.StepResult res = DronePhysics.step(new DronePhysics.StepInput(
                 position(), velocity, heading(), bodyPitch(), bodyRoll(), rotorRpm(),
                 isFlying(), onGround(), piloted, inputBrake,
-                forward, strafe, vertical, getMaxSpeed(), mode, homePos, rthPhase));
+                forward, strafe, vertical, getMaxSpeed(), mode, homePos, rthPhase,
+                blockedClimbTicks));
 
         rthPhase = res.rthPhase();
         velocity = res.velocity();
@@ -532,6 +535,9 @@ public class DroneEntity extends Entity {
         move(MoverType.SELF, stepMove);
         Vec3 actualMove = position().subtract(prevPos);
         setDeltaMovement(velocity.scale(1.0 / 20.0));
+        boolean climbBlocked = rthPhase == DronePhysics.RthPhase.CLIMB
+                && stepMove.y > 1e-4 && actualMove.y < stepMove.y * 0.1;
+        blockedClimbTicks = climbBlocked ? blockedClimbTicks + 1 : 0;
         if (horizontalCollision) {
             // Smooth wall-sliding: zero only the blocked axis instead of stalling diagonal motion.
             double vx = Math.abs(stepMove.x) > 1e-4 && Math.abs(actualMove.x) < Math.abs(stepMove.x) * 0.4

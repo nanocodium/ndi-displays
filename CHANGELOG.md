@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The computer's NDI source showed a different desktop** than the player at the computer had in front of them. Every player's game ran its own copy, and the machine that sends NDI sent its own.
 - The NDI button on a computer says so when this game is not the one that sends NDI.
 - The project also builds in a git worktree next to a local Theatrical checkout.
+- **Drone**: return to home started from a hover flew straight back without climbing to its safe height first. Under a ceiling it goes on home at the height it could reach, where it could get stuck pushing upwards.
 - **1U NDI Router**: its menu closed again the moment it opened.
 - Small leftovers of a world stayed in memory after leaving it (Active Cam positions, LED walls under a shader pack), and a video stream that went from 4K to a small picture kept its 4K buffers.
 - Settings changed in quick succession could be lost again when the config file was read back.

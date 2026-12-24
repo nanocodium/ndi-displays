@@ -27,6 +27,12 @@ public final class DronePhysics {
         NONE, CLIMB, TRANSIT, DESCEND
     }
 
+    /** Climb ticks in a row held back by something overhead before return-to-home goes on at that height. */
+    public static final int RTH_CLIMB_STALL_TICKS = 8;
+
+    /**
+     * @param blockedClimbTicks return-to-home climb ticks in a row that moved up but gained no height
+     */
     public record StepInput(
             Vec3 pos,
             Vec3 velocity,
@@ -44,7 +50,17 @@ public final class DronePhysics {
             float maxSpeed,
             DroneFlightControl.FlightMode mode,
             @Nullable Vec3 homePos,
-            RthPhase rthPhase) {
+            RthPhase rthPhase,
+            int blockedClimbTicks) {
+
+        /** A step with nothing in the way of the climb. */
+        public StepInput(Vec3 pos, Vec3 velocity, float headingDeg, float bodyPitch, float bodyRoll,
+                float rotorRpm, boolean flying, boolean onGround, boolean piloted, boolean braking,
+                float forward, float strafe, float vertical, float maxSpeed,
+                DroneFlightControl.FlightMode mode, @Nullable Vec3 homePos, RthPhase rthPhase) {
+            this(pos, velocity, headingDeg, bodyPitch, bodyRoll, rotorRpm, flying, onGround, piloted, braking,
+                    forward, strafe, vertical, maxSpeed, mode, homePos, rthPhase, 0);
+        }
     }
 
     public record StepResult(
@@ -101,8 +117,9 @@ public final class DronePhysics {
 
             switch (rthPhase) {
                 case CLIMB -> {
-                    // Under a ceiling the climb stalls: carry on at the height reached.
-                    boolean stalled = flying && pos.y > home.y + 1.0 && Math.abs(velocity.y) < 0.01;
+                    // Under a ceiling the climb stalls: carry on at the height reached. Speed says nothing
+                    // here: a hovering drone has none yet, and one pushing at a ceiling keeps its own.
+                    boolean stalled = in.blockedClimbTicks >= RTH_CLIMB_STALL_TICKS;
                     if (pos.y >= home.y + 5.6 || stalled) {
                         rthPhase = RthPhase.TRANSIT;
                     } else {

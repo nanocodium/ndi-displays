@@ -86,6 +86,7 @@ def projector_body(m):
                 m.box("void", 1.85 + k * 2.3, 3.15 + r * 1.6, 15.76, 3.15 + k * 2.3, 3.75 + r * 1.6, 15.8, 0)
         for k in range(14):
             m.slab("void", "z", (11.9, 2.2 + k * 0.44), 4.6, 0.24, 0.1, 15.72, 15.77, 0)
+    m.text("print", "SDI IN", (2.0, 7.95, 15.77), 0.34, "south")
     for k in range(2):
         m.hdmi((3.4 + k * 3.2, 6.45, 15.77), 1.1, word="HDMI %d" % (k + 1))
     for x in (1.3, 13.9):
@@ -93,48 +94,170 @@ def projector_body(m):
             m.screw((x, y, 15.75), "z", 1, 0.17)
 
 
+# The body swings about this point of its own drawing, at this size, so that it clears the mount at any tilt.
+BODY_PIVOT, BODY_SCALE = (7.66, 5.28, 8.0), 0.8
+STAND_Y, HUNG_Y = 9.2, 6.2      # height of the tilt axle; also in ProjectorBlockEntity
+
+
+def projector_yoke(m, axle, foot, way):
+    """Two arms from a bar on the turntable to the tilt axle. way: up from the stand or down from the frame."""
+    m.cyl("plastic", "y", (8, 0, 8), 2.9, *sorted((foot - way * 0.45, foot)), 48, 0.05)
+    m.slab("alu_dark", "y", (8, 8), 13.9, 3.4, 0.5, *sorted((foot, foot + way * 0.6)), 0.08)
+    end = axle + way * 1.9
+    for s in (-1, 1):
+        x0, x1 = sorted((8 + s * 6.25, 8 + s * 6.95))
+        m.slab("alu_dark", "x", ((foot + end) / 2, 8), abs(end - foot), 3.4, 1.2, x0, x1, 0.1)
+        m.cyl("steel", "x", (0, axle, 8), 0.9, *sorted((8 + s * 6.0, 8 + s * 6.3)), 28, 0)
+        m.cyl("plastic", "x", (0, axle, 8), 1.25, *sorted((8 + s * 6.9, 8 + s * 7.3)), 32, 0.1)
+        m.screw((8 + s * 7.3, axle, 8), "x", s, 0.4)
+        with m.details():
+            m.ring("print_dim", "x", (0, axle, 8), 1.36, 1.44, *sorted((8 + s * 6.9, 8 + s * 6.97)), 40, 0)
+            for k in range(-3, 4):
+                a = math.pi / 2 * (1 - way) + math.radians(k * 15)
+                m.cyl("print", "x", (0, axle - 1.62 * math.cos(a), 8 + 1.62 * math.sin(a)), 0.05, *sorted((8 + s * 6.9, 8 + s * 6.97)), 8, 0)
+
+
 def projector():
-    m = Model("venue_projector")
-    projector_body(m)
-    for x in (2.0, 13.3):
-        for z in (4.2, 14.3):
-            m.cyl("alu", "y", (x, 0, z), 0.42, 0.3, 0.95, 20)
-            m.cyl("rubber", "y", (x, 0, z), 0.62, 0.0, 0.34, 24, 0.08)
-    for x in (4.4, 10.9):
-        m.tube("alu", [(x, 9.7, 6.8), (x, 10.5, 7.1), (x, 10.5, 9.4), (x, 9.7, 9.7)], 0.2, 10, 5)
-    m.finish()
-    model_json("projector", "venue_projector", "venue_projector_atlas", 0.62)
-
-
-def projector_hung():
-    """Flown in a frame. A box truss's bottom tubes run near the sides of its block, so a clamp in each
-    corner holds it whichever way it runs; the swivel bodies are round for the same reason."""
-    m = Model("venue_projector_hung")
-    projector_body(m)
+    """The mount stays, the yoke on it pans and the body in the yoke tilts: each a part the renderer turns."""
+    m = Model("venue_projector", 2048)
+    m.part("body")
+    with m.at(move=(8 - BODY_PIVOT[0], STAND_Y - BODY_PIVOT[1], 8 - BODY_PIVOT[2]), around=BODY_PIVOT, scale=BODY_SCALE):
+        projector_body(m)
+        for x in (4.4, 10.9):
+            m.tube("alu", [(x, 9.7, 6.8), (x, 10.5, 7.1), (x, 10.5, 9.4), (x, 9.7, 9.7)], 0.2, 10, 5)
+    m.part("yoke_stand", 40)
+    projector_yoke(m, STAND_Y, 1.35, 1)
+    m.part("stand", 80)
+    m.slab("powder", "y", (8, 8), 13.0, 13.0, 1.6, 0.25, 0.95, 0.12, 6)
+    for x in (2.8, 13.2):
+        for z in (2.8, 13.2):
+            m.cyl("rubber", "y", (x, 0, z), 0.75, 0.0, 0.3, 24, 0.06)
+            m.screw((x, 0.95, z), "y", 1, 0.3)
+    m.cyl("alu_dark", "y", (8, 0, 8), 3.5, 0.9, 1.1, 48, 0.04)
+    m.part("yoke_hung", 120)
+    projector_yoke(m, HUNG_Y, 14.05, -1)
+    # A box truss's bottom tubes run near the sides of its block, so a clamp in each corner holds the
+    # frame whichever way it runs; the swivel bodies are round for the same reason.
+    m.part("frame", 160)
     lo, hi = 1.68, 14.32
-    for x in (0.55, 14.8):
-        m.box("alu_dark", x - 0.16, 2.2, 5.4, x + 0.16, 13.7, 6.5, 0.06)
-        m.box("alu_dark", x - 0.16, 2.2, 12.4, x + 0.16, 13.7, 13.5, 0.06)
-        for z in (5.95, 12.95):
-            for y in (3.2, 8.2):
-                m.screw((x + (0.16 if x > 8 else -0.16), y, z), "x", 1 if x > 8 else -1, 0.28)
     for z in (lo, hi):
-        m.slab("alu_dark", "x", (13.9, z), 0.9, 0.9, 0.12, 0.35, 15.0, 0.06)
-    for x in (0.8, 14.55):
-        m.slab("alu_dark", "z", (x, 13.9), 0.8, 0.8, 0.12, lo, hi, 0.06)
+        m.slab("alu_dark", "x", (14.95, z), 0.8, 0.9, 0.12, 0.6, 15.4, 0.06)
+    for x in (lo, hi):
+        m.slab("alu_dark", "z", (x, 14.95), 0.8, 0.8, 0.12, lo, hi, 0.06)
+    m.slab("alu_dark", "z", (8, 14.95), 3.0, 0.7, 0.12, lo, hi, 0.06)
+    m.slab("alu_dark", "x", (14.95, 8), 0.7, 3.0, 0.12, lo, hi, 0.06)
+    m.cyl("alu_dark", "y", (8, 0, 8), 3.5, 14.3, 15.4, 48, 0.06)
     for x in (lo, hi):
         for z in (lo, hi):
-            m.cyl("steel", "y", (x, 0, z), 0.3, 14.2, 16.0, 16)
+            m.cyl("steel", "y", (x, 0, z), 0.3, 14.3, 16.0, 16)
             m.cyl("steel", "y", (x, 0, z), 0.62, 14.3, 14.6, 6, 0.04)
             m.cyl("alu", "y", (x, 0, z), 1.35, 15.75, 19.0, 28, 0.22)
             with m.details():
                 m.cyl("void", "y", (x, 0, z), 1.37, 17.4, 17.5, 28, 0)
             out = -1 if x < 8 else 1
-            m.cyl("steel", "x", (0, 16.5, z), 0.16, x + out * 1.2, x + out * 1.65, 12)
-            m.box("steel", x + out * 1.45, 16.0, z - 0.1, x + out * 1.62, 17.0, z + 0.1, 0.04)
-    m.tube("steel", [(7.6, 13.9, lo), (7.2, 12.4, 3.0), (7.6, 10.6, 5.2), (7.6, 9.8, 6.4)], 0.09, 6)     # safety bond
-    m.finish()
-    model_json("projector_hung", "venue_projector_hung", "venue_projector_hung_atlas", 0.5)
+            m.cyl("steel", "x", (0, 16.5, z), 0.16, *sorted((x + out * 1.2, x + out * 1.65)), 12)
+            m.box("steel", *sorted((x + out * 1.45, x + out * 1.62))[:1], 16.0, z - 0.1, *sorted((x + out * 1.45, x + out * 1.62))[1:], 17.0, z + 0.1, 0.04)
+    m.finish("entity", far=0.3, outputs={
+        "venue_projector": (None, (0, 0, 0), 1, True),
+        "venue_projector_item": (["body", "yoke_stand", "stand"], (0, 0, 0), 1, False)})
+    m.finish_copy("venue_projector_atlas")
+    model_json("projector", "venue_projector_item", "venue_projector_atlas", 0.62, folder="item")
+
+
+def classroom_head(m):
+    """A small white projector, 45 x 13 x 37 cm, centred on (8, 8, 8)."""
+    x0, x1, y0, y1, z0, z1 = 4.2, 11.8, 6.75, 9.25, 4.9, 11.1
+    m.slab("plastic_white", "y", (8, 8), 7.6, 6.2, 1.0, y0, y1, 0.32, 8)
+    with m.details():
+        m.slab("plastic_grey", "y", (8, 8), 7.64, 6.24, 1.02, 7.25, 7.29, 0, 8)
+    # lens in its dark recess, left of the middle seen from behind
+    lx = 6.55
+    m.slab("gloss", "z", (lx, 8.05), 2.3, 1.7, 0.2, z0 - 0.05, z0 + 0.1, 0.03)
+    m.ring("plastic", "z", (lx, 8.05, 0), 0.62, 0.78, z0 - 0.22, z0 + 0.1, 40, 0.04)
+    m.lathe("lens", "z", (lx, 8.05, 0), [(0.64, z0 - 0.08), (0.45, z0 - 0.14), (0.2, z0 - 0.17), (0.0001, z0 - 0.18)], 40, False)
+    with m.details():
+        for r, d in ((0.52, 0.125), (0.36, 0.155), (0.2, 0.175)):
+            m.ring("lens_coat", "z", (lx, 8.05, 0), r * 0.9, r, z0 - d - 0.02, z0 - d, 40, 0)
+        # exhaust louvres round the other front corner, and down that side
+        for k in range(6):
+            m.slab("void", "z", (10.05, 7.2 + k * 0.32), 1.9, 0.17, 0.05, z0 - 0.02, z0 + 0.02, 0)
+            m.box("void", x1 - 0.02, 7.12 + k * 0.32, 6.3, x1 + 0.02, 7.29 + k * 0.32, 8.6, 0)
+            m.box("void", x0 - 0.02, 7.12 + k * 0.32, 7.4, x0 + 0.02, 7.29 + k * 0.32, 9.8, 0)
+        # lens shutter slide, keys and lamps on the lid
+        m.slab("plastic_grey", "y", (lx, 5.75), 2.2, 0.5, 0.15, y1 - 0.02, y1 + 0.02, 0)
+        m.slab("plastic_white", "y", (lx + 0.5, 5.75), 0.7, 0.36, 0.1, y1, y1 + 0.04, 0)
+        for r in range(2):
+            for k in range(4):
+                m.slab("plastic_grey", "y", (5.3 + k * 0.55, 9.3 + r * 0.55), 0.4, 0.32, 0.1, y1 - 0.02, y1 + 0.03, 0)
+        for k, g in enumerate(("glow_blue", "glow_green", "glow_amber")):
+            m.cyl(g, "y", (10.2 + k * 0.4, 0, 5.6), 0.07, y1 - 0.01, y1 + 0.03, 12, 0)
+        # inputs at the back
+        m.slab("plastic", "z", (7.0, 8.0), 4.6, 1.5, 0.15, z1 - 0.02, z1 + 0.02, 0)
+        for k in range(3):
+            m.box("steel", 5.0 + k * 0.9, 7.8, z1, 5.6 + k * 0.9, 8.1, z1 + 0.04, 0)
+            m.box("void", 5.06 + k * 0.9, 7.86, z1 + 0.02, 5.54 + k * 0.9, 8.04, z1 + 0.05, 0)
+        m.box("blue", 7.9, 7.7, z1, 8.9, 8.15, z1 + 0.05, 0)
+        m.box("void", 9.9, 7.5, z1 - 0.02, 11.0, 8.4, z1 + 0.03, 0)
+    m.text("plastic_grey", "LUMO", (8.3, 7.9, z0), 0.55, "north")
+    m.text("plastic_grey", "3600 lm  WXGA", (10.4, 8.95, z0), 0.2, "north")
+    m.text("plastic_grey", "LUMO", (8.6, y1, 7.6), 0.8, "up")
+    for x in (5.2, 10.8):
+        for z in (6.0, 10.2):
+            m.cyl("plastic_grey", "y", (x, 0, z), 0.3, y0 - 0.12, y0 + 0.05, 18, 0.03)
+
+
+def classroom_joint(m, way):
+    """Fork that pans under the pole (way 1: up to it) or on the table stand (-1); axle at y 8."""
+    m.cyl("powder", "y", (8, 0, 8), 1.15, *sorted((8 + way * 1.15, 8 + way * 1.6)), 40, 0.1)
+    for s in (-1, 1):
+        m.slab("powder", "x", (8 + way * 0.35, 8), 1.75, 0.9, 0.4, *sorted((8 + s * 0.6, 8 + s * 0.82)), 0.04)
+        m.cyl("steel", "x", (0, 8, 8), 0.22, *sorted((8 + s * 0.8, 8 + s * 0.98)), 6, 0.02)
+    m.cyl("plastic", "x", (0, 8, 8), 0.5, 8.9, 9.15, 20, 0.05)       # tilt lock
+
+
+def classroom_bracket(m, way):
+    """Four-legged spider plate bolted to the case, with the ear the axle goes through."""
+    face = 8 - way * 0.9
+    m.cyl("powder", "x", (0, 8, 8), 0.42, 7.45, 8.55, 28, 0.04)
+    m.box("powder", 7.5, *[v for v in (min(face, 8),)], 7.6, 8.5, max(face, 8), 8.4, 0.05)
+    m.slab("powder", "y", (8, 8), 2.6, 2.2, 0.4, *sorted((face, face + way * 0.18)), 0.05)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            y = face + way * 0.1
+            m.tube("powder", [(8 + sx * 0.9, y, 8 + sz * 0.7), (8 + sx * 2.7, y, 8 + sz * 2.1)], 0.13, 8)
+            m.cyl("steel", "y", (8 + sx * 2.7, 0, 8 + sz * 2.1), 0.27, *sorted((face, face + way * 0.28)), 16, 0.03)
+
+
+def classroom_projector():
+    """Parts meet at the tilt axle, y 8 in the file. pole_* are a block long and stretched to the drop."""
+    m = Model("classroom_projector", 1024)
+    m.part("head")
+    classroom_head(m)
+    for k, (tail, way) in enumerate((("hung", 1), ("stand", -1))):
+        m.part("bracket_" + tail, 20 + k * 40)
+        classroom_bracket(m, way)
+        m.part("joint_" + tail, 40 + k * 40)
+        classroom_joint(m, way)
+    m.part("base", 100)
+    m.cyl("rubber", "y", (8, 0, 8), 2.7, 0.0, 0.12, 48, 0.02)
+    m.lathe("powder", "y", (8, 0, 8), [(2.8, 0.1), (2.8, 0.3), (2.5, 0.45), (0.8, 0.6), (0.6, 0.9), (0.6, 2.1)], 48)
+    m.part("canopy", 120)
+    m.lathe("steel", "y", (8, 0, 8), [(1.9, 16.0), (1.9, 15.85), (1.6, 15.6), (1.0, 15.45)], 48)
+    for a in (45, 135, 225, 315):
+        m.screw((8 + 1.45 * math.cos(math.radians(a)), 15.62, 8 + 1.45 * math.sin(math.radians(a))), "y", -1, 0.16)
+    m.part("pole_outer", 140)
+    m.cyl("powder", "y", (8, 0, 8), 0.72, 0, 16, 32, 0)
+    m.part("pole_inner", 160)
+    m.cyl("powder", "y", (8, 0, 8), 0.56, 0, 16, 32, 0)
+    m.part("clamp", 180)
+    m.ring("powder", "y", (8, 0, 8), 0.56, 0.95, 7.6, 8.4, 32, 0.05)
+    m.cyl("steel", "x", (0, 8, 8), 0.14, 8.9, 9.5, 12)
+    m.cyl("plastic", "x", (0, 8, 8), 0.4, 9.4, 9.75, 6, 0.05)
+    m.finish("entity", far=0.4, outputs={
+        "classroom_projector": (None, (0, 0, 0), 1, True),
+        "classroom_projector_item": (["head"], (0, 0, 0), 1.7, False)})
+    m.finish_copy("classroom_projector_atlas")
+    model_json("classroom_projector", "classroom_projector_item", "classroom_projector_atlas", 0.62, folder="item")
 
 
 def winch():
@@ -292,5 +415,5 @@ def track():
     model_json("camera_track_curve", gui=0.7)
 
 
-MODELS = {"projector": projector, "projector_hung": projector_hung, "winch": winch, "chain_hoist": chain_hoist,
+MODELS = {"projector": projector, "classroom_projector": classroom_projector, "winch": winch, "chain_hoist": chain_hoist,
           "chain_parts": chain_parts, "track": track}

@@ -3,6 +3,7 @@ package dev.nano.ndidisplays.client.gui;
 import dev.nano.ndidisplays.block.ProjectorBlock;
 import dev.nano.ndidisplays.block.ProjectorBlockEntity;
 import dev.nano.ndidisplays.client.ndi.NdiManager;
+import dev.nano.ndidisplays.client.render.AutoFit;
 import dev.nano.ndidisplays.net.NetworkHandler;
 import dev.nano.ndidisplays.net.UpdateProjectorConfigPacket;
 import net.minecraft.client.gui.GuiGraphics;
@@ -45,7 +46,7 @@ public class ProjectorConfigScreen extends NdiScreen {
     private float yaw;
     private float pitch;
     private float fov;
-    private int aspectIdx;
+    private float aspect;
     private float near;
     private float far;
     private float keystoneH;
@@ -56,6 +57,7 @@ public class ProjectorConfigScreen extends NdiScreen {
     private float feather;
     private boolean additive;
     private boolean showFrustum;
+    private float pole;
 
     /** Snapshot for Cancel: the configuration as it was when the desk was opened. */
     private final UpdateProjectorConfigPacket original;
@@ -63,6 +65,9 @@ public class ProjectorConfigScreen extends NdiScreen {
     private EditBox sourceBox;
     private NdiSourcePicker picker;
     private boolean committed;
+    /** What the last auto fit came to. */
+    private Component fitted;
+    private int fittedColour;
 
     public ProjectorConfigScreen(ProjectorBlockEntity projector) {
         super(Component.translatable("gui.ndidisplays.projector.title"));
@@ -73,7 +78,7 @@ public class ProjectorConfigScreen extends NdiScreen {
         this.yaw = projector.getYaw();
         this.pitch = projector.getPitch();
         this.fov = projector.getFov();
-        this.aspectIdx = closestAspect(projector.getAspect());
+        this.aspect = projector.getAspect();
         this.near = projector.getNear();
         this.far = projector.getFar();
         this.keystoneH = projector.getKeystoneH();
@@ -84,18 +89,20 @@ public class ProjectorConfigScreen extends NdiScreen {
         this.feather = projector.getFeather();
         this.additive = projector.isAdditive();
         this.showFrustum = projector.showFrustum();
+        this.pole = projector.getPole();
         this.original = snapshot();
     }
 
     private UpdateProjectorConfigPacket snapshot() {
         return new UpdateProjectorConfigPacket(projector.getBlockPos(), source, pattern, yaw,
-                pitch, fov, ASPECTS[aspectIdx], near, far, keystoneH, keystoneV, shiftH, shiftV,
-                brightness, feather, additive, showFrustum);
+                pitch, fov, aspect, near, far, keystoneH, keystoneV, shiftH, shiftV,
+                brightness, feather, additive, showFrustum, pole);
     }
 
     /** Live preview: push the working copy into the client block entity every change. */
     private void preview() {
-        projector.applyConfig(source, pattern, yaw, pitch, fov, ASPECTS[aspectIdx], near, far,
+        projector.setPole(pole);
+        projector.applyConfig(source, pattern, yaw, pitch, fov, aspect, near, far,
                 keystoneH, keystoneV, shiftH, shiftV, brightness, feather, additive, showFrustum);
     }
 
@@ -151,16 +158,13 @@ public class ProjectorConfigScreen extends NdiScreen {
         addRenderableWidget(slider(left + col + gap, y, col, far,
                 ProjectorBlockEntity.MIN_FAR, ProjectorBlockEntity.MAX_FAR,
                 v -> far = (float) v, v -> String.format("Throw: %.0f m", v)));
-        addRenderableWidget(CycleButton.<Integer>builder(idx -> Component.literal("Aspect " + ASPECT_NAMES[idx]))
-                .withValues(range(ASPECTS.length))
-                .withInitialValue(aspectIdx)
-                .displayOnlyValue()
-                .create(left + 2 * (col + gap), y, col, 18,
-                        Component.translatable("gui.ndidisplays.projector.aspect"),
-                        (btn, val) -> {
-                            aspectIdx = val;
-                            preview();
-                        }));
+        addRenderableWidget(Button.builder(aspectName(), b -> {
+            int at = closestAspect(aspect);
+            // from a shape of its own, first to the nearest of the usual ones
+            aspect = Math.abs(ASPECTS[at] - aspect) > 0.005F ? ASPECTS[at] : ASPECTS[(at + 1) % ASPECTS.length];
+            b.setMessage(aspectName());
+            preview();
+        }).bounds(left + 2 * (col + gap), y, col, 18).build());
         y += 22;
 
         // ---- geometry correction
@@ -208,10 +212,59 @@ public class ProjectorConfigScreen extends NdiScreen {
         }).bounds(left + 2 * (col + gap), y, col, 18).build());
         y += 26;
 
+        int fit = left;
+        int right = left + col + gap;
+        int half = col;
+        if (projector.hasPole()) {
+            addRenderableWidget(slider(left, y + 1, col, pole,
+                    ProjectorBlockEntity.MIN_POLE, ProjectorBlockEntity.MAX_POLE,
+                    v -> pole = (float) v,
+                    v -> Component.translatable("gui.ndidisplays.projector.pole", String.format("%.2f", v)).getString()));
+            fit = left + col + gap;
+            right = fit + col + gap;
+            half = (col - gap) / 2;
+        }
+        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.projector.auto_fit"), b -> autoFit())
+                .tooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.ndidisplays.projector.auto_fit.tip")))
+                .bounds(fit, y, col, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.winch.apply"), b -> apply())
-                .bounds(cx - 132, y, 130, 20).build());
+                .bounds(right, y, half, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
-                .bounds(cx + 2, y, 130, 20).build());
+                .bounds(right + half + gap, y, half, 20).build());
+    }
+
+    private Component aspectName() {
+        int at = closestAspect(aspect);
+        return Component.literal("Aspect " + (Math.abs(ASPECTS[at] - aspect) > 0.005F
+                ? String.format("%.2f:1", aspect) : ASPECT_NAMES[at]));
+    }
+
+    /** Lines the picture up with the screen or wall in front. A preview like any other change. */
+    private void autoFit() {
+        AutoFit.Fit fit = AutoFit.find(projector);
+        if (fit == null) {
+            fitted = Component.translatable("gui.ndidisplays.projector.fit.none");
+            fittedColour = 0xFFE06060;
+            return;
+        }
+        yaw = fit.yaw();
+        pitch = fit.pitch();
+        fov = fit.fov();
+        aspect = fit.aspect();
+        near = fit.near();
+        far = fit.far();
+        keystoneH = fit.keystoneH();
+        keystoneV = fit.keystoneV();
+        shiftH = fit.shiftH();
+        shiftV = fit.shiftV();
+        boolean good = fit.error() < 0.01;
+        fitted = good ? Component.translatable(fit.onScreen() ? "gui.ndidisplays.projector.fit.screen"
+                        : "gui.ndidisplays.projector.fit.wall")
+                : Component.translatable("gui.ndidisplays.projector.fit.rough", Math.max(1, Math.round(fit.error() * 100)));
+        fittedColour = good ? 0xFF60D060 : 0xFFE0B040;
+        preview();
+        rebuildWidgets();
     }
 
     private AbstractSliderButton slider(int x, int y, int w, double initial, double min,
@@ -226,8 +279,8 @@ public class ProjectorConfigScreen extends NdiScreen {
         committed = true;
         NetworkHandler.CHANNEL.sendToServer(new UpdateProjectorConfigPacket(
                 projector.getBlockPos(), sourceBox.getValue().trim(), pattern, yaw, pitch, fov,
-                ASPECTS[aspectIdx], near, far, keystoneH, keystoneV, shiftH, shiftV, brightness,
-                feather, additive, showFrustum));
+                aspect, near, far, keystoneH, keystoneV, shiftH, shiftV, brightness,
+                feather, additive, showFrustum, pole));
         onClose();
     }
 
@@ -235,6 +288,7 @@ public class ProjectorConfigScreen extends NdiScreen {
     public void onClose() {
         if (!committed) {
             // Cancel: undo the live preview so the projector is exactly as found.
+            projector.setPole(original.pole());
             projector.applyConfig(original.source(), original.pattern(), original.yaw(),
                     original.pitch(), original.fov(), original.aspect(), original.near(),
                     original.far(), original.keystoneH(), original.keystoneV(),
@@ -266,8 +320,12 @@ public class ProjectorConfigScreen extends NdiScreen {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF);
         int left = width / 2 - 200;
-        graphics.drawString(font, "Changes preview live — walk the beam while you trim.",
-                left, height - 28, 0xFF9AA4AC, false);
+        if (fitted != null) {
+            graphics.drawString(font, fitted, left, height - 28, fittedColour, false);
+        } else {
+            graphics.drawString(font, "Changes preview live — walk the beam while you trim.",
+                    left, height - 28, 0xFF9AA4AC, false);
+        }
         graphics.drawString(font, NdiManager.getStatus(), left, height - 16,
                 NdiManager.isAvailable() ? 0x60D060 : 0xE06060);
         if (picker != null) {

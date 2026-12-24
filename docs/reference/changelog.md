@@ -9,6 +9,10 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Added
 
+- **Performance modes** on the options page and in the config: Low, Medium, High and Ultra, with single settings for models, LED pixels, projector beams and projector shadows. High is how it looked before.
+- **Auto Fit** in the projector menu. It fits the picture to the projection screen in front of the lens, or squares it up on a flat wall, and says how close it got.
+- **[Classroom Projector](/blocks/classroom-projector)** (`classroom_projector`). A small white projector. Under a ceiling it hangs on a telescopic pole, 0.35 to 4 m long, set in its menu. On a table or floor it sits on a small stand.
+- **Projectors turn on their mount.** Pan turns the yoke and tilt swings the projector in it, standing or hung, and the light follows the lens. Before, only the light moved. A cable in the SDI socket on its back moves with it.
 - **[Motorised Projection Screen](/blocks/projection-screen)** (`projection_screen`). A drop-down screen for the projector, hung under a ceiling or truss or fixed to a wall: motor case, white cloth with a black mask, tension cables and a weighted bar. Width (1 to 24 m), shape, speed and lower limit are set in its menu. The projector's picture stays on the cloth while it moves, and a lowered screen keeps the light off what is behind it. Redstone lowers and raises it.
 - **[Projection Screen Remote](/items/screen-remote)** (`screen_remote`). Pair up to 16 screens by right-clicking them, then send them up or down, or stop them on the way.
 - **Server relay** for NDI, so NDI Bridge is no longer needed. The picture travels over the normal Minecraft connection: a player on another network, or with no NDI runtime, still sees a wall's source. The feeder is the dedicated server itself when it sits on the source's LAN, or a player who shares their sources (`relay.share` in the client config). Frames are JPEG at up to 960 px / 30 fps (`config/ndidisplays-relay.toml`), about 2.5 MB/s per viewer for moving video at full size. Every player acknowledges each frame, and a link that cannot keep up gets the same frame rate at a smaller, softer picture instead of falling behind. Relayed sources appear in the source picker. The options page has the relay mode and sharing switches.
@@ -28,6 +32,9 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Changed
 
+- **Less memory**: the big model textures are only loaded once something wearing them is seen, which saved about 240 MB of RAM in a test world without any. A projector's shadows take about half the graphics memory they did.
+- **Projectors are lighter on the frame rate.** The lit surfaces stay on the graphics card instead of being laid out again every frame, and the beam does its smoke with a lookup.
+- **The projector's beam** is drawn anew. It looks like a real projector in haze: shafts of light fan out from a white-hot lens, fade along the way and catch wisps of drifting smoke. The steps and stripes are gone, and white light stays white instead of turning green and pink.
 - **Much less lag.**
   - Cameras draw only what they can see from where they stand, and skip what is hidden behind walls.
   - Cameras, drones, Active Cams, switchers and computers cost next to nothing while nothing shows their picture.
@@ -56,6 +63,13 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Fixed
 
+- **1U NDI Router**: its menu closed again the moment it opened.
+- Small leftovers of a world stayed in memory after leaving it (Active Cam positions, LED walls under a shader pack), and a video stream that went from 4K to a small picture kept its 4K buffers.
+- Settings changed in quick succession could be lost again when the config file was read back.
+- **Projector**: with lens shift, the beam and the guide lines went the wrong way and part of the picture could be missing.
+- **Active Cam desk**: a damaged or forged control message can no longer leave the camera pointing nowhere.
+- **Projection screen**: the picture no longer shows on the back of the cloth.
+- **Projector**: the light comes out of the lens glass instead of the middle of the block. Pictures already lined up shift a little and change size slightly, so they may need a trim.
 - **Relayed video plays at full frame rate on a home connection.** It used to show one frame every second or so, seconds late, and held up the player's other game packets with it. Each frame was a fixed ~80 KB at 30 fps, about 20 Mbit/s per player, and the server only checked Netty's 64 KB send limit, so frames piled up in the system's buffers. Now every frame is acknowledged; a link sends the next one only while it has no queue, and the frame size follows what the slowest links can take (quality first, then width, never under 320 px). In a model of a 10 Mbit/s link with 40 ms ping: 14 fps 3.7 s late before, 29 fps 0.1 s late now; at 2 Mbit/s: 3 fps 13 s late before, 24 fps 0.3 s late now. Client and server must both have this version.
 - A projector's beam in front of an LED wall could be missing, depending on where they stood.
 - **NDI 6 on Windows is found.** With only NDI 6 installed, the mod said the NDI runtime was missing, because the library it uses looks for NDI 5 alone. It now also finds NDI 6, the usual install folders, and a runtime installed while the launcher was open. When NDI does not start, the log gives the real reason.

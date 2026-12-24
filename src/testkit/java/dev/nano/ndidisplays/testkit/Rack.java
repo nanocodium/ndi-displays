@@ -119,8 +119,11 @@ final class Rack {
             e.ticks(4);
 
             String before = settings(e).toString();
+            Cables.press(e, e.server(() -> point(e, 0.59, 0.0436, 0.19)), -1.6, false);
+            e.check(e.client(() -> e.mc.screen instanceof RouterConfigScreen), "its menu does not open a second time");
             e.server(() -> Scenarios.level(e).destroyBlock(RACK, true));
             e.ticks(6);
+            e.check(e.client(() -> e.mc.screen == null), "its menu stays open when the rack is gone");
             boolean kept = e.server(() -> Scenarios.level(e).getEntitiesOfClass(ItemEntity.class, new AABB(RACK).inflate(6),
                     i -> has(i.getItem(), before)).size() == 1);
             e.check(kept, "breaking the rack lost the router or what it was set to");

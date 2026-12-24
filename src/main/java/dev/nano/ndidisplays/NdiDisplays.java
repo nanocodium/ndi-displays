@@ -227,13 +227,24 @@ public class NdiDisplays {
                     .noOcclusion()
                     .lightLevel(state -> 0)));
 
+    /** The small white one: on a telescopic pole under the ceiling, or on a table stand. */
+    public static final RegistryObject<Block> CLASSROOM_PROJECTOR = BLOCKS.register("classroom_projector",
+            () -> new dev.nano.ndidisplays.block.ClassroomProjectorBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.SNOW)
+                    .strength(1.0F)
+                    .sound(SoundType.METAL)
+                    .noOcclusion()));
+
+    public static final RegistryObject<Item> CLASSROOM_PROJECTOR_ITEM = ITEMS.register("classroom_projector",
+            () -> new BlockItem(CLASSROOM_PROJECTOR.get(), new Item.Properties()));
+
     public static final RegistryObject<Item> PROJECTOR_ITEM = ITEMS.register("projector",
             () -> new BlockItem(PROJECTOR.get(), new Item.Properties()));
 
     public static final RegistryObject<BlockEntityType<dev.nano.ndidisplays.block.ProjectorBlockEntity>> PROJECTOR_BE =
             BLOCK_ENTITIES.register("projector",
                     () -> BlockEntityType.Builder.of(dev.nano.ndidisplays.block.ProjectorBlockEntity::new,
-                            PROJECTOR.get()).build(null));
+                            PROJECTOR.get(), CLASSROOM_PROJECTOR.get()).build(null));
 
     /** Motorised drop-down screen for the projector, with its radio handset. */
     public static final RegistryObject<Block> PROJECTION_SCREEN = BLOCKS.register("projection_screen",
@@ -599,6 +610,7 @@ public class NdiDisplays {
                         output.accept(ROUND_SCREEN_ITEM.get());
                         output.accept(SPHERE_SCREEN_ITEM.get());
                         output.accept(PROJECTOR_ITEM.get());
+                        output.accept(CLASSROOM_PROJECTOR_ITEM.get());
                         output.accept(PROJECTION_SCREEN_ITEM.get());
                         output.accept(SCREEN_REMOTE_ITEM.get());
                         output.accept(CURVED_SCREEN_ITEM.get());
@@ -700,6 +712,7 @@ public class NdiDisplays {
         ENTITIES.register(modBus);
         NetworkHandler.init();
         // Concert Stage Craft chain hoists draw their hook onto the LED bumper's shackle
+        modBus.addListener(ClientConfig::onReload);
         modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent e) ->
                 e.enqueueWork(dev.nano.ndidisplays.compat.concertstage.CscHoists::init));
         modBus.addListener((net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent e) ->

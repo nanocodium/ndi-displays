@@ -19,7 +19,8 @@ public class NdiOptionsScreen extends NdiScreen {
 
     private final Screen parent;
     private RangeSlider rangeSlider;
-    private ClientConfig.ModelQuality quality = ClientConfig.modelQuality();
+    /** What the textures in use were loaded with. */
+    private final int textures = ClientConfig.modelQuality().divisor;
 
     public NdiOptionsScreen(Screen parent) {
         super(Component.translatable("gui.ndidisplays.options.title"));
@@ -44,29 +45,11 @@ public class NdiOptionsScreen extends NdiScreen {
                         }));
         y += 36;
 
-        addRenderableWidget(CycleButton.<ClientConfig.ModelQuality>builder(q -> Component.translatable(
-                        "gui.ndidisplays.options.quality." + q.name().toLowerCase(java.util.Locale.ROOT)))
-                .withValues(ClientConfig.ModelQuality.values())
-                .withInitialValue(quality)
-                .withTooltip(q -> Tooltip.create(Component.translatable("gui.ndidisplays.options.quality.tip")))
-                .create(left, y, 158, 20, Component.translatable("gui.ndidisplays.options.quality"),
-                        (b, q) -> quality = q));
-        addRenderableWidget(CycleButton.onOffBuilder(ClientConfig.LED_PIXELS.get())
-                .withTooltip(on -> Tooltip.create(Component.translatable("gui.ndidisplays.options.pixels.tip")))
-                .create(left + 162, y, 158, 20, Component.translatable("gui.ndidisplays.options.pixels"),
-                        (b, on) -> {
-                            ClientConfig.LED_PIXELS.set(on);
-                            ClientConfig.SPEC.save();
-                        }));
-        y += 24;
-        addRenderableWidget(CycleButton.onOffBuilder(ClientConfig.PROJECTOR_BEAM.get())
-                .withTooltip(on -> Tooltip.create(Component.translatable("gui.ndidisplays.options.beam.tip")))
-                .create(left, y, 320, 20, Component.translatable("gui.ndidisplays.options.beam"),
-                        (b, on) -> {
-                            ClientConfig.PROJECTOR_BEAM.set(on);
-                            ClientConfig.SPEC.save();
-                        }));
-        y += 24;
+        addRenderableWidget(PerformanceScreen.modeButton(left, y, 158, () -> { }));
+        addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.options.performance.open"),
+                b -> minecraft.setScreen(new PerformanceScreen(this)))
+                .bounds(left + 162, y, 158, 20).build());
+        y += 26;
         addRenderableWidget(CycleButton.<ClientConfig.RelayMode>builder(
                         m -> Component.translatable("gui.ndidisplays.options.relay_mode." + m.name().toLowerCase(java.util.Locale.ROOT)))
                 .withValues(ClientConfig.RelayMode.values())
@@ -115,9 +98,7 @@ public class NdiOptionsScreen extends NdiScreen {
         if (minecraft != null) {
             minecraft.setScreen(parent);
             // Textures are only shrunk while they load, so a new quality means loading them again.
-            if (quality != ClientConfig.modelQuality()) {
-                ClientConfig.MODEL_QUALITY.set(quality);
-                ClientConfig.SPEC.save();
+            if (textures != ClientConfig.modelQuality().divisor) {
                 minecraft.reloadResourcePacks();
             }
         }

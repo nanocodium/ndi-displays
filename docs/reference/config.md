@@ -22,13 +22,28 @@ See [Multiplayer](/guide/multiplayer).
 
 ## `[graphics]`
 
-For slower machines. All three are also on the options page.
+For slower and stronger machines. All of it is also on the options page.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `modelQuality` | `HIGH` | Texture detail of the mod's models. `MEDIUM` needs a quarter of the video memory, `LOW` a sixteenth. |
+| `performance` | `CUSTOM` | `LOW`, `MEDIUM`, `HIGH` or `ULTRA` sets everything below at once, and the keys below are ignored. `CUSTOM` uses them. |
+| `modelQuality` | `HIGH` | Texture detail of the mod's models. `MEDIUM` needs a quarter of the video memory, `LOW` a sixteenth. `ULTRA` keeps distant models in full detail for longer. |
 | `ledPixels` | `true` | Draw every single LED of walls, floors and tiles. Off shows the plain picture, which is much lighter. |
 | `projectorBeam` | `true` | Show a projector's light in the air. |
+| `projectorBeamDetail` | `HIGH` | How finely that light is worked out, `LOW` to `ULTRA`. Counts most when standing in several beams. |
+| `projectorShadows` | `HIGH` | Sharpness of the shadows in a projector's light and how often they are redone, `LOW` to `ULTRA`. |
+
+What the modes set:
+
+| | `LOW` | `MEDIUM` | `HIGH` | `ULTRA` |
+|---|---|---|---|---|
+| `modelQuality` | `LOW` | `MEDIUM` | `HIGH` | `ULTRA` |
+| `ledPixels` | off | on | on | on |
+| `projectorBeam` | off | on | on | on |
+| `projectorBeamDetail` | – | `MEDIUM` | `HIGH` | `ULTRA` |
+| `projectorShadows` | `LOW` | `MEDIUM` | `HIGH` | `ULTRA` |
+
+Out of the box the keys add up to `HIGH`. The modes do not touch what cameras send: their size and frame rate are set on each camera.
 
 ## `[relay]`
 

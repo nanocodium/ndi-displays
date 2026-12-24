@@ -25,13 +25,44 @@ public final class ClientConfig {
 
     /** How sharp the textures of the mod's own models are. */
     public enum ModelQuality {
-        HIGH(1), MEDIUM(2), LOW(4);
+        ULTRA(1, 2.0), HIGH(1, 1.0), MEDIUM(2, 0.5), LOW(4, 0.25);
 
         /** Both sides of every large model texture are divided by this while it loads. */
         public final int divisor;
+        /** How far away models keep all their detail, against HIGH. */
+        public final double reach;
 
-        ModelQuality(int divisor) {
+        ModelQuality(int divisor, double reach) {
             this.divisor = divisor;
+            this.reach = reach;
+        }
+    }
+
+    public enum Detail {
+        LOW, MEDIUM, HIGH, ULTRA
+    }
+
+    /** All graphics settings in one. HIGH is what the single settings are out of the box. */
+    public enum Performance {
+        LOW(ModelQuality.LOW, false, false, Detail.LOW, Detail.LOW),
+        MEDIUM(ModelQuality.MEDIUM, true, true, Detail.MEDIUM, Detail.MEDIUM),
+        HIGH(ModelQuality.HIGH, true, true, Detail.HIGH, Detail.HIGH),
+        ULTRA(ModelQuality.ULTRA, true, true, Detail.ULTRA, Detail.ULTRA),
+        /** The single settings count. */
+        CUSTOM(null, true, true, null, null);
+
+        private final ModelQuality models;
+        private final boolean pixels;
+        private final boolean beam;
+        private final Detail beamDetail;
+        private final Detail shadows;
+
+        Performance(ModelQuality models, boolean pixels, boolean beam, Detail beamDetail, Detail shadows) {
+            this.models = models;
+            this.pixels = pixels;
+            this.beam = beam;
+            this.beamDetail = beamDetail;
+            this.shadows = shadows;
         }
     }
 
@@ -54,9 +85,12 @@ public final class ClientConfig {
     }
 
     public static final ForgeConfigSpec SPEC;
+    public static final ForgeConfigSpec.EnumValue<Performance> PERFORMANCE;
     public static final ForgeConfigSpec.EnumValue<ModelQuality> MODEL_QUALITY;
     public static final ForgeConfigSpec.BooleanValue LED_PIXELS;
     public static final ForgeConfigSpec.BooleanValue PROJECTOR_BEAM;
+    public static final ForgeConfigSpec.EnumValue<Detail> BEAM_DETAIL;
+    public static final ForgeConfigSpec.EnumValue<Detail> SHADOW_DETAIL;
     public static final ForgeConfigSpec.EnumValue<RelayMode> RELAY_MODE;
     public static final ForgeConfigSpec.EnumValue<ShareMode> RELAY_SHARE;
     public static final ForgeConfigSpec.EnumValue<BroadcastMode> BROADCAST_MODE;
@@ -132,9 +166,15 @@ public final class ClientConfig {
         builder.pop();
 
         builder.comment("How much work the mod's own models and screens are for this machine.").push("graphics");
+        PERFORMANCE = builder
+                .comment("Everything below at once: LOW for weak machines, MEDIUM, HIGH, ULTRA for strong ones.",
+                        "CUSTOM uses the single settings below; with any other value they are ignored.",
+                        "Reload the resource packs (F3+T) after changing it here by hand.")
+                .defineEnum("performance", Performance.CUSTOM);
         MODEL_QUALITY = builder
                 .comment("Texture detail of the cameras, winches, monitors and other models.",
                         "MEDIUM needs a quarter of the video memory of HIGH, LOW a sixteenth.",
+                        "ULTRA has HIGH's textures and draws distant models in full detail for longer.",
                         "Reload the resource packs (F3+T) after changing it here by hand.")
                 .defineEnum("modelQuality", ModelQuality.HIGH);
         LED_PIXELS = builder
@@ -144,6 +184,13 @@ public final class ClientConfig {
         PROJECTOR_BEAM = builder
                 .comment("Show a projector's light in the air between its lens and the wall.")
                 .define("projectorBeam", true);
+        BEAM_DETAIL = builder
+                .comment("How finely that light is worked out. Counts most when standing in several beams.")
+                .defineEnum("projectorBeamDetail", Detail.HIGH);
+        SHADOW_DETAIL = builder
+                .comment("How sharp the shadows in a projector's light are, and how often they are redone.",
+                        "Each time the world is drawn once more from the projector.")
+                .defineEnum("projectorShadows", Detail.HIGH);
         builder.pop();
 
         builder.comment("NDI relay through the Minecraft server (no NDI Bridge needed).",
@@ -202,9 +249,114 @@ public final class ClientConfig {
         SPEC = builder.build();
     }
 
+    /**
+     * What was set in the last moments. The file is written with every single value, and Forge reads it
+     * back on a thread of its own when it sees that: a value set meanwhile would be lost again.
+     */
+    private static final java.util.Map<ForgeConfigSpec.ConfigValue<?>, Object> WANTED = new java.util.HashMap<>();
+    private static volatile long wantedAt;
+    private static final long SETTLED_MS = 2_000L;
+
+    public static <T> void put(ForgeConfigSpec.ConfigValue<T> setting, T value) {
+        synchronized (WANTED) {
+            if (System.currentTimeMillis() - wantedAt > SETTLED_MS) {
+                WANTED.clear();
+            }
+            WANTED.put(setting, value);
+            wantedAt = System.currentTimeMillis();
+        }
+        setting.set(value);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T now(ForgeConfigSpec.ConfigValue<T> setting) {
+        if (System.currentTimeMillis() - wantedAt <= SETTLED_MS) {
+            synchronized (WANTED) {
+                Object wanted = WANTED.get(setting);
+                if (wanted != null) {
+                    return (T) wanted;
+                }
+            }
+        }
+        return setting.get();
+    }
+
+    /** The file has been read again: anything set just before that goes back in. */
+    @SuppressWarnings("unchecked")
+    public static void onReload(net.minecraftforge.fml.event.config.ModConfigEvent.Reloading event) {
+        if (event.getConfig().getSpec() != SPEC || System.currentTimeMillis() - wantedAt > SETTLED_MS) {
+            return;
+        }
+        java.util.Map<ForgeConfigSpec.ConfigValue<?>, Object> wanted;
+        synchronized (WANTED) {
+            wanted = new java.util.HashMap<>(WANTED);
+        }
+        wanted.forEach((setting, value) -> {
+            if (!value.equals(setting.get())) {
+                ((ForgeConfigSpec.ConfigValue<Object>) setting).set(value);
+            }
+        });
+    }
+
     /** Asked while resources load, which may be before the config file has been read. */
     public static ModelQuality modelQuality() {
-        return SPEC.isLoaded() ? MODEL_QUALITY.get() : ModelQuality.HIGH;
+        if (!SPEC.isLoaded()) {
+            return ModelQuality.HIGH;
+        }
+        Performance p = now(PERFORMANCE);
+        return p == Performance.CUSTOM ? now(MODEL_QUALITY) : p.models;
+    }
+
+    public static boolean ledPixels() {
+        Performance p = now(PERFORMANCE);
+        return p == Performance.CUSTOM ? now(LED_PIXELS) : p.pixels;
+    }
+
+    public static boolean projectorBeam() {
+        Performance p = now(PERFORMANCE);
+        return p == Performance.CUSTOM ? now(PROJECTOR_BEAM) : p.beam;
+    }
+
+    public static Detail beamDetail() {
+        Performance p = now(PERFORMANCE);
+        return p == Performance.CUSTOM ? now(BEAM_DETAIL) : p.beamDetail;
+    }
+
+    public static Detail shadowDetail() {
+        Performance p = now(PERFORMANCE);
+        return p == Performance.CUSTOM ? now(SHADOW_DETAIL) : p.shadows;
+    }
+
+    /** The mode in use, also when the single settings happen to add up to one. */
+    public static Performance performance() {
+        for (Performance p : Performance.values()) {
+            if (p != Performance.CUSTOM && p.models == modelQuality() && p.pixels == ledPixels()
+                    && p.beam == projectorBeam() && p.shadows == shadowDetail()
+                    && (!p.beam || p.beamDetail == beamDetail())) {
+                return p;
+            }
+        }
+        return Performance.CUSTOM;
+    }
+
+    public static void usePerformance(Performance mode) {
+        put(PERFORMANCE, mode);
+        SPEC.save();
+    }
+
+    /** Changes a single setting; the others stay as the mode had them. */
+    public static void customise(Runnable change) {
+        if (now(PERFORMANCE) != Performance.CUSTOM) {
+            Performance p = now(PERFORMANCE);
+            put(MODEL_QUALITY, p.models);
+            put(LED_PIXELS, p.pixels);
+            put(PROJECTOR_BEAM, p.beam);
+            put(BEAM_DETAIL, p.beamDetail);
+            put(SHADOW_DETAIL, p.shadows);
+            put(PERFORMANCE, Performance.CUSTOM);
+        }
+        change.run();
+        SPEC.save();
     }
 
     private ClientConfig() {

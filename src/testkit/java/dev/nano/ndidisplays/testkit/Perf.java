@@ -53,11 +53,17 @@ final class Perf {
         for (String name : watching) {
             NdiManager.acquire(name);
         }
+        if (timing) {
+            graphics();
+        }
         long now = System.nanoTime();
         int n = count;
         if (n >= 0 && n < TIMES.length) {
             TIMES[n] = now - last;
             count = n + 1;
+            if (now - last > 60_000_000L) {
+                Testkit.LOG.info("[testkit] slow frame: {} ms", (now - last) / 1_000_000L);
+            }
         }
         last = now;
     }
@@ -141,6 +147,309 @@ final class Perf {
                 e.mc.getWindow().setFramerateLimit(120);
             });
             Testkit.LOG.info("[testkit] perf table\n{}", TABLE);
+        }
+    }
+
+    // ---- the graphics card's own clock, read a few frames later so that nothing waits for it
+    private static volatile boolean timing;
+    private static final java.util.ArrayDeque<Integer> QUERIES = new java.util.ArrayDeque<>();
+    private static double graphicsMs;
+    private static int graphicsFrames;
+
+    private static void graphics() {
+        if (!QUERIES.isEmpty()) {
+            org.lwjgl.opengl.GL15C.glEndQuery(org.lwjgl.opengl.GL33C.GL_TIME_ELAPSED);
+        }
+        while (QUERIES.size() > 6) {
+            int q = QUERIES.poll();
+            double ms = org.lwjgl.opengl.GL33C.glGetQueryObjectui64(q, org.lwjgl.opengl.GL15C.GL_QUERY_RESULT) / 1e6;
+            org.lwjgl.opengl.GL15C.glDeleteQueries(q);
+            if (count >= 0) {
+                graphicsMs += ms;
+                graphicsFrames++;
+            }
+        }
+        int q = org.lwjgl.opengl.GL15C.glGenQueries();
+        org.lwjgl.opengl.GL15C.glBeginQuery(org.lwjgl.opengl.GL33C.GL_TIME_ELAPSED, q);
+        QUERIES.add(q);
+    }
+
+    static void begin(Engine e) {
+        TABLE.setLength(0);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, TickEvent.RenderTickEvent.class, Perf::onFrame);
+        e.client(() -> {
+            e.mc.options.framerateLimit().set(260);
+            e.mc.getWindow().setFramerateLimit(260);
+        });
+    }
+
+    static void end(Engine e) {
+        count = -1;
+        e.client(() -> {
+            e.mc.options.framerateLimit().set(120);
+            e.mc.getWindow().setFramerateLimit(120);
+        });
+        Testkit.LOG.info("[testkit] perf table\n{}", TABLE);
+    }
+
+    private static void row(Engine e, String what) {
+        e.ticks(50);
+        sample(e, what, 3500);
+        e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("pperf-" + what.replaceAll("[^a-z0-9A-Z]+", "-"));
+    }
+
+    static void sample(Engine e, String what, int millis) {
+        graphicsMs = graphicsFrames = 0;
+        count = 0;
+        Engine.sleep(millis);
+        int n = count;
+        count = -1;
+        long[] times = Arrays.copyOf(TIMES, n);
+        double mean = Arrays.stream(times).average().orElse(0) / 1e6;
+        Arrays.sort(times);
+        double worst = Arrays.stream(times, n - Math.max(1, n / 100), n).average().orElse(0) / 1e6;
+        TABLE.append(String.format(Locale.ROOT, "%-46s %6.2f ms %5.0f fps | graphics %5.2f ms | median %5.2f | worst 1%% %6.2f | longest %6.2f%n",
+                what, mean, 1000 / mean, graphicsMs / Math.max(1, graphicsFrames), times[n / 2] / 1e6, worst, times[n - 1] / 1e6));
+    }
+
+    private static void beams(Engine e, boolean on) {
+        e.client(() -> {
+            dev.nano.ndidisplays.ClientConfig.PROJECTOR_BEAM.set(on);
+            return null;
+        });
+    }
+
+    private static void aim(Engine e, BlockPos at, Block kind, boolean hung, float yaw, float pitch, float fov, float far) {
+        e.server(() -> {
+            set(e, at, kind.defaultBlockState().setValue(ProjectorBlock.FACING, Direction.SOUTH).setValue(ProjectorBlock.HANGING, hung));
+            var be = (ProjectorBlockEntity) Scenarios.level(e).getBlockEntity(at);
+            be.applyConfig("", 1, yaw, pitch, fov, 16F / 9F, 1, far, 0, 0, 0, 0, 1, 0, true, false);
+            sync(e, be);
+        });
+    }
+
+    /** Where projectors could hurt: many of them, long throws, things moving in the light, standing in the beam. */
+    static void projectors(Engine e) {
+        Scenarios.home(e);
+        city(e);
+        TABLE.setLength(0);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, TickEvent.RenderTickEvent.class, Perf::onFrame);
+        e.client(() -> {
+            e.mc.options.renderDistance().set(12);
+            e.mc.options.framerateLimit().set(260);
+            e.mc.getWindow().setFramerateLimit(260);
+        });
+        e.server(() -> Scenarios.level(e).setDayTime(18000));
+        Block big = NdiDisplays.PROJECTOR.get();
+        Block small = NdiDisplays.CLASSROOM_PROJECTOR.get();
+        List<ArmorStand> walkers = new ArrayList<>();
+        e.ticks(300);
+        timing = true;
+        try {
+            projector(e, 0, 0);
+            e.ticks(160); // the first shadow passes and shaders are slow while Java warms up
+            reset(e);
+            row(e, "nothing");
+            projector(e, 0, 0);
+            row(e, "1 projector");
+            beams(e, false);
+            row(e, "1 projector, beam off");
+            beams(e, true);
+            for (int i = 1; i < 8; i++) {
+                aim(e, new BlockPos(i * 4 - 16, -56, 10), big, false, 0, 0, 24, 40);
+            }
+            row(e, "8 projectors");
+            beams(e, false);
+            row(e, "8 projectors, beam off");
+            beams(e, true);
+            e.server(() -> {
+                for (int i = 0; i < 12; i++) {
+                    ArmorStand stand = EntityType.ARMOR_STAND.create(Scenarios.level(e));
+                    stand.setNoGravity(true);
+                    stand.moveTo(i * 2 - 11, -57, 18, 0, 0);
+                    Scenarios.level(e).addFreshEntity(stand);
+                    walkers.add(stand);
+                }
+            });
+            moving = walkers;
+            MinecraftForge.EVENT_BUS.register(Mover.class);
+            row(e, "8 projectors, 12 things moving in the light");
+            moving = List.of();
+            e.server(() -> walkers.forEach(w -> w.discard()));
+            reset(e);
+
+            for (int i = 0; i < 8; i++) {
+                aim(e, new BlockPos(i * 4 - 14, -56, 10), small, false, 0, 0, 24, 40);
+            }
+            row(e, "8 classroom projectors");
+            reset(e);
+
+            for (float far : new float[]{64, 256, 1024}) {
+                aim(e, new BlockPos(0, -50, 10), big, false, 0, 2, 40, far);
+                row(e, "1 projector over the city, throw " + (int) far);
+            }
+            aim(e, new BlockPos(0, -50, 10), big, false, 0, 2, 110, 256);
+            row(e, "1 projector over the city, 256, wide lens");
+            reset(e);
+
+            projector(e, 0, 0);
+            e.server(() -> {
+                var p = Scenarios.player(e);
+                p.getAbilities().flying = true;
+                p.onUpdateAbilities();
+                p.teleportTo(Scenarios.level(e), 0.4, -56.9, 20, 180, 0);
+            });
+            row(e, "standing in the beam, looking at the lens");
+            for (int i = 1; i < 8; i++) {
+                aim(e, new BlockPos(i * 4 - 16, -56, 10), big, false, (16 - i * 4) * -5, 0, 40, 40);
+            }
+            row(e, "the same with 8 beams crossing");
+            for (var q : java.util.List.of(dev.nano.ndidisplays.ClientConfig.Performance.LOW, dev.nano.ndidisplays.ClientConfig.Performance.MEDIUM,
+                    dev.nano.ndidisplays.ClientConfig.Performance.HIGH, dev.nano.ndidisplays.ClientConfig.Performance.ULTRA)) {
+                e.client(() -> {
+                    dev.nano.ndidisplays.ClientConfig.usePerformance(q);
+                    return null;
+                });
+                row(e, "8 beams crossing, mode " + q);
+            }
+            reset(e);
+            row(e, "nothing, again");
+        } finally {
+            timing = false;
+            count = -1;
+            moving = List.of();
+            beams(e, true);
+            e.client(() -> {
+                dev.nano.ndidisplays.ClientConfig.usePerformance(dev.nano.ndidisplays.ClientConfig.Performance.CUSTOM);
+                e.mc.options.framerateLimit().set(120);
+                e.mc.getWindow().setFramerateLimit(120);
+            });
+            Testkit.LOG.info("[testkit] perf table\n{}", TABLE);
+        }
+    }
+
+    /** What each kind of gear takes in memory, and whether it is all given back. */
+    static void memory(Engine e) {
+        Scenarios.home(e);
+        TABLE.setLength(0);
+        e.ticks(100);
+        try {
+            long[] first = null;
+            memoryRow(e, "nothing yet");
+            for (int round = 1; round <= 2; round++) {
+                for (int i = 0; i < 8; i++) {
+                    aim(e, new BlockPos(i * 4 - 14, -56, 10), NdiDisplays.PROJECTOR.get(),
+                            false, 0, 0, 24, 40);
+                }
+                memoryRow(e, round + ": 8 projectors");
+                reset(e);
+                wall(e, "", 1);
+                memoryRow(e, round + ": LED wall, 800 panels");
+                reset(e);
+                List<String> names = new ArrayList<>();
+                for (int i = 0; i < 4; i++) {
+                    camera(e, i);
+                    names.add(name(i));
+                }
+                watching = List.copyOf(names);
+                memoryRow(e, round + ": 4 cameras, watched");
+                watching = List.of();
+                reset(e);
+                if (round == 1) {
+                    e.client(() -> {
+                        e.mc.reloadResourcePacks();
+                    });
+                    e.ticks(200);
+                }
+                Engine.sleep(38_000); // capture targets, streams and lights are kept for up to half a minute
+                long[] now = memoryRow(e, round + ": all taken down" + (round == 1 ? ", textures reloaded" : ""));
+                if (first == null) {
+                    first = now;
+                } else {
+                    e.check(now[0] - first[0] < 60, "Java memory grows: " + first[0] + " MB after one round, " + now[0] + " after " + round);
+                    e.check(now[2] - first[2] < 60, "graphics memory grows: " + first[2] + " MB after one round, " + now[2] + " after " + round);
+                }
+            }
+        } finally {
+            watching = List.of();
+            Testkit.LOG.info("[testkit] memory table\n{}", TABLE);
+        }
+    }
+
+    /** What the driver says this game has on the card, in MB; 0 where nvidia-smi is missing. */
+    private static long graphicsMemory() {
+        try {
+            Process p = new ProcessBuilder("nvidia-smi", "-q", "-x").redirectErrorStream(true).start();
+            String all = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            var found = java.util.regex.Pattern.compile("<pid>" + ProcessHandle.current().pid()
+                    + "</pid>.*?<used_memory>(\\d+) MiB", java.util.regex.Pattern.DOTALL).matcher(all);
+            return found.find() ? Long.parseLong(found.group(1)) : 0;
+        } catch (java.io.IOException none) {
+            return 0;
+        }
+    }
+
+    /** @return megabytes of Java objects, of the whole process, and of the graphics card */
+    private static long[] memoryRow(Engine e, String what) {
+        e.ticks(120);
+        long[] mb = new long[4];
+        e.client(() -> {
+            for (int i = 0; i < 3; i++) {
+                System.gc();
+            }
+            Runtime rt = Runtime.getRuntime();
+            mb[0] = rt.totalMemory() - rt.freeMemory() >> 20;
+            mb[3] = rt.totalMemory() >> 20;
+            org.lwjgl.opengl.GL11C.glFinish();
+        });
+        mb[2] = graphicsMemory();
+        try (var lines = java.nio.file.Files.lines(java.nio.file.Path.of("/proc/self/status"))) {
+            mb[1] = lines.filter(l -> l.startsWith("VmRSS")).mapToLong(l -> Long.parseLong(l.replaceAll("\\D", "")) >> 10).findFirst().orElse(0);
+        } catch (java.io.IOException notLinux) {
+            mb[1] = 0;
+        }
+        TABLE.append(String.format(Locale.ROOT, "%-44s Java %5d MB of %5d | the rest of the process %5d MB | graphics %5d MB%n", what, mb[0], mb[3], mb[1] - mb[3], mb[2]));
+        return mb;
+    }
+
+    /** What a single projector costs, taken in turns with an empty scene so that drift shows. */
+    static void oneProjector(Engine e) {
+        Scenarios.home(e);
+        city(e);
+        TABLE.setLength(0);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, TickEvent.RenderTickEvent.class, Perf::onFrame);
+        e.client(() -> {
+            e.mc.options.renderDistance().set(12);
+            e.mc.options.framerateLimit().set(260);
+            e.mc.getWindow().setFramerateLimit(260);
+        });
+        e.ticks(200);
+        timing = true;
+        try {
+            for (int round = 1; round <= 2; round++) {
+                row(e, "nothing " + round);
+                for (float far : new float[]{24, 64, 256}) {
+                    aim(e, new BlockPos(0, -56, 10), NdiDisplays.PROJECTOR.get(), false, 0, 0, 24, far);
+                    row(e, "throw " + (int) far + " round " + round);
+                }
+                reset(e);
+            }
+        } finally {
+            timing = false;
+            count = -1;
+            Testkit.LOG.info("[testkit] perf table\n{}", TABLE);
+        }
+    }
+
+    private static volatile List<ArmorStand> moving = List.of();
+
+    public static final class Mover {
+        @net.minecraftforge.eventbus.api.SubscribeEvent
+        public static void onTick(TickEvent.ServerTickEvent event) {
+            double t = System.nanoTime() / 1e9;
+            for (ArmorStand a : moving) {
+                a.setPos(a.getX(), -57 + Math.sin(t + a.getX()), 18 + 2 * Math.cos(t * 1.3 + a.getX()));
+            }
         }
     }
 

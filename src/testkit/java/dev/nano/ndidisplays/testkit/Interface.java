@@ -1,5 +1,6 @@
 package dev.nano.ndidisplays.testkit;
 
+import dev.nano.ndidisplays.ClientConfig;
 import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.block.ProjectorBlockEntity;
 import dev.nano.ndidisplays.client.ShoulderOperatorMode;
@@ -46,6 +47,9 @@ final class Interface {
         all.add(new Engine.Scenario("ui.computer", Interface::computer));
         all.add(new Engine.Scenario("ui.handheld", Interface::handheld));
         all.add(new Engine.Scenario("ui.beam", Interface::beam));
+        all.add(new Engine.Scenario("ui.projector-aim", Interface::aim));
+        all.add(new Engine.Scenario("ui.modes", Interface::modes));
+        all.add(new Engine.Scenario("ui.led-pixels", Interface::ledPixels));
         all.add(new Engine.Scenario("ui.glow", Interface::glow));
         all.add(new Engine.Scenario("ui.cabinets", Interface::cabinets));
     }
@@ -127,6 +131,7 @@ final class Interface {
             }
             Scenarios.home(e);
             sub(e, "options", () -> new dev.nano.ndidisplays.client.gui.NdiOptionsScreen(null));
+            sub(e, "performance", () -> new dev.nano.ndidisplays.client.gui.PerformanceScreen(null));
             sub(e, "drone-pad", () -> new dev.nano.ndidisplays.client.gui.DronePadOptionsScreen(null));
             sub(e, "drone-sticks", () -> new dev.nano.ndidisplays.client.gui.DroneStickCalibrateScreen(null));
             sub(e, "card", () -> new dev.nano.ndidisplays.client.gui.NdiCardScreen(InteractionHand.MAIN_HAND, ""));
@@ -213,9 +218,152 @@ final class Interface {
         });
     }
 
+    /** Low and the single switch take the real LED pixels off every kind of screen, High puts them back. */
+    private static void ledPixels(Engine e) {
+        try {
+            for (String id : new String[]{"led_panel", "led_floor", "led_ceiling", "round_screen", "sphere_screen", "curved_screen", "kinetic_winch"}) {
+                Scenarios.home(e);
+                BlockPos at = Scenarios.STAGE.above(4);
+                if (id.equals("led_ceiling")) { // hung by the floor's item, it has none
+                    e.server(() -> Scenarios.level(e).setBlock(at, block(id).defaultBlockState(), 3));
+                } else {
+                    place(e, block(id), at);
+                }
+                boolean there = e.server(() -> {
+                    var be = Scenarios.level(e).getBlockEntity(at);
+                    if (be == null) {
+                        return false;
+                    }
+                    if (!id.equals("led_floor")) {
+                        Scenarios.level(e).removeBlock(at.below(), false);
+                    }
+                    var tag = be.saveWithoutMetadata();
+                    tag.putInt("Pattern", 1);
+                    tag.putInt("PxPerBlock", 32);
+                    if (id.equals("kinetic_winch")) { // a tile lying flat, well below its winch
+                        for (String drop : new String[]{"TargetDrop", "CurrentDrop", "TargetDropB", "CurrentDropB"}) {
+                            tag.putFloat(drop, 1.5F);
+                        }
+                    }
+                    be.load(tag);
+                    be.setChanged();
+                    Scenarios.level(e).sendBlockUpdated(at, be.getBlockState(), be.getBlockState(), 3);
+                    return true;
+                });
+                if (!there) {
+                    e.problem(id + " has nothing to show a picture with");
+                    continue;
+                }
+                e.ticks(20);
+                var mid = net.minecraft.world.phys.Vec3.atCenterOf(at);
+                var eye = switch (id) {
+                    case "led_floor" -> mid.add(0, 2.3, 0.05);
+                    case "led_ceiling" -> mid.add(0, -1.2, 0.05);
+                    case "sphere_screen" -> mid.add(0, 0, 3.5);
+                    case "kinetic_winch" -> mid.add(0.3, -3.2, 0.35);
+                    case "curved_screen" -> mid.add(0, 1, 0);
+                    default -> mid.add(0, 0, 1.0);
+                };
+                var target = id.equals("kinetic_winch") ? mid.add(0.3, 0, 0.3) : id.equals("curved_screen") ? mid.add(0, 1, 5) : mid;
+                Cables.look(e, eye, target);
+                double[] rough = new double[3];
+                for (int i = 0; i < 3; i++) {
+                    int step = i;
+                    e.client(() -> {
+                        ClientConfig.usePerformance(step == 1 ? ClientConfig.Performance.LOW : ClientConfig.Performance.HIGH);
+                        if (step == 2) {
+                            ClientConfig.customise(() -> ClientConfig.put(ClientConfig.LED_PIXELS, false));
+                        }
+                    });
+                    e.ticks(10);
+                    Pixels shot = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+                    shot.save("pixels-" + id + new String[]{"-high", "-low", "-switched-off"}[i]);
+                    rough[i] = shot.roughness();
+                }
+                Testkit.LOG.info("[testkit] led pixels {}: high {}, low {}, switched off {}", id, rough[0], rough[1], rough[2]);
+                e.check(rough[0] > 2 && rough[0] > rough[1] * 3 && rough[0] > rough[2] * 3,
+                        id + " does not follow the LED pixels setting: " + java.util.Arrays.toString(rough));
+            }
+        } finally {
+            e.client(() -> {
+                ClientConfig.usePerformance(ClientConfig.Performance.HIGH);
+                ClientConfig.customise(() -> { });
+            });
+            Scenarios.home(e);
+        }
+    }
+
+    /** The performance modes: what each button press sets, and what a projector looks like in them. */
+    private static void modes(Engine e) {
+        Scenarios.home(e);
+        try {
+            e.server(() -> {
+                var level = Scenarios.level(e);
+                for (int x = -8; x <= 8; x++) {
+                    for (int y = 0; y <= 8; y++) {
+                        level.setBlock(Scenarios.STAGE.offset(x, y, 3), Blocks.WHITE_CONCRETE.defaultBlockState(), 2);
+                    }
+                }
+                level.setBlock(Scenarios.STAGE.offset(0, 2, 0), Blocks.OAK_FENCE.defaultBlockState(), 3);
+                BlockPos at = Scenarios.STAGE.offset(0, 2, -5);
+                level.setBlock(at, NdiDisplays.PROJECTOR.get().defaultBlockState()
+                        .setValue(dev.nano.ndidisplays.block.ProjectorBlock.FACING, net.minecraft.core.Direction.SOUTH), 3);
+                var be = (dev.nano.ndidisplays.block.ProjectorBlockEntity) level.getBlockEntity(at);
+                be.applyConfig("", 1, 0, 0, 30, 16F / 9F, 1, 24, 0, 0, 0, 0, 1, 0, true, false);
+                level.sendBlockUpdated(at, be.getBlockState(), be.getBlockState(), 3);
+                level.setDayTime(18000);
+            });
+            e.check(ClientConfig.performance() == ClientConfig.Performance.HIGH, "a new config is " + ClientConfig.performance());
+            for (var mode : new ClientConfig.Performance[]{ClientConfig.Performance.ULTRA, ClientConfig.Performance.LOW,
+                    ClientConfig.Performance.MEDIUM, ClientConfig.Performance.HIGH}) {
+                e.client(() -> e.mc.setScreen(new dev.nano.ndidisplays.client.gui.PerformanceScreen(null)));
+                e.ticks(2);
+                e.client(() -> ((net.minecraft.client.gui.components.Button) widgets(e.mc.screen).get(0)).onPress());
+                e.ticks(2);
+                e.check(ClientConfig.performance() == mode && ClientConfig.PERFORMANCE.get() == mode, "the button gives " + ClientConfig.performance() + ", not " + mode);
+                photo(e, "mode-menu-" + mode);
+                e.client(() -> e.mc.setScreen(null));
+                Cables.look(e, net.minecraft.world.phys.Vec3.atCenterOf(Scenarios.STAGE).add(5, 3, -6),
+                        net.minecraft.world.phys.Vec3.atCenterOf(Scenarios.STAGE).add(0, 2, 1));
+                e.ticks(30);
+                photo(e, "mode-" + mode);
+            }
+            // one single setting changed, the rest as the mode had them
+            e.client(() -> {
+                ClientConfig.usePerformance(ClientConfig.Performance.LOW);
+                ClientConfig.customise(() -> ClientConfig.put(ClientConfig.PROJECTOR_BEAM, true));
+                e.check(ClientConfig.performance() == ClientConfig.Performance.CUSTOM && ClientConfig.projectorBeam()
+                        && !ClientConfig.ledPixels() && ClientConfig.modelQuality() == ClientConfig.ModelQuality.LOW
+                        && ClientConfig.shadowDetail() == ClientConfig.Detail.LOW, "changing one setting changed others");
+                ClientConfig.customise(() -> ClientConfig.put(ClientConfig.PROJECTOR_BEAM, false));
+                e.check(ClientConfig.performance() == ClientConfig.Performance.LOW, "back to the mode's settings is not the mode");
+                ClientConfig.customise(() -> ClientConfig.put(ClientConfig.LED_PIXELS, true));
+            });
+            e.ticks(80); // the file has been read back by then
+            e.check(e.client(() -> ClientConfig.LED_PIXELS.get() && !ClientConfig.PROJECTOR_BEAM.get()
+                    && ClientConfig.MODEL_QUALITY.get() == ClientConfig.ModelQuality.LOW
+                    && ClientConfig.SHADOW_DETAIL.get() == ClientConfig.Detail.LOW
+                    && ClientConfig.PERFORMANCE.get() == ClientConfig.Performance.CUSTOM), "settings made in quick succession are not all kept");
+        } finally {
+            e.client(() -> {
+                ClientConfig.usePerformance(ClientConfig.Performance.HIGH);
+                ClientConfig.customise(() -> { });
+                e.mc.setScreen(null);
+            });
+            e.server(() -> Scenarios.level(e).setDayTime(6000));
+            Scenarios.home(e);
+        }
+    }
+
     /** Presses each control of each menu once on a fresh block; something has to come of it. */
     private static void buttons(Engine e) {
+        // -Dndidisplays.testkit.half=0 or 1 for two clients that share the work
+        int half = Integer.getInteger("ndidisplays.testkit.half", -1);
+        int at = 0;
         for (Block block : Scenarios.blocks(NdiDisplays.MODID)) {
+            if (half >= 0 && at++ % 2 != half) {
+                continue;
+            }
             if (block.asItem() == net.minecraft.world.item.Items.AIR) {
                 continue;
             }
@@ -469,6 +617,96 @@ final class Interface {
         }
     }
 
+    /** Heads aimed every which way, standing and hung; the aiming lines have to leave the glass. */
+    private static void aim(Engine e) {
+        Scenarios.home(e);
+        BlockPos[] at = new BlockPos[5];
+        float[][] aims = {{0, 0}, {40, 25}, {300, -40}, {30, -35}, {335, 85}};
+        try {
+            e.server(() -> {
+                for (int i = 0; i < at.length; i++) {
+                    boolean hung = i >= 2 && i < 4;
+                    at[i] = Scenarios.STAGE.offset(4 - i * 2, hung ? 3 : 1, 0);
+                    Scenarios.level(e).setBlock(hung ? at[i].above() : at[i].below(), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+                    Scenarios.level(e).setBlock(at[i], NdiDisplays.PROJECTOR.get().defaultBlockState()
+                            .setValue(dev.nano.ndidisplays.block.ProjectorBlock.FACING, net.minecraft.core.Direction.SOUTH)
+                            .setValue(dev.nano.ndidisplays.block.ProjectorBlock.HANGING, hung), 3);
+                    var be = (ProjectorBlockEntity) Scenarios.level(e).getBlockEntity(at[i]);
+                    be.applyConfig("", 1, aims[i][0], aims[i][1], 20, 16F / 9F, 0.5F, 12, 0, 0, 0, 0, 1, 0, true, true);
+                    Scenarios.level(e).sendBlockUpdated(at[i], be.getBlockState(), be.getBlockState(), 3);
+                }
+            });
+            aimed(e, "aim", at);
+            // the same with the classroom model, on poles of different lengths
+            float[] poles = {0, 0, 0.35F, 1.6F, 0};
+            e.server(() -> {
+                for (int i = 0; i < at.length; i++) {
+                    var level = Scenarios.level(e);
+                    boolean hung = i >= 2 && i < 4;
+                    level.setBlock(at[i], NdiDisplays.CLASSROOM_PROJECTOR.get().defaultBlockState()
+                            .setValue(dev.nano.ndidisplays.block.ProjectorBlock.FACING, net.minecraft.core.Direction.SOUTH)
+                            .setValue(dev.nano.ndidisplays.block.ProjectorBlock.HANGING, hung), 3);
+                    var be = (ProjectorBlockEntity) level.getBlockEntity(at[i]);
+                    be.applyConfig("", 1, aims[i][0], aims[i][1], 20, 16F / 9F, 0.5F, 12, 0, 0, 0, 0, 1, 0, true, true);
+                    if (hung) {
+                        be.setPole(poles[i]);
+                    }
+                    level.sendBlockUpdated(at[i], be.getBlockState(), be.getBlockState(), 3);
+                }
+            });
+            aimed(e, "classroom", at);
+            e.client(() -> dev.nano.ndidisplays.client.ClientHooks.openProjectorConfig(at[3]));
+            e.ticks(10);
+            photo(e, "classroom-menu");
+            e.client(() -> e.mc.setScreen(null));
+            e.check(e.client(() -> ((ProjectorBlockEntity) e.mc.level.getBlockEntity(at[3])).getPole()) == 1.6F,
+                    "the pole's length does not reach the client");
+        } finally {
+            e.server(() -> {
+                for (BlockPos pos : at) {
+                    for (int y = -1; y <= 1; y++) {
+                        Scenarios.level(e).setBlock(pos.above(y), Blocks.AIR.defaultBlockState(), 3);
+                    }
+                }
+                Scenarios.player(e).getAbilities().flying = false;
+                Scenarios.player(e).onUpdateAbilities();
+            });
+            Scenarios.home(e);
+        }
+    }
+
+    private static void aimed(Engine e, String name, BlockPos[] at) {
+        double[][] shots = {{0.5, 3.2, 5.5, 0.5, 2.2, 0}, {6.5, 3.6, 2.6, 2.5, 1.9, 0}, {-3.5, 3.6, 3, 0, 3, 0}, {0.5, 3.4, -4.5, 0.5, 2.4, 0}};
+        for (int i = 0; i < shots.length; i++) {
+            double[] s = shots[i];
+            look(e, s[0], Scenarios.STAGE.getY() + s[1], Scenarios.STAGE.getZ() + s[2], s[3],
+                    Scenarios.STAGE.getY() + s[4], Scenarios.STAGE.getZ() + s[5]);
+            e.ticks(25);
+            photo(e, name + "-" + i);
+        }
+    }
+
+    /** The graphics card's own time for a frame, the middle one of many. */
+    private static double frameMs(Engine e) {
+        e.frames(10);
+        List<Double> times = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            int query = e.atFrameStart(() -> {
+                int q = org.lwjgl.opengl.GL15C.glGenQueries();
+                org.lwjgl.opengl.GL15C.glBeginQuery(org.lwjgl.opengl.GL33C.GL_TIME_ELAPSED, q);
+                return q;
+            });
+            times.add(e.atFrameEnd(() -> {
+                org.lwjgl.opengl.GL15C.glEndQuery(org.lwjgl.opengl.GL33C.GL_TIME_ELAPSED);
+                long ns = org.lwjgl.opengl.GL33C.glGetQueryObjectui64(query, org.lwjgl.opengl.GL15C.GL_QUERY_RESULT);
+                org.lwjgl.opengl.GL15C.glDeleteQueries(query);
+                return ns / 1.0E6;
+            }));
+        }
+        times.sort(null);
+        return times.get(times.size() / 2);
+    }
+
     private static void beam(Engine e) {
         Scenarios.home(e);
         try {
@@ -477,7 +715,8 @@ final class Interface {
             Scenarios.fill(e, Scenarios.STAGE.offset(1, 0, 6), Scenarios.STAGE.offset(1, 3, 6), Blocks.STONE.defaultBlockState());
             BlockPos pos = Scenarios.STAGE.offset(0, 2, 0);
             e.server(() -> {
-                Scenarios.level(e).setBlock(pos, NdiDisplays.PROJECTOR.get().defaultBlockState(), 3);
+                Scenarios.level(e).setBlock(pos, NdiDisplays.PROJECTOR.get().defaultBlockState()
+                        .setValue(dev.nano.ndidisplays.block.ProjectorBlock.FACING, net.minecraft.core.Direction.SOUTH), 3);
                 if (Scenarios.level(e).getBlockEntity(pos) instanceof ProjectorBlockEntity projector) {
                     CompoundTag tag = projector.saveWithoutMetadata();
                     Testkit.LOG.info("[testkit] projector {}", tag);
@@ -491,17 +730,51 @@ final class Interface {
                             tag.putFloat(key, 0);
                         }
                     }
+                    for (String key : List.of("ShowFrustum", "Frustum")) {
+                        if (tag.contains(key)) {
+                            tag.putBoolean(key, false);
+                        }
+                    }
                     projector.load(tag);
                     projector.setChanged();
                     Scenarios.level(e).sendBlockUpdated(pos, projector.getBlockState(), projector.getBlockState(), 3);
                 }
             });
-            double[][] shots = {{-7, 4.5, 4, 2, 2, 8}, {0.5, 3.2, -3, 0.5, 2.4, 10}, {3, 2.5, 10.5, 0.5, 2.4, 0}};
+            double[][] shots = {{-7, 4.5, 4, 2, 2, 8}, {0.5, 3.2, -3, 0.5, 2.4, 10}, {3, 2.5, 10.5, 0.5, 2.4, 0}, {0.5, 2.6, 11, 0.5, 2.5, 0},
+                    // white light, as in photographs of projectors: close to the lens, and from the side
+                    {-2.2, 3.4, 4.2, 0.6, 2.5, 1.2}, {-7, 3.5, 5, 0.5, 2.8, 5}};
             for (int i = 0; i < shots.length; i++) {
                 double[] s = shots[i];
+                if (i == 4) {
+                    e.server(() -> {
+                        if (Scenarios.level(e).getBlockEntity(pos) instanceof ProjectorBlockEntity projector) {
+                            CompoundTag tag = projector.saveWithoutMetadata();
+                            for (String key : List.of("TestPattern", "Pattern")) {
+                                if (tag.contains(key)) {
+                                    tag.putInt(key, 3);
+                                }
+                            }
+                            projector.load(tag);
+                            projector.setChanged();
+                            Scenarios.level(e).sendBlockUpdated(pos, projector.getBlockState(), projector.getBlockState(), 3);
+                        }
+                    });
+                }
                 look(e, s[0], Scenarios.STAGE.getY() + s[1], Scenarios.STAGE.getZ() + s[2], s[3], Scenarios.STAGE.getY() + s[4], Scenarios.STAGE.getZ() + s[5]);
                 e.ticks(30);
                 photo(e, "beam-" + i);
+                double on = frameMs(e);
+                e.atFrameEnd(() -> {
+                    dev.nano.ndidisplays.ClientConfig.put(ClientConfig.PROJECTOR_BEAM, false);
+                    return null;
+                });
+                double off = frameMs(e);
+                e.atFrameEnd(() -> {
+                    dev.nano.ndidisplays.ClientConfig.put(ClientConfig.PROJECTOR_BEAM, true);
+                    return null;
+                });
+                Testkit.LOG.info("[testkit] beam {}: {} ms a frame with it, {} without", i,
+                        String.format("%.2f", on), String.format("%.2f", off));
             }
         } finally {
             e.server(() -> {

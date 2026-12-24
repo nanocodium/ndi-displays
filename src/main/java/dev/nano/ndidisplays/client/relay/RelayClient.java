@@ -54,6 +54,9 @@ public final class RelayClient {
 
     private static final Map<String, Uploader> UPLOADERS = new ConcurrentHashMap<>();
 
+    /** For the tests, where one client has to be both ends of the relay. */
+    private static final boolean SELF_FEED = Boolean.getBoolean("ndidisplays.relaySelfFeed");
+
     private RelayClient() {
     }
 
@@ -111,7 +114,7 @@ public final class RelayClient {
         }
         // A source this machine shares itself is always drawn locally: subscribing to it as
         // well would make the server pick us as its feeder and send our own frames back.
-        if (shares() && NdiManager.isAvailable() && NdiManager.hasLocalSource(name)) {
+        if (!SELF_FEED && shares() && NdiManager.isAvailable() && NdiManager.hasLocalSource(name)) {
             return null;
         }
         if (!preferRelay() && NdiManager.isAvailable()

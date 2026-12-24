@@ -10,6 +10,7 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 
@@ -128,6 +129,73 @@ public class ProjectorBlockEntity extends VideoBlockEntity {
         return additive;
     }
 
+    // ------------------------------------------------------------------ the head on its mount
+
+    /** Height of the tilt axle over the block's floor; the pan axle is the middle of the block. */
+    public static final double STAND_AXLE = 9.2 / 16.0;
+    public static final double HUNG_AXLE = 6.2 / 16.0;
+
+    public boolean isHung() {
+        return getBlockState().getValue(ProjectorBlock.HANGING);
+    }
+
+    /** The classroom model: pole and table stand, and the tilt axle outside its case. */
+    public static final double DEFAULT_POLE = 0.75;
+    public static final float MIN_POLE = 0.35F;
+    public static final float MAX_POLE = 4.0F;
+    public static final double CLASSROOM_STAND_AXLE = 3.7 / 16.0;
+    /** From the axle to the middle of the case. */
+    public static final double CLASSROOM_REACH = 2.15 / 16.0;
+
+    private float pole = (float) DEFAULT_POLE;
+
+    public boolean isClassroom() {
+        return getBlockState().getBlock() instanceof ClassroomProjectorBlock;
+    }
+
+    /** Whether there is a pole to set the length of. */
+    public boolean hasPole() {
+        return isClassroom() && isHung();
+    }
+
+    /** From the ceiling down to the tilt axle, in blocks. */
+    public float getPole() {
+        return pole;
+    }
+
+    public void setPole(float length) {
+        pole = Clamps.f(length, MIN_POLE, MAX_POLE, (float) DEFAULT_POLE);
+        clientRevision++;
+        setChanged();
+    }
+
+    public double axle() {
+        if (isClassroom()) {
+            return isHung() ? 1.0 - pole : CLASSROOM_STAND_AXLE;
+        }
+        return isHung() ? HUNG_AXLE : STAND_AXLE;
+    }
+
+    /** The way the lens looks. */
+    public Vec3 aim() {
+        double y = Math.toRadians(yaw);
+        double p = Math.toRadians(pitch);
+        return new Vec3(-Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p));
+    }
+
+    /** Middle of the lens glass, from the corner of the block. It is off centre, and swings with the head. */
+    public Vec3 lens() {
+        double y = Math.toRadians(yaw);
+        double p = Math.toRadians(pitch);
+        Vec3 left = new Vec3(Math.cos(y), 0.0, Math.sin(y));
+        Vec3 up = new Vec3(Math.sin(y) * Math.sin(p), Math.cos(p), -Math.cos(y) * Math.sin(p));
+        if (isClassroom()) {
+            double rise = (isHung() ? -CLASSROOM_REACH : CLASSROOM_REACH) + 0.05 / 16.0;
+            return new Vec3(0.5, axle(), 0.5).add(left.scale(1.45 / 16.0)).add(up.scale(rise)).add(aim().scale(3.27 / 16.0));
+        }
+        return new Vec3(0.5, axle(), 0.5).add(left.scale(0.123)).add(up.scale(-0.009)).add(aim().scale(0.377));
+    }
+
     public boolean showFrustum() {
         return showFrustum;
     }
@@ -177,11 +245,20 @@ public class ProjectorBlockEntity extends VideoBlockEntity {
 
     // ------------------------------------------------------------------ SDI socket (RackWorks' cables)
 
-    private static final List<Jack> JACKS = List.of(Jack.in(1, 2.0, 7.4, 15.75, 0.05));
+    /** On the back of the unit, as it is standing and aimed straight; {@link #jackPose} turns it with the head. */
+    private static final List<Jack> JACKS = List.of(Jack.in(1, 3.472, 10.896, 14.21, 0.05));
 
     @Override
     public List<Jack> jacks() {
-        return JACKS;
+        return isClassroom() ? List.of() : JACKS;
+    }
+
+    @Override
+    public org.joml.Matrix4f jackPose() {
+        float turned = yaw - jackFacing().toYRot();
+        return new org.joml.Matrix4f().translate(0.5F, (float) axle(), 0.5F)
+                .rotateY((float) Math.toRadians(-turned)).rotateX((float) Math.toRadians(pitch))
+                .translate(-0.5F, (float) -STAND_AXLE, -0.5F);
     }
 
     @Override
@@ -215,11 +292,15 @@ public class ProjectorBlockEntity extends VideoBlockEntity {
         tag.putFloat("Feather", feather);
         tag.putBoolean("Additive", additive);
         tag.putBoolean("Frustum", showFrustum);
+        if (isClassroom()) {
+            tag.putFloat("Pole", pole);
+        }
     }
 
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
+        setPole(tag.contains("Pole") ? tag.getFloat("Pole") : (float) DEFAULT_POLE);
         applyConfig(
                 tag.getString("Source"),
                 tag.contains("Pattern") ? tag.getInt("Pattern") : 2,
@@ -259,7 +340,7 @@ public class ProjectorBlockEntity extends VideoBlockEntity {
 
     @Override
     public AABB getRenderBoundingBox() {
-        // The drape can land anywhere in the throw, in any direction the head is aimed.
-        return withCables(new AABB(worldPosition).inflate(far + 1.0));
+        // The drape can land anywhere in the throw, in any direction the head is aimed, from the end of its pole.
+        return withCables(new AABB(worldPosition).inflate(far + 1.0 + (hasPole() ? pole : 0.0)));
     }
 }

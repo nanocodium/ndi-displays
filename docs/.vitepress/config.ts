@@ -61,6 +61,7 @@ export default defineConfig({
           { text: 'Active Cam Controller', link: '/blocks/active-cam-controller' },
           { text: 'Chain Hoist', link: '/blocks/chain-hoist' },
           { text: 'Video Projector', link: '/blocks/projector' },
+          { text: 'Classroom Projector', link: '/blocks/classroom-projector' },
           { text: 'Projection Screen', link: '/blocks/projection-screen' },
           { text: 'Winch Park Monitor', link: '/blocks/winch-park-monitor' },
           { text: 'NDI Router', link: '/blocks/ndi-router' },

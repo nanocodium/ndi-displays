@@ -24,6 +24,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.phys.AABB;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +40,7 @@ final class RackworksSockets implements VideoSockets, GearHost, SignalNode {
     private final PortLinks links = new PortLinks();
     private SignalSpec spec;
     private List<Connector> connectors;
+    private Matrix4f connectorsAt;
 
     RackworksSockets(VideoBlockEntity gear) {
         this.gear = gear;
@@ -77,14 +80,26 @@ final class RackworksSockets implements VideoSockets, GearHost, SignalNode {
 
     @Override
     public List<Connector> connectors() {
-        if (connectors == null) {
+        Matrix4f pose = gear.jackPose();
+        if (connectors == null || !java.util.Objects.equals(pose, connectorsAt)) {
             List<Connector> all = new ArrayList<>();
             for (Jack j : gear.jacks()) {
                 int way = j.south() ? 1 : -1;
-                all.add(new Connector(j.id(), "bnc", j.x(), j.y(), j.z(), 0, 0, way, way, 0, 0, 0, 1, 0,
+                Vector3f at = new Vector3f((float) j.x(), (float) j.y(), (float) j.z());
+                Vector3f out = new Vector3f(0, 0, way);
+                Vector3f side = new Vector3f(way, 0, 0);
+                Vector3f up = new Vector3f(0, 1, 0);
+                if (pose != null) {
+                    pose.transformPosition(at);
+                    pose.transformDirection(out);
+                    pose.transformDirection(side);
+                    pose.transformDirection(up);
+                }
+                all.add(new Connector(j.id(), "bnc", at.x, at.y, at.z, out.x, out.y, out.z, side.x, side.y, side.z, up.x, up.y, up.z,
                         WIDE, WIDE, j.depth(), 0, "", false, false, 0, "", ""));
             }
             connectors = List.copyOf(all);
+            connectorsAt = pose;
         }
         return connectors;
     }

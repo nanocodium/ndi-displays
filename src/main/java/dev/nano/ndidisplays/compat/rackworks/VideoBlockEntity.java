@@ -37,6 +37,12 @@ public abstract class VideoBlockEntity extends BlockEntity {
     /** The way the model is turned. */
     public abstract Direction jackFacing();
 
+    /** Where the sockets are now, for gear that moves on its mount; null while they are where {@link #jacks} says. */
+    @Nullable
+    public org.joml.Matrix4f jackPose() {
+        return null;
+    }
+
     /** The NDI name of what comes out of this, or "". */
     public String videoOut() {
         return "";

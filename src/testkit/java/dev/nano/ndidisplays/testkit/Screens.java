@@ -94,9 +94,13 @@ final class Screens {
             Testkit.LOG.info("[testkit] screen: half changes {} of the picture, down {}", a, b);
             e.check(a > 0.01 && a < b * 0.8, "the picture does not follow the cloth: " + a + " half way, " + b + " down");
 
-            beam(e, true);
             e.server(() -> Scenarios.player(e).teleportTo(level(e), 5.5, Scenarios.HOME.getY() + 2.5, 13.5, 145, -8));
             e.ticks(30);
+            double through = bright(photo(e, "screen-behind-no-beam"));
+            e.check(bright(down) > 0.02 && through < 0.001, "the picture comes through the back of the cloth: "
+                    + through + " of the view, " + bright(down) + " from the front");
+            beam(e, true);
+            e.ticks(5);
             photo(e, "screen-behind");
             e.server(() -> {
                 level(e).setDayTime(6000);
@@ -174,6 +178,151 @@ final class Screens {
         }
     }
 
+    /** Presses Auto Fit with the projector in all sorts of places, and measures where the corners land. */
+    static void autoFit(Engine e) {
+        Scenarios.home(e);
+        BlockPos far = Scenarios.STAGE.offset(0, 6, 0);
+        try {
+            e.server(() -> {
+                level(e).setDayTime(18000);
+                level(e).setBlock(far.above(), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+                level(e).setBlock(far, NdiDisplays.PROJECTION_SCREEN.get().defaultBlockState()
+                        .setValue(ProjectionScreenBlock.FACING, Direction.NORTH), 3);
+                var screen = (ProjectionScreenBlockEntity) level(e).getBlockEntity(far);
+                screen.configure(5.0F, 16.0F / 9.0F, 0.6F, 4.0F);
+                screen.run(Motor.DOWN);
+            });
+            beam(e, false);
+            var big = NdiDisplays.PROJECTOR.get();
+            var small = NdiDisplays.CLASSROOM_PROJECTOR.get();
+            fit(e, far, "straight-ahead", big, true, new BlockPos(0, 4, -8), 0, 0, 0.01);
+            fit(e, far, "on-the-floor", big, false, new BlockPos(0, 0, -7), 10, 0, 0.01);
+            fit(e, far, "under-the-ceiling", small, true, new BlockPos(0, 7, -7), 0, 0, 0.01);
+            fit(e, far, "off-to-the-side", big, true, new BlockPos(3, 4, -8), 0, 0, 0.05);
+            fit(e, far, "side-and-low", small, false, new BlockPos(-3, 1, -9), 350, 0, 0.05);
+            fit(e, far, "aimed-elsewhere", big, false, new BlockPos(1, 2, -9), 60, 20, 0.05);
+
+            // no screen: a wall, seen at an angle and with an end to it
+            e.server(() -> {
+                level(e).setBlock(far, Blocks.AIR.defaultBlockState(), 3);
+                for (int x = -6; x <= 3; x++) {
+                    for (int y = 0; y <= 6; y++) {
+                        level(e).setBlock(Scenarios.STAGE.offset(x, y, 2), Blocks.WHITE_CONCRETE.defaultBlockState(), 3);
+                    }
+                }
+            });
+            fit(e, null, "wall", big, false, new BlockPos(2, 2, -8), 12, 4, 0.05);
+            fit(e, null, "wall-end", small, false, new BlockPos(2, 2, -6), 350, 4, 0.05);
+            shifted(e);
+            fit(e, null, "nothing", big, false, new BlockPos(0, 2, -8), 180, 30, -1);
+        } finally {
+            beam(e, true);
+            e.client(() -> e.mc.setScreen(null));
+            e.server(() -> {
+                level(e).setDayTime(6000);
+                return null;
+            });
+            Scenarios.home(e);
+        }
+    }
+
+    private static void fit(Engine e, BlockPos screen, String what, net.minecraft.world.level.block.Block kind, boolean hung,
+                            BlockPos from, float yaw, float pitch, double within) {
+        BlockPos at = Scenarios.STAGE.offset(from);
+        e.server(() -> {
+            level(e).setBlock(at, kind.defaultBlockState().setValue(ProjectorBlock.FACING, Direction.SOUTH)
+                    .setValue(ProjectorBlock.HANGING, hung), 3);
+            var be = (ProjectorBlockEntity) level(e).getBlockEntity(at);
+            be.applyConfig("", 2, yaw, pitch, 30, 16F / 9F, 1, 24, 0, 0, 0, 0, 1, 0, true, false);
+            level(e).sendBlockUpdated(at, be.getBlockState(), be.getBlockState(), 3);
+        });
+        Cables.look(e, Vec3.atCenterOf(Scenarios.STAGE).add(1.5, 4, -10.5), Vec3.atCenterOf(Scenarios.STAGE).add(0, 3.5, 0));
+        e.ticks(20);
+        e.client(() -> ClientHooks.openProjectorConfig(at));
+        e.ticks(4);
+        long[] took = new long[1];
+        e.client(() -> {
+            long start = System.nanoTime();
+            press(e, "Auto Fit");
+            took[0] = System.nanoTime() - start;
+        });
+        e.ticks(2);
+        if (what.equals("off-to-the-side") || within < 0) {
+            photo(e, "fit-menu-" + what);
+        }
+        e.client(() -> press(e, "Apply"));
+        e.ticks(35);
+        photo(e, "fit-" + what);
+        e.server(() -> {
+            var be = (ProjectorBlockEntity) level(e).getBlockEntity(at);
+            String set = String.format(java.util.Locale.ROOT, "pan %.1f tilt %.1f lens %.1f shape %.2f keystone %.2f %.2f shift %.2f %.2f near %.1f throw %.0f",
+                    be.getYaw(), be.getPitch(), be.getFov(), be.getAspect(), be.getKeystoneH(), be.getKeystoneV(),
+                    be.getShiftH(), be.getShiftV(), be.getNear(), be.getFar());
+            double off = 0;
+            if (screen != null) {
+                var cloth = (ProjectionScreenBlockEntity) level(e).getBlockEntity(screen);
+                off = dev.nano.ndidisplays.client.render.AutoFit.error(be, cloth.whiteCorners(cloth.travel(), 0.0));
+                e.check(off <= within, String.format("%s: corners off by %.1f%%", what, off * 100));
+            }
+            Testkit.LOG.info("[testkit] fit {}: off {}%, {} ms; {}", what, Math.round(off * 1000) / 10.0, took[0] / 1_000_000L, set);
+            if (within < 0) {
+                e.check(be.getYaw() == yaw && be.getPitch() == pitch && be.getFov() == 30, what + ": settings changed with nothing to fit to");
+            }
+            level(e).setBlock(at, Blocks.AIR.defaultBlockState(), 3);
+            return null;
+        });
+        e.ticks(4);
+    }
+
+    /** A shifted picture has to be whole: as large on a wall, and with its beam and guide lines around it. */
+    private static void shifted(Engine e) {
+        BlockPos at = Scenarios.STAGE.offset(-1, 2, -5);
+        e.server(() -> {
+            for (int x = -14; x <= 14; x++) {
+                for (int y = 0; y <= 12; y++) {
+                    level(e).setBlock(Scenarios.STAGE.offset(x, y, 2), Blocks.GRAY_CONCRETE.defaultBlockState(), 2);
+                }
+            }
+            return null;
+        });
+        double plain = 0;
+        for (int i = 0; i < 4; i++) {
+            float h = i == 1 ? 1 : i == 2 ? -1 : 0;
+            float v = i == 3 ? 0.9F : 0;
+            e.server(() -> {
+                level(e).setBlock(at, NdiDisplays.CLASSROOM_PROJECTOR.get().defaultBlockState().setValue(ProjectorBlock.FACING, Direction.SOUTH), 3);
+                var be = (ProjectorBlockEntity) level(e).getBlockEntity(at);
+                be.applyConfig("", 3, 0, 0, 25, 16F / 9F, 1, 9, 0, 0, h, v, 1, 0, true, false);
+                level(e).sendBlockUpdated(at, be.getBlockState(), be.getBlockState(), 3);
+            });
+            Cables.look(e, Vec3.atCenterOf(Scenarios.STAGE).add(-1, 3.5, -10.5), Vec3.atCenterOf(Scenarios.STAGE).add(-1, 3.5, 0));
+            e.ticks(40);
+            double lit = bright(photo(e, "shift-" + i));
+            plain = i == 0 ? lit : plain;
+            e.check(lit > plain * 0.93 && plain > 0.01, "a picture shifted " + h + " " + v + " lights " + lit + " of the view, unshifted " + plain);
+        }
+        beam(e, true);
+        e.server(() -> {
+            var be = (ProjectorBlockEntity) level(e).getBlockEntity(at);
+            be.applyConfig("", 1, 0, 0, 25, 16F / 9F, 1, 9, 0, 0, 1, 0.5F, 1, 0, true, true);
+            level(e).sendBlockUpdated(at, be.getBlockState(), be.getBlockState(), 3);
+        });
+        e.ticks(20);
+        photo(e, "shift-beam");
+        beam(e, false);
+        e.server(() -> level(e).setBlock(at, Blocks.AIR.defaultBlockState(), 3));
+    }
+
+    private static void press(Engine e, String label) {
+        for (var child : e.mc.screen.children()) {
+            if (child instanceof net.minecraft.client.gui.components.Button b && b.getMessage().getString().startsWith(label)) {
+                b.onPress();
+                return;
+            }
+        }
+        e.problem("no button " + label);
+    }
+
     /** Rides a Concert Stage truss, half way down. */
     static void onLift(Engine e) {
         var truss = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(
@@ -212,6 +361,17 @@ final class Screens {
         } finally {
             Scenarios.home(e);
         }
+    }
+
+    /** Share of the view that is brighter than anything but a projector's picture at night. */
+    private static double bright(Pixels frame) {
+        int count = 0;
+        for (int p : frame.abgr) {
+            if (Math.max(p & 0xFF, Math.max(p >> 8 & 0xFF, p >> 16 & 0xFF)) > 190) {
+                count++;
+            }
+        }
+        return count / (double) frame.abgr.length;
     }
 
     private static void beam(Engine e, boolean on) {

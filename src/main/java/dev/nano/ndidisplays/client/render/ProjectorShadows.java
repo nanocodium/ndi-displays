@@ -7,7 +7,14 @@ import dev.nano.ndidisplays.block.NdiCameraBlockEntity;
 import dev.nano.ndidisplays.block.ProjectionScreenBlockEntity;
 import dev.nano.ndidisplays.block.ProjectorBlockEntity;
 import dev.nano.ndidisplays.client.CameraFeedManager;
+import com.mojang.blaze3d.platform.GlStateManager;
 import net.minecraft.client.Minecraft;
+import org.lwjgl.opengl.GL11C;
+import org.lwjgl.opengl.GL12C;
+import org.lwjgl.opengl.GL14C;
+import org.lwjgl.opengl.GL15C;
+import org.lwjgl.opengl.GL21C;
+import org.lwjgl.opengl.GL30C;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -31,8 +38,8 @@ import java.util.List;
  * The pass reuses the NDI capture engine (the machinery that already renders the world from
  * arbitrary cameras with all its restore/isolation hygiene) pointed at a private depth target.
  * Each pass draws the world a second time, so a map is only redone as often as it shows: every
- * frame while the projector itself moves, {@link #MOVING_MS} apart while something in its light
- * does, {@link #STILL_MS} otherwise, and all of them together stay within a share of the frame
+ * frame while the projector itself moves, {@link Effort#moving} apart while something in its light
+ * does, {@link Effort#still} otherwise, and all of them together stay within a share of the frame
  * time. The shadow camera renders a symmetric padded frustum that covers
  * whatever lens shift and keystone push outside the base cone; the lookup matrix stored here is
  * the one the pass really used, so the compare never drifts from the render.
@@ -40,9 +47,23 @@ import java.util.List;
 @Mod.EventBusSubscriber(modid = NdiDisplays.MODID, value = Dist.CLIENT)
 public final class ProjectorShadows {
 
-    // 2048² gives near-4K silhouette sharpness for the memory of a single 1080p frame per
-    // projector; the PCF radius scales with the texel, so edges tighten automatically.
-    public static final int MAP_SIZE = 2048;
+    /**
+     * Side of the map, how long to wait between passes while something moves and while nothing does,
+     * and how many times as long as they took passes rest. 2048² gives near-4K silhouette sharpness
+     * for the memory of a single 1080p frame per projector; the PCF radius scales with the texel,
+     * so edges tighten automatically.
+     */
+    private record Effort(int size, long moving, long still, long rest) {
+    }
+
+    private static Effort effort() {
+        return switch (dev.nano.ndidisplays.ClientConfig.shadowDetail()) {
+            case LOW -> new Effort(1024, 100L, 500L, 8L);
+            case MEDIUM -> new Effort(1024, 50L, 250L, 5L);
+            case HIGH -> new Effort(2048, 33L, 125L, 3L);
+            case ULTRA -> new Effort(3072, 16L, 100L, 2L);
+        };
+    }
 
     /** Depth compare bias in METRES; adjustable via -Dndidisplays.projectorShadowBias. */
     public static final float BIAS = Float.parseFloat(
@@ -54,14 +75,12 @@ public final class ProjectorShadows {
     /** True while the depth pass renders, so drapes and frustum lines stay out of their own map. */
     public static boolean inDepthPass;
 
-    private static final long MOVING_MS = 33L;
-    private static final long STILL_MS = 125L;
-    /** Passes rest this many times as long as they took. */
-    private static final long REST = 3L;
     private static long restUntil;
 
     public static final class Shadow {
-        public final RenderTarget target = new TextureTarget(MAP_SIZE, MAP_SIZE, true, Minecraft.ON_OSX);
+        /** Depth only, copied out of the {@link #canvas} all projectors take turns drawing on. */
+        private int depth;
+        private int size;
         /** Lookup matrix of the most recent pass (projection * view actually used), relative to {@link #origin}. */
         public Matrix4f matrix = new Matrix4f();
         /** Far plane of the most recent pass, for linearizing depth in the shader. */
@@ -76,6 +95,56 @@ public final class ProjectorShadows {
         /** What the last pass was taken of: the projector's own pose, and everything in its light. */
         private int aim;
         private int scene;
+
+        /** The depth texture of the most recent pass. */
+        public int depth() {
+            return depth;
+        }
+
+        /** Its side in pixels. */
+        public int size() {
+            return size;
+        }
+
+        private void keep(RenderTarget from) {
+            if (depth == 0) {
+                depth = GlStateManager._genTexture();
+            }
+            GlStateManager._bindTexture(depth);
+            if (size != from.width) {
+                size = from.width;
+                GL15C.glBindBuffer(GL21C.GL_PIXEL_UNPACK_BUFFER, 0);
+                GL11C.glTexImage2D(GL11C.GL_TEXTURE_2D, 0, GL14C.GL_DEPTH_COMPONENT24, size, size, 0,
+                        GL11C.GL_DEPTH_COMPONENT, GL11C.GL_FLOAT, (java.nio.ByteBuffer) null);
+                GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MIN_FILTER, GL11C.GL_NEAREST);
+                GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_MAG_FILTER, GL11C.GL_NEAREST);
+                GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_WRAP_S, GL12C.GL_CLAMP_TO_EDGE);
+                GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL11C.GL_TEXTURE_WRAP_T, GL12C.GL_CLAMP_TO_EDGE);
+                GL11C.glTexParameteri(GL11C.GL_TEXTURE_2D, GL14C.GL_TEXTURE_COMPARE_MODE, GL11C.GL_NONE);
+            }
+            int read = GL11C.glGetInteger(GL30C.GL_READ_FRAMEBUFFER_BINDING);
+            GL30C.glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, from.frameBufferId);
+            GL11C.glCopyTexSubImage2D(GL11C.GL_TEXTURE_2D, 0, 0, 0, 0, 0, size, size);
+            GL30C.glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, read);
+        }
+
+        private void free() {
+            if (depth != 0) {
+                GlStateManager._deleteTexture(depth);
+                depth = 0;
+                size = 0;
+                ready = false;
+            }
+        }
+    }
+
+    private static RenderTarget canvas;
+
+    private static void dropCanvas() {
+        if (canvas != null) {
+            canvas.destroyBuffers();
+            canvas = null;
+        }
     }
 
     private static final List<Shadow> SHADOWS = new ArrayList<>();
@@ -87,13 +156,9 @@ public final class ProjectorShadows {
     static Shadow register(ProjectorLight light) {
         Shadow s = light.shadow;
         if (s == null) {
-            s = FrameGuard.keepingTarget(Shadow::new);
+            s = new Shadow();
             light.shadow = s;
             SHADOWS.add(s);
-            // keepingTarget, because this runs inside the block entity pass and creating a target
-            // clears it: that binds it, sets the viewport to 2048², then unbinds to the window.
-            // Everything drawn after this in the frame went to the wrong place. The target to
-            // return to is not always main: another mod's camera may be what is drawing us.
         }
         s.lastSeen = System.currentTimeMillis();
         s.light = light;
@@ -118,15 +183,22 @@ public final class ProjectorShadows {
             Shadow s = it.next();
             if (now - s.lastSeen > EXPIRE_MS) {
                 s.light.shadow = null;
-                s.target.destroyBuffers();
+                s.free();
                 it.remove();
             }
+        }
+
+        if (SHADOWS.isEmpty()) {
+            dropCanvas();
+            SceneDepth.free();
+            return;
         }
 
         long nanos = System.nanoTime();
         if (nanos - restUntil < 0L && nanos - restUntil > -1_000_000_000L) {
             return;
         }
+        Effort effort = effort();
         // At most one depth pass per frame: the most overdue.
         Shadow due = null;
         long most = 0L;
@@ -136,9 +208,9 @@ public final class ProjectorShadows {
             }
             long since = s.ready ? now - s.lastPass : Long.MAX_VALUE / 2;
             long wait = aimOf(s) != s.aim ? 0L
-                    : since >= STILL_MS ? STILL_MS
-                    : since < MOVING_MS ? Long.MAX_VALUE
-                    : sceneOf(mc, s) != s.scene ? MOVING_MS : Long.MAX_VALUE;
+                    : since >= effort.still() ? effort.still()
+                    : since < effort.moving() ? Long.MAX_VALUE
+                    : sceneOf(mc, s) != s.scene ? effort.moving() : Long.MAX_VALUE;
             if (wait != Long.MAX_VALUE && since - wait >= most) {
                 most = since - wait;
                 due = s;
@@ -152,7 +224,7 @@ public final class ProjectorShadows {
         due.scene = sceneOf(mc, due);
         renderDepth(mc, due);
         long end = System.nanoTime();
-        restUntil = end + (end - nanos) * REST;
+        restUntil = end + (end - nanos) * effort.rest();
     }
 
     private static int aimOf(Shadow s) {
@@ -186,12 +258,10 @@ public final class ProjectorShadows {
 
     private static void renderDepth(Minecraft mc, Shadow shadow) {
         ProjectorBlockEntity be = shadow.light.be;
-        // The shadow camera starts just past the head's own geometry. From the block's centre
-        // the projector's own model is in shot — most of it backface-culls away from inside,
-        // but the handle bar's underside faced the lens and stamped a clean dark square into
-        // the middle of every beam: the projector shadowing itself.
+        // The shadow camera starts just past the projector's own block, or its mount would
+        // shadow the picture.
         Vec3 dir = ProjectorRenderer.lensDirection(be);
-        Vec3 origin = shadow.light.lens.add(dir.scale(0.85));
+        Vec3 origin = shadow.light.lens.add(dir.scale(ProjectorLight.clearOfBody(be) + 0.15));
 
         // Symmetric square frustum wide enough to contain the (possibly shifted, keystoned,
         // wide) image frustum. Whatever the pad wastes in texels it buys in correctness.
@@ -220,16 +290,23 @@ public final class ProjectorShadows {
         // Nothing past the picture's far edge is compared against the map.
         double wide = Math.tan(Math.toRadians(fov * 0.5));
         double reach = be.getFar() * Math.sqrt(1.0 + 2.0 * wide * wide);
+        int size = effort().size();
+        if (canvas == null || canvas.width != size) {
+            dropCanvas();
+            canvas = FrameGuard.keepingTarget(() -> new TextureTarget(size, size, true, Minecraft.ON_OSX));
+        }
         inDepthPass = true;
         try {
             CameraFeedManager.captureDepth(
-                    new NdiCameraBlockEntity.ViewState(origin, yaw, pitch), fov, shadow.target, shadow.seen, reach);
+                    new NdiCameraBlockEntity.ViewState(origin, yaw, pitch), fov, canvas, shadow.seen, reach);
         } finally {
             inDepthPass = false;
             clouds.value = oldClouds;
             mc.level.setRainLevel(oldRain);
             mc.level.setThunderLevel(oldThunder);
         }
+
+        shadow.keep(canvas);
 
         // The lookup matrix mirrors the pass EXACTLY. The view is built the way vanilla builds
         // its camera matrix — rotX(pitch) · rotY(yaw+180) · the eye is subtracted at lookup — not a lookAt
@@ -248,10 +325,12 @@ public final class ProjectorShadows {
     /** Dimension change / disconnect: all GPU targets go. */
     public static void clearAll() {
         for (Shadow s : SHADOWS) {
-            s.target.destroyBuffers();
+            s.free();
             s.light.shadow = null;
         }
         SHADOWS.clear();
+        dropCanvas();
+        SceneDepth.free();
         ProjectorLight.clearAll();
     }
 }

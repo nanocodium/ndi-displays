@@ -118,6 +118,7 @@ public final class ClientEvents {
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         lastLevel = null;
         ActiveCamPilotMode.reset();
+        ActiveCamClientState.clear();
         dev.nano.ndidisplays.client.relay.RelayClient.clear();
         NdiManager.shutdownAll();
         CameraFeedManager.shutdownAll();

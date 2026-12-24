@@ -104,7 +104,10 @@ public final class LedWallBaker {
             return;
         }
         evictIdle();
-        if (QUEUE.isEmpty() || Minecraft.getInstance().level == null) {
+        if (Minecraft.getInstance().level == null) {
+            QUEUE.clear(); // or it keeps the world just left in memory
+        }
+        if (QUEUE.isEmpty()) {
             return;
         }
 
@@ -162,7 +165,7 @@ public final class LedWallBaker {
                 (int) Math.floor(MAX_TEXTURE_SIZE / Math.max(gridW, gridH))));
         int width = Math.min(MAX_TEXTURE_SIZE, Math.max(16, (int) gridW * perLed));
         int height = Math.min(MAX_TEXTURE_SIZE, Math.max(16, (int) gridH * perLed));
-        if (!dev.nano.ndidisplays.ClientConfig.LED_PIXELS.get()) {
+        if (!dev.nano.ndidisplays.ClientConfig.ledPixels()) {
             // Only the picture is baked, so the texture need not be finer than a picture.
             float shrink = Math.min(1.0F, PLAIN_TEXTURE_SIZE / (float) Math.max(width, height));
             width = Math.max(16, Math.round(width * shrink));

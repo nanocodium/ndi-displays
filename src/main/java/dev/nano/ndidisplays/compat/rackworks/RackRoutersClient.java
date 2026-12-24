@@ -70,6 +70,9 @@ final class RackRoutersClient implements GearRenderHooks.Hook {
             if (!unit.seen && unit.on) {
                 RouterManager.unregister(unit.router);
             }
+            if (!unit.seen) {
+                unit.router.setRemoved(); // closes its menu
+            }
             return !unit.seen;
         });
     }
@@ -80,6 +83,9 @@ final class RackRoutersClient implements GearRenderHooks.Hook {
         if (unit == null || unit.router.getLevel() != level) {
             if (unit != null && unit.on) {
                 RouterManager.unregister(unit.router);
+            }
+            if (unit != null) {
+                unit.router.setRemoved();
             }
             unit = new Unit(RackRouters.router(rack, slot));
             unit.router.setLevel(level);

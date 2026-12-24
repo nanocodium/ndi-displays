@@ -328,6 +328,9 @@ public class ActiveCamControllerBlockEntity extends BlockEntity {
 
     public void applyInput(float moveX, float moveZ, float moveY, float lookYaw, float lookPitch,
                            float zoom, UUID sender) {
+        if (!Float.isFinite(moveX + moveZ + moveY + lookYaw + lookPitch + zoom)) {
+            return;
+        }
         if (eStop || waypoints.isPlaying() || waypoints.isPaused()) {
             return;
         }

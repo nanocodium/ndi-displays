@@ -38,6 +38,11 @@ public final class ActiveCamClientState {
         }
     }
 
+    /** Leaving a world. */
+    public static void clear() {
+        STATES.clear();
+    }
+
     @Nullable
     public static ActiveCamPose interpolated(BlockPos controller, float partialTick) {
         if (controller == null) {

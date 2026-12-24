@@ -20,6 +20,7 @@ Crafts from `src/main/resources/data/ndidisplays/recipes/`. This table is regene
 | `camera_track` | shaped | III / SSS | I=`minecraft:iron_ingot`, S=`minecraft:smooth_stone` | `ndidisplays:camera_track ×8` |
 | `camera_winch` | shaped | III / SPS /  I  | I=`minecraft:iron_ingot`, S=`minecraft:string`, P=`minecraft:piston` | `ndidisplays:camera_winch` |
 | `chain_hoist` | shaped | III / CPC /  C  | I=`minecraft:iron_ingot`, C=`minecraft:chain`, P=`minecraft:piston` | `ndidisplays:chain_hoist` |
+| `classroom_projector` | shaped | _I_ / GPQ / QQQ | I=`minecraft:iron_ingot`, G=`minecraft:glass`, P=`ndidisplays:led_panel`, Q=`minecraft:quartz` | `ndidisplays:classroom_projector` |
 | `computer` | shaped | III / IPI / IRI | I=`minecraft:iron_ingot`, P=`ndidisplays:led_panel`, R=`minecraft:redstone` | `ndidisplays:computer` |
 | `curved_screen` | shaped | L L /  R  / L L | L=`ndidisplays:led_panel`, R=`minecraft:redstone` | `ndidisplays:curved_screen` |
 | `drone_remote` | shaped |  I  / IRI /  B  | I=`minecraft:iron_ingot`, R=`minecraft:redstone`, B=`minecraft:stone_button` | `ndidisplays:drone_remote` |

@@ -67,6 +67,19 @@ final class Pixels {
         return count / (double) abgr.length;
     }
 
+    /** How much neighbouring pixels differ around the middle of the picture: LEDs with gaps against a plain picture. */
+    double roughness() {
+        long sum = 0;
+        int count = 0;
+        for (int y = height * 2 / 5; y < height * 3 / 5; y++) {
+            for (int x = width * 2 / 5; x < width * 3 / 5; x++) {
+                sum += distance(abgr[y * width + x], abgr[y * width + x + 1]);
+                count++;
+            }
+        }
+        return sum / (double) count;
+    }
+
     private static int distance(int a, int b) {
         return Math.max(Math.abs((a & 0xFF) - (b & 0xFF)),
                 Math.max(Math.abs((a >> 8 & 0xFF) - (b >> 8 & 0xFF)),

@@ -27,7 +27,7 @@ public final class ScreenVideo {
      * shaders take as "just the picture") when the player has switched the pixels off.
      */
     public static float ledGap(float gap) {
-        if (!dev.nano.ndidisplays.ClientConfig.LED_PIXELS.get()) {
+        if (!dev.nano.ndidisplays.ClientConfig.ledPixels()) {
             return -1.0F;
         }
         return CameraFeedManager.isCapturing() ? 0.0F : gap;

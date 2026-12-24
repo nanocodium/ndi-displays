@@ -39,7 +39,7 @@ public class ProjectorBlock extends HorizontalDirectionalBlock implements Entity
      */
     public static final BooleanProperty HANGING = BooleanProperty.create("hanging");
 
-    private static final VoxelShape SHAPE = Block.box(0, 0, 0, 16, 11, 16);
+    private static final VoxelShape SHAPE = Block.box(0, 0, 0, 16, 13, 16);
     private static final VoxelShape SHAPE_HANGING = Block.box(0, 0, 0, 16, 16, 16);
 
     public ProjectorBlock(Properties properties) {
@@ -60,7 +60,7 @@ public class ProjectorBlock extends HorizontalDirectionalBlock implements Entity
                 .setValue(HANGING, ctx.getClickedFace() == Direction.DOWN);
     }
 
-    /** The pan that points the lens straight out of the block's front. */
+    /** The pan that points the lens straight away from the back of the mount. */
     public static float straightYaw(BlockState state) {
         return state.getValue(FACING).toYRot();
     }

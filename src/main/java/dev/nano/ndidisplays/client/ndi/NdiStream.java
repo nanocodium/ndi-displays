@@ -122,7 +122,8 @@ public class NdiStream {
                 free = new Frame();
                 frames.add(free);
             }
-            if (free.data == null || free.data.capacity() < size) {
+            if (free.data == null || free.data.capacity() < size
+                    || free.data.capacity() / 4 > size) { // the source has gone from 4K to something small {
                 MemoryUtil.memFree(free.data);
                 free.data = null;
                 free.data = MemoryUtil.memAlloc(size);

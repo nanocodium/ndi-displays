@@ -89,6 +89,21 @@ final class Cables {
                     what + ": the router's display does not know it");
         }
         look(e, new Vec3(FROM.getX() + 2, FROM.getY() + 2.2, FROM.getZ() - 2.2), new Vec3(FROM.getX() + 2, FROM.getY() + 0.5, FROM.getZ() + 0.5));
+        if (to == NdiDisplays.PROJECTOR.get()) {
+            // the plug has to stay in the back of the head
+            for (int i = 0; i < 2; i++) {
+                float yaw = i * 50, pitch = i * 30;
+                e.server(() -> {
+                    var head = (dev.nano.ndidisplays.block.ProjectorBlockEntity) gear(e, TO);
+                    head.applyConfig(head.getSourceName(), 0, yaw, pitch, 24, 16F / 9F, 1, 24, 0, 0, 0, 0, 1, 0, true, false);
+                    Scenarios.level(e).sendBlockUpdated(TO, head.getBlockState(), head.getBlockState(), 3);
+                });
+                look(e, new Vec3(TO.getX() - 0.3, TO.getY() + 1.7, TO.getZ() - 1.3), new Vec3(TO.getX() + 0.5, TO.getY() + 0.5, TO.getZ() + 0.4));
+                e.ticks(10);
+                e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("cable-head-" + i);
+            }
+            e.check(e.server(() -> gear(e, TO).cabled(input)).equals(name), "aiming the projector pulled its cable");
+        }
         e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save("cable-" + what.replace(" -> ", "-").replace(" SDI ", "-"));
     }
 
@@ -141,10 +156,14 @@ final class Cables {
         return (VideoBlockEntity) Scenarios.level(e).getBlockEntity(pos);
     }
 
-    private static void click(Engine e, BlockPos pos, int jack, boolean sneak) {
+    static void click(Engine e, BlockPos pos, int jack, boolean sneak) {
         press(e, e.server(() -> {
             Jack j = gear(e, pos).jacks().get(jack);
-            return new Vec3(pos.getX() + 1 - j.x(), pos.getY() + j.y(), pos.getZ() + 1 - j.z());
+            var at = new org.joml.Vector3f((float) j.x(), (float) j.y(), (float) j.z());
+            if (gear(e, pos).jackPose() != null) {
+                gear(e, pos).jackPose().transformPosition(at);
+            }
+            return new Vec3(pos.getX() + 1 - at.x, pos.getY() + at.y, pos.getZ() + 1 - at.z);
         }), -1.6, sneak);
     }
 

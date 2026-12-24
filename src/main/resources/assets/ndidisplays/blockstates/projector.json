@@ -1,34 +1,5 @@
 {
     "variants": {
-        "facing=north,hanging=false": {
-            "model": "ndidisplays:block/projector"
-        },
-        "facing=east,hanging=false": {
-            "model": "ndidisplays:block/projector",
-            "y": 90
-        },
-        "facing=south,hanging=false": {
-            "model": "ndidisplays:block/projector",
-            "y": 180
-        },
-        "facing=west,hanging=false": {
-            "model": "ndidisplays:block/projector",
-            "y": 270
-        },
-        "facing=north,hanging=true": {
-            "model": "ndidisplays:block/projector_hung"
-        },
-        "facing=east,hanging=true": {
-            "model": "ndidisplays:block/projector_hung",
-            "y": 90
-        },
-        "facing=south,hanging=true": {
-            "model": "ndidisplays:block/projector_hung",
-            "y": 180
-        },
-        "facing=west,hanging=true": {
-            "model": "ndidisplays:block/projector_hung",
-            "y": 270
-        }
+        "": { "model": "ndidisplays:block/projector" }
     }
 }

@@ -1,11 +1,11 @@
 {
   "parent": "minecraft:block/block",
   "loader": "forge:obj",
-  "model": "ndidisplays:meshes/venue_projector_hung.obj",
+  "model": "ndidisplays:meshes/classroom_projector_item.obj",
   "flip_v": true,
   "automatic_culling": false,
   "textures": {
-    "atlas": "ndidisplays:block/venue_projector_hung_atlas",
+    "atlas": "ndidisplays:block/classroom_projector_atlas",
     "particle": "ndidisplays:block/camera_dark"
   },
   "display": {
@@ -21,9 +21,9 @@
         0
       ],
       "scale": [
-        0.5,
-        0.5,
-        0.5
+        0.62,
+        0.62,
+        0.62
       ]
     },
     "fixed": {

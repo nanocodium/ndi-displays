@@ -6,9 +6,11 @@ Not a cabinet: a **light source with an image in it**. The block is the chassis;
 
 Placement sets it **level and square**, throwing the way you face. **Straighten** in its menu puts it back there after you have aimed it. Fresh units come up on the **alignment grid**. Right-click opens the lens GUI.
 
+Pan turns the projector on its mount and tilt swings it in the yoke, so you can see where it points. The SDI socket is on the back of the unit, and its cable follows.
+
 ## Hanging it
 
-Click the **underside** of a block, such as a truss, and the projector hangs from it in a flying frame with a clamp in each corner. Under a [Concert Stage Craft](/reference/integrations) truss it goes up and down with the truss, and keeps its picture while it moves: the same NDI stream stays connected, and the light follows the lens.
+Click the **underside** of a block, such as a truss, and the projector hangs from it in a yoke under a flying frame, with a clamp in each corner. Under a [Concert Stage Craft](/reference/integrations) truss it goes up and down with the truss, and keeps its picture while it moves: the same NDI stream stays connected, and the light follows the lens.
 
 ## Registry ID
 
@@ -37,9 +39,15 @@ See [Recipes](/reference/recipes) (`projector.json`). Iron, glass, LED panel.
 
 The [NDI Configuration Card](/items/ndi-config-card) can write the stored source onto the projector.
 
+## Auto Fit
+
+**Auto Fit** in the menu lines the picture up for you. It looks for a [projection screen](/blocks/projection-screen) within 80° of where the lens points and sets pan, tilt, zoom, shape, keystone and lens shift so the corners land on the corners of the cloth, as if it were all the way down. Without a screen it squares the picture up on the flat wall the lens points at, no larger than it was and not past the wall's edge.
+
+The menu says how close it got. From far off to the side the corrections run out: move the projector straighter in front. Apply keeps the result, Cancel undoes it.
+
 ## NDI behavior
 
-**Receive.** The drape is a world-space mesh, not an LED processor canvas. Shadows use a 2048 map (depth bias `-Dndidisplays.projectorShadowBias`, default `0.06` m). The beam starts at the chassis lens and opens at the frustum angles. Turn the light in the air off with `graphics.projectorBeam` in the [config](/reference/config#graphics).
+**Receive.** The drape is a world-space mesh, not an LED processor canvas. Shadows use a 2048 map (depth bias `-Dndidisplays.projectorShadowBias`, default `0.06` m). The beam starts at the glass of the lens and opens at the frustum angles. It shows as shafts of light in drifting haze and stops at whatever stands in it. Turn the light in the air off with `graphics.projectorBeam` in the [config](/reference/config#graphics).
 
 ## Multiplayer
 

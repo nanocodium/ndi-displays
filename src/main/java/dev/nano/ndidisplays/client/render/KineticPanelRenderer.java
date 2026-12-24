@@ -710,7 +710,7 @@ public class KineticPanelRenderer implements BlockEntityRenderer<KineticWinchBlo
         // The matrix takes the block to the camera, which sits at the origin.
         Vec3 middle = min.add(max).scale(0.5);
         boolean near = mat.transformPosition(middle.toVector3f()).length()
-                < CABINET_MESH_DISTANCE / dev.nano.ndidisplays.ClientConfig.modelQuality().divisor;
+                < CABINET_MESH_DISTANCE * dev.nano.ndidisplays.ClientConfig.modelQuality().reach;
         for (Direction dir : Direction.values()) {
             if (near && dir == ledFace.getOpposite()) {
                 cabinetBack(buffers, mat, min, max, dir, light);

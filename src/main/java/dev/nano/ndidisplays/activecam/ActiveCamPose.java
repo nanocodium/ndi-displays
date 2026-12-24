@@ -91,17 +91,21 @@ public final class ActiveCamPose {
 
     public static ActiveCamPose load(CompoundTag tag) {
         ActiveCamPose pose = new ActiveCamPose();
-        pose.x = tag.getDouble("x");
-        pose.y = tag.getDouble("y");
-        pose.z = tag.getDouble("z");
-        pose.vx = tag.getDouble("vx");
-        pose.vy = tag.getDouble("vy");
-        pose.vz = tag.getDouble("vz");
+        pose.x = finite(tag.getDouble("x"));
+        pose.y = finite(tag.getDouble("y"));
+        pose.z = finite(tag.getDouble("z"));
+        pose.vx = finite(tag.getDouble("vx"));
+        pose.vy = finite(tag.getDouble("vy"));
+        pose.vz = finite(tag.getDouble("vz"));
         pose.pan = finite(tag.getFloat("pan"), 0.0F);
         pose.tilt = finite(tag.getFloat("tilt"), 0.0F);
         pose.roll = finite(tag.getFloat("roll"), 0.0F);
         pose.fov = finite(tag.contains("fov") ? tag.getFloat("fov") : 60.0F, 60.0F);
         return pose;
+    }
+
+    private static double finite(double value) {
+        return Double.isFinite(value) ? value : 0.0;
     }
 
     public void write(FriendlyByteBuf buf) {

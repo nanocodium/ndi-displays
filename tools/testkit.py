@@ -105,6 +105,7 @@ def command(args, game_dir, size):
              f"-Dndidisplays.testkit.rounds={args.rounds}", *args.jvm]
     if args.only:
         props.append(f"-Dndidisplays.testkit.only={args.only}")
+    props.append("-Dndidisplays.relaySelfFeed=true")  # one client is both ends in net.relay
     width, height = size
     return [java(args.java), *props, *jvm, meta["mainClass"], *expand(meta["arguments"]["game"]),
             "--width", str(width), "--height", str(height)]

@@ -91,7 +91,7 @@ public final class ProjectorLight {
         if (be.isRemoved() || be.getLevel() == null || be.getLevel().getBlockEntity(pos) != be) {
             return null;
         }
-        Vec3 at = Vec3.atCenterOf(pos);
+        Vec3 at = Vec3.atLowerCornerOf(pos).add(be.lens());
         ProjectorLight light = PLACED.get(pos);
         if (light == null) {
             light = takeOver(be, at);
@@ -106,7 +106,7 @@ public final class ProjectorLight {
     static ProjectorLight standIn(ProjectorBlockEntity be) {
         ProjectorLight light = be.clientLight instanceof ProjectorLight own ? own : new ProjectorLight();
         be.clientLight = light;
-        light.feed(be, Vec3.atCenterOf(be.getBlockPos()));
+        light.feed(be, Vec3.atLowerCornerOf(be.getBlockPos()).add(be.lens()));
         return light;
     }
 
@@ -192,12 +192,14 @@ public final class ProjectorLight {
             if (Integer.valueOf(revision).equals(RIG_REVISIONS.put(rig.getId(), revision))) {
                 continue;
             }
-            for (CscLifts.Carried block : CscLifts.carried(rig, NdiDisplays.PROJECTOR.get())) {
+            List<CscLifts.Carried> heads = CscLifts.carried(rig, NdiDisplays.PROJECTOR.get());
+            heads.addAll(CscLifts.carried(rig, NdiDisplays.CLASSROOM_PROJECTOR.get()));
+            for (CscLifts.Carried block : heads) {
                 Seat seat = new Seat(rig.getId(), block.rel());
                 if (BlockEntity.loadStatic(BlockPos.containing(rig.position()).offset(block.rel()),
                         block.state(), block.tag()) instanceof ProjectorBlockEntity be) {
                     be.setLevel(rig.level());
-                    Vec3 at = seatLens(rig, block.rel(), 1.0F);
+                    Vec3 at = seat(rig, block.rel(), 1.0F).add(be.lens());
                     ProjectorLight light = RIDING.get(seat);
                     if (light == null) {
                         light = takeOver(be, at);
@@ -219,10 +221,24 @@ public final class ProjectorLight {
         }
     }
 
-    private static Vec3 seatLens(Entity rig, BlockPos rel, float partial) {
-        return new Vec3(Mth.lerp(partial, rig.xOld, rig.getX()) + rel.getX() + 0.5,
-                Mth.lerp(partial, rig.yOld, rig.getY()) + rel.getY() + 0.5,
-                Mth.lerp(partial, rig.zOld, rig.getZ()) + rel.getZ() + 0.5);
+    /** How far the light travels from the glass before it is out of the projector's own block. */
+    static double clearOfBody(ProjectorBlockEntity be) {
+        if (be.isClassroom()) {
+            return 0.05; // a small case behind the lens, and on a pole nowhere near its block
+        }
+        Vec3 at = be.lens().subtract(0.5, 0.5, 0.5);
+        Vec3 dir = be.aim();
+        return Math.min(exit(at.x, dir.x), Math.min(exit(at.y, dir.y), exit(at.z, dir.z)));
+    }
+
+    private static double exit(double at, double way) {
+        return Math.abs(way) < 1.0E-6 ? Double.MAX_VALUE : (0.5 - at * Math.signum(way)) / Math.abs(way);
+    }
+
+    private static Vec3 seat(Entity rig, BlockPos rel, float partial) {
+        return new Vec3(Mth.lerp(partial, rig.xOld, rig.getX()) + rel.getX(),
+                Mth.lerp(partial, rig.yOld, rig.getY()) + rel.getY(),
+                Mth.lerp(partial, rig.zOld, rig.getZ()) + rel.getZ());
     }
 
     @SubscribeEvent
@@ -239,11 +255,12 @@ public final class ProjectorLight {
         PoseStack pose = event.getPoseStack();
         Vec3 camera = event.getCamera().getPosition();
         MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        SceneDepth.shared(true);
         for (Map.Entry<Seat, ProjectorLight> entry : RIDING.entrySet()) {
             Entity rig = level.getEntity(entry.getKey().entity());
             ProjectorLight light = entry.getValue();
             if (rig != null) {
-                light.lens = seatLens(rig, entry.getKey().rel(), event.getPartialTick());
+                light.lens = seat(rig, entry.getKey().rel(), event.getPartialTick()).add(light.be.lens());
             }
             ProjectorRenderer.draw(light, pose, camera, buffers);
         }
@@ -251,11 +268,13 @@ public final class ProjectorLight {
         long patience = rigs.isEmpty() ? HANDOVER_MS / 4 : HANDOVER_MS;
         WAITING.removeIf(light -> now - light.waitingSince
                 // Put back, only not drawn yet: its chunk is still being rebuilt.
-                > (level.getBlockEntity(BlockPos.containing(light.lens)) instanceof ProjectorBlockEntity
+                > (level.getBlockEntity(BlockPos.containing(
+                        light.lens.subtract(light.be.lens()).add(0.5, 0.5, 0.5))) instanceof ProjectorBlockEntity
                         ? HANDOVER_MS : patience));
         for (ProjectorLight light : WAITING) {
             ProjectorRenderer.draw(light, pose, camera, buffers);
         }
+        SceneDepth.shared(false);
         buffers.endBatch(RenderType.lines());
     }
 }

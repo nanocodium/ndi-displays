@@ -24,6 +24,7 @@ Registered in `NdiDisplays.java` via `BLOCKS.register("…")` (not `BLOCKS.regis
 | — | `ndidisplays:active_cam_controller` | [Active Cam Controller](/blocks/active-cam-controller) |
 | <img src="/img/hero/hoist_in_use.png" alt="Chain Hoist" width="96" /> | `ndidisplays:chain_hoist` | [Chain Hoist](/blocks/chain-hoist) |
 | <img src="/img/blocks/projector.png" alt="Projector" width="96" /> | `ndidisplays:projector` | [Projector](/blocks/projector) |
+| <img src="/img/blocks/classroom_projector.png" alt="Classroom Projector" width="96" /> | `ndidisplays:classroom_projector` | [Classroom Projector](/blocks/classroom-projector) |
 | <img src="/img/blocks/projection_screen.png" alt="Projection Screen" width="96" /> | `ndidisplays:projection_screen` | [Projection Screen](/blocks/projection-screen) |
 | <img src="/img/blocks/round_screen.png" alt="Round Screen" width="96" /> | `ndidisplays:round_screen` | [Round Screen](/blocks/round-screen) |
 | — | `ndidisplays:sphere_screen` | [Sphere Screen](/blocks/sphere-screen) |

@@ -50,7 +50,7 @@ public final class ObjPartMesh {
 
     /** The mesh as seen from that far off: {@code name_far} stands in at a distance. */
     public static ObjPartMesh get(String name, double distanceSq) {
-        double far = FAR / dev.nano.ndidisplays.ClientConfig.modelQuality().divisor;
+        double far = FAR * dev.nano.ndidisplays.ClientConfig.modelQuality().reach;
         return get(distanceSq > far * far ? name + "_far" : name);
     }
 

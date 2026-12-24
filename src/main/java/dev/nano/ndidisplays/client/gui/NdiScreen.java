@@ -75,8 +75,10 @@ public abstract class NdiScreen extends Screen {
                 return;
             }
             var be = screen.watched;
+            // A router in a rack is no block of its own; it is marked removed when it leaves the rack.
+            boolean racked = be instanceof dev.nano.ndidisplays.block.NdiRouterBlockEntity router && router.rackSlot() >= 0;
             if (mc.level == null || be.isRemoved() || be.getLevel() != mc.level
-                    || mc.level.getBlockEntity(be.getBlockPos()) != be) {
+                    || !racked && mc.level.getBlockEntity(be.getBlockPos()) != be) {
                 screen.watched = null;
                 screen.onClose();
             }

@@ -96,11 +96,13 @@ final class Scenarios {
         all.add(new Engine.Scenario("compat.drapes", Neighbours::drapes));
         all.add(new Engine.Scenario("compat.zoom", Neighbours::zoom));
         all.add(new Engine.Scenario("compat.rackworks-cables", Cables::run));
+        all.add(new Engine.Scenario("compat.show-on-a-hoist", Show::run));
         all.add(new Engine.Scenario("compat.rackworks-rack", Rack::run));
         all.add(new Engine.Scenario("compat.rackworks-app", Rack::app));
         all.add(new Engine.Scenario("cameras.drive-by-hand", Rigs::run));
         all.add(new Engine.Scenario("screens.projection", Screens::run));
         all.add(new Engine.Scenario("screens.on-moving-truss", Screens::onLift));
+        all.add(new Engine.Scenario("screens.auto-fit", Screens::autoFit));
         all.add(new Engine.Scenario("drone.controls", Scenarios::droneControls));
         Interface.register(all);
         all.add(new Engine.Scenario("gui.monkey", Scenarios::guiMonkey));
@@ -114,6 +116,9 @@ final class Scenarios {
         all.add(new Engine.Scenario("world.resource-reload", Scenarios::resourceReload));
         if (System.getProperty("ndidisplays.testkit.only", "").contains("perf")) {
             all.add(new Engine.Scenario("perf", Perf::run));
+            all.add(new Engine.Scenario("projector-perf", Perf::projectors));
+            all.add(new Engine.Scenario("one-projector-perf", Perf::oneProjector));
+            all.add(new Engine.Scenario("memory-perf", Perf::memory));
         }
     }
 
@@ -640,7 +645,7 @@ final class Scenarios {
         home(e);
         // Distance, eye height above the plinth, and how far to the side the camera stands.
         Map<String, double[]> shots = new java.util.LinkedHashMap<>();
-        for (String id : List.of("computer", "ndi_router", "vision_switcher", "web_terminal", "pro_monitor", "wedge_monitor", "projector", "projection_screen",
+        for (String id : List.of("computer", "ndi_router", "vision_switcher", "web_terminal", "pro_monitor", "wedge_monitor", "projector", "classroom_projector", "projection_screen",
                 "ptz_camera", "blow_through_panel", "led_panel")) {
             shots.put(id, new double[]{id.equals("ndi_router") ? 1.15 : 1.7, 1.0, 0.8});
         }

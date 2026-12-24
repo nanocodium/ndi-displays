@@ -10,6 +10,7 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 ### Added
 
 - **Performance modes** on the options page and in the config: Low, Medium, High and Ultra, with single settings for models, LED pixels, projector beams and projector shadows. High is how it looked before.
+- **Projector speakers.** The sound of an NDI source comes out of the projector showing it and fades with distance. Each projector has a switch and a volume in its menu, and the options page turns it off for you alone. The server relay carries the sound too, at about 24 KB/s per listener, and only while the source has any. Server and players need the same version.
 - **Auto Fit** in the projector menu. It fits the picture to the projection screen in front of the lens, or squares it up on a flat wall, and says how close it got.
 - **[Classroom Projector](/blocks/classroom-projector)** (`classroom_projector`). A small white projector. Under a ceiling it hangs on a telescopic pole, 0.35 to 4 m long, set in its menu. On a table or floor it sits on a small stand.
 - **Projectors turn on their mount.** Pan turns the yoke and tilt swings the projector in it, standing or hung, and the light follows the lens. Before, only the light moved. A cable in the SDI socket on its back moves with it.

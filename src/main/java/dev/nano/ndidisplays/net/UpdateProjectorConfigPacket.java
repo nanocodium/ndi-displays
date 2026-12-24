@@ -19,7 +19,7 @@ public record UpdateProjectorConfigPacket(BlockPos pos, String source, int patte
                                           float far, float keystoneH, float keystoneV,
                                           float shiftH, float shiftV, float brightness,
                                           float feather, boolean additive, boolean showFrustum,
-                                          float pole) {
+                                          float pole, boolean speaker, float volume) {
 
     public static void encode(UpdateProjectorConfigPacket msg, FriendlyByteBuf buf) {
         buf.writeBlockPos(msg.pos);
@@ -40,6 +40,8 @@ public record UpdateProjectorConfigPacket(BlockPos pos, String source, int patte
         buf.writeBoolean(msg.additive);
         buf.writeBoolean(msg.showFrustum);
         buf.writeFloat(msg.pole);
+        buf.writeBoolean(msg.speaker);
+        buf.writeFloat(msg.volume);
     }
 
     public static UpdateProjectorConfigPacket decode(FriendlyByteBuf buf) {
@@ -50,7 +52,8 @@ public record UpdateProjectorConfigPacket(BlockPos pos, String source, int patte
                 buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
                 buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
                 buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
-                buf.readBoolean(), buf.readBoolean(), buf.readFloat());
+                buf.readBoolean(), buf.readBoolean(), buf.readFloat(),
+                buf.readBoolean(), buf.readFloat());
     }
 
     public static void handle(UpdateProjectorConfigPacket msg, Supplier<NetworkEvent.Context> ctx) {
@@ -67,6 +70,7 @@ public record UpdateProjectorConfigPacket(BlockPos pos, String source, int patte
                 return;
             }
             projector.setPole(msg.pole);
+            projector.setSpeaker(msg.speaker, msg.volume);
             projector.applyConfig(msg.source, msg.pattern, msg.yaw, msg.pitch, msg.fov, msg.aspect,
                     msg.near, msg.far, msg.keystoneH, msg.keystoneV, msg.shiftH, msg.shiftV,
                     msg.brightness, msg.feather, msg.additive, msg.showFrustum);

@@ -129,6 +129,49 @@ public class ProjectorBlockEntity extends VideoBlockEntity {
         return additive;
     }
 
+    // ------------------------------------------------------------------ the speaker
+
+    private boolean speaker = true;
+    private float volume = 1.0F;
+
+    /** Whether the sound of the NDI source comes out of it. */
+    public boolean hasSpeaker() {
+        return speaker;
+    }
+
+    /** 0..1 */
+    public float getVolume() {
+        return volume;
+    }
+
+    public void setSpeaker(boolean on, float volume) {
+        this.speaker = on;
+        this.volume = Clamps.f(volume, 0.0F, 1.0F, 1.0F);
+        setChanged();
+    }
+
+    /** Projectors this client has loaded, on screen or not, for their sound. */
+    private static final java.util.Set<ProjectorBlockEntity> ON_CLIENT = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public static Iterable<ProjectorBlockEntity> inClientLevel(net.minecraft.world.level.Level level) {
+        ON_CLIENT.removeIf(be -> be.isRemoved() || be.getLevel() != level);
+        return ON_CLIENT;
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && level.isClientSide) {
+            ON_CLIENT.add(this);
+        }
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        ON_CLIENT.remove(this);
+    }
+
     // ------------------------------------------------------------------ the head on its mount
 
     /** Height of the tilt axle over the block's floor; the pan axle is the middle of the block. */
@@ -292,6 +335,8 @@ public class ProjectorBlockEntity extends VideoBlockEntity {
         tag.putFloat("Feather", feather);
         tag.putBoolean("Additive", additive);
         tag.putBoolean("Frustum", showFrustum);
+        tag.putBoolean("Speaker", speaker);
+        tag.putFloat("Volume", volume);
         if (isClassroom()) {
             tag.putFloat("Pole", pole);
         }
@@ -300,6 +345,7 @@ public class ProjectorBlockEntity extends VideoBlockEntity {
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
+        setSpeaker(!tag.contains("Speaker") || tag.getBoolean("Speaker"), tag.contains("Volume") ? tag.getFloat("Volume") : 1.0F);
         setPole(tag.contains("Pole") ? tag.getFloat("Pole") : (float) DEFAULT_POLE);
         applyConfig(
                 tag.getString("Source"),

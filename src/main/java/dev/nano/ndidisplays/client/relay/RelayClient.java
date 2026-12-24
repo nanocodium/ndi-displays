@@ -6,9 +6,12 @@ import dev.nano.ndidisplays.client.ndi.NdiManager;
 import dev.nano.ndidisplays.client.ndi.NdiStream;
 import dev.nano.ndidisplays.net.NetworkHandler;
 import dev.nano.ndidisplays.net.RelayAckPacket;
+import dev.nano.ndidisplays.net.RelayAudioPacket;
 import dev.nano.ndidisplays.net.RelayChunkPacket;
 import dev.nano.ndidisplays.net.RelayOfferPacket;
 import dev.nano.ndidisplays.net.RelaySubscribePacket;
+import dev.nano.ndidisplays.relay.RelayAudio;
+import dev.nano.ndidisplays.relay.RelayAudioFeed;
 import dev.nano.ndidisplays.relay.RelayBudget;
 import dev.nano.ndidisplays.relay.RelayCodec;
 import dev.nano.ndidisplays.relay.RelayEncoder;
@@ -47,6 +50,7 @@ public final class RelayClient {
     private static volatile List<String> catalog = List.of();
 
     private static List<String> lastSubscription = List.of();
+    private static List<String> lastHeard = List.of();
     private static long lastSubscribeAt;
     private static List<String> lastOffer = null;
     private static long lastOfferAt;
@@ -141,11 +145,14 @@ public final class RelayClient {
         if (subscription.size() > RelaySubscribePacket.MAX_SUBSCRIPTIONS) {
             subscription = subscription.subList(0, RelaySubscribePacket.MAX_SUBSCRIPTIONS);
         }
-        if (!subscription.equals(lastSubscription)
+        List<String> heard = new ArrayList<>(new TreeSet<>(NdiManager.relayedNamesHeard()));
+        heard.retainAll(subscription);
+        if (!subscription.equals(lastSubscription) || !heard.equals(lastHeard)
                 || (!subscription.isEmpty() && now - lastSubscribeAt > SUBSCRIBE_KEEPALIVE_MS)) {
             lastSubscription = List.copyOf(subscription);
+            lastHeard = List.copyOf(heard);
             lastSubscribeAt = now;
-            NetworkHandler.CHANNEL.sendToServer(new RelaySubscribePacket(lastSubscription));
+            NetworkHandler.CHANNEL.sendToServer(new RelaySubscribePacket(lastSubscription, lastHeard));
         }
 
         List<String> offer = shares() && NdiManager.isAvailable()
@@ -180,6 +187,7 @@ public final class RelayClient {
         enabled = false;
         catalog = List.of();
         lastSubscription = List.of();
+        lastHeard = List.of();
         lastOffer = null;
         stopAllUploads();
         ASSEMBLIES.clear();
@@ -193,15 +201,19 @@ public final class RelayClient {
 
     // ---- feeder side -----------------------------------------------------------------------
 
-    public static void onUploadRequest(String name, boolean active, int maxWidth, int fps, float quality, int budget) {
+    public static void onUploadRequest(String name, boolean active, int maxWidth, int fps, float quality, int budget,
+                                       boolean audio) {
         if (active && shares()) {
             Uploader current = UPLOADERS.get(name);
             if (current != null && current.running) {
                 // Same upload, new format or frame budget: keep the thread and its encoder.
                 current.configure(maxWidth, fps, quality, budget);
+                current.audio = audio;
                 return;
             }
-            UPLOADERS.put(name, new Uploader(name, maxWidth, fps, quality, budget));
+            Uploader uploader = new Uploader(name, maxWidth, fps, quality, budget);
+            uploader.audio = audio;
+            UPLOADERS.put(name, uploader);
             return;
         }
         Uploader old = UPLOADERS.remove(name);
@@ -236,10 +248,15 @@ public final class RelayClient {
         /** Bytes per frame this machine's own upload can take. */
         private final RelayBudget linkBudget = new RelayBudget();
         volatile boolean running = true;
+        /** Whether somebody can hear it. */
+        volatile boolean audio;
+        private final RelayAudioFeed sound;
+        private final java.util.function.Consumer<RelayAudio.Mono> tap = this::sound;
         private int frameId;
 
         Uploader(String name, int maxWidth, int fps, float quality, int budget) {
             this.name = name;
+            this.sound = new RelayAudioFeed(name);
             configure(maxWidth, fps, quality, budget);
             Thread t = new Thread(this, "NDI-Relay-Upload-" + name);
             t.setDaemon(true);
@@ -254,6 +271,14 @@ public final class RelayClient {
             this.serverBudget = Math.max(0, budget);
         }
 
+        /** On the NDI receiving thread. */
+        private void sound(RelayAudio.Mono mono) {
+            if (running && audio && Minecraft.getInstance().getConnection() != null
+                    && !pacer.stalled(System.currentTimeMillis())) {
+                sound.pass(mono, NetworkHandler.CHANNEL::sendToServer);
+            }
+        }
+
         private int budget() {
             int server = serverBudget;
             int link = linkBudget.get();
@@ -266,6 +291,7 @@ public final class RelayClient {
             long lastReport = System.currentTimeMillis();
             RelayEncoder encoder = new RelayEncoder();
             boolean warned = false;
+            NdiStream tapped = null;
             while (running) {
                 long start = System.currentTimeMillis();
                 long interval = 1000L / fps;
@@ -280,6 +306,14 @@ public final class RelayClient {
                         break; // cleared on logout: do not recreate a receiver after shutdownAll
                     }
                     NdiStream stream = NdiManager.acquireLocal(name);
+                    NdiStream wanted = audio ? stream : null;
+                    if (tapped != null && tapped != wanted) {
+                        tapped.untap(tap);
+                    }
+                    tapped = wanted;
+                    if (tapped != null) {
+                        tapped.tap(tap);
+                    }
                     // Skip the encode too when the link would refuse the frame anyway.
                     if (stream != null && Minecraft.getInstance().getConnection() != null && pacer.wouldAdmit(start)) {
                         byte[][] jpeg = new byte[1][];
@@ -384,6 +418,13 @@ public final class RelayClient {
         PENDING.put(name, whole);
         if (SCHEDULED.add(name)) {
             DECODER.execute(() -> decode(name));
+        }
+    }
+
+    public static void onAudio(RelayAudioPacket sound) {
+        float[] mono = RelayAudio.decode(sound.data());
+        if (mono != null) {
+            NdiManager.forEachRelayed(sound.name(), stream -> stream.pushAudio(mono, sound.rate()));
         }
     }
 

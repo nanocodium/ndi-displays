@@ -103,6 +103,8 @@ final class Scenarios {
         all.add(new Engine.Scenario("screens.projection", Screens::run));
         all.add(new Engine.Scenario("screens.on-moving-truss", Screens::onLift));
         all.add(new Engine.Scenario("screens.auto-fit", Screens::autoFit));
+        all.add(new Engine.Scenario("projector-sound", Speakers::projector));
+        all.add(new Engine.Scenario("relay-sound", Speakers::relay));
         all.add(new Engine.Scenario("drone.controls", Scenarios::droneControls));
         Interface.register(all);
         all.add(new Engine.Scenario("gui.monkey", Scenarios::guiMonkey));

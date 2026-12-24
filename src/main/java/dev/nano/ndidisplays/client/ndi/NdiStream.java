@@ -7,6 +7,8 @@ import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.client.render.ExternalGlTexture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
+import dev.nano.ndidisplays.relay.RelayAudio;
+import me.walkerknapp.devolay.DevolayAudioFrame;
 import me.walkerknapp.devolay.DevolayFrameType;
 import me.walkerknapp.devolay.DevolayReceiver;
 import me.walkerknapp.devolay.DevolayVideoFrame;
@@ -62,6 +64,45 @@ public class NdiStream {
         int stride;
         long seq;
         int users;
+    }
+
+    private final NdiAudio audio;
+    /** Gets the sound as it comes in, on the receiving thread, to pass it on. */
+    private volatile java.util.function.Consumer<RelayAudio.Mono> tap;
+    /** Sound is only taken from the network while someone listens. */
+    private volatile long listenedAt;
+    private static final long LISTEN_MS = 2_000L;
+
+    /** The sound of this source; ask again every tick for as long as it is wanted. */
+    public NdiAudio listen() {
+        listenedAt = System.currentTimeMillis();
+        return audio;
+    }
+
+    public boolean isListenedTo() {
+        return System.currentTimeMillis() - listenedAt < LISTEN_MS;
+    }
+
+    /** Whether sound has come in lately. */
+    public boolean heardWithin(long ms) {
+        return audio.heard(ms);
+    }
+
+    /** Relay input: sound unpacked from the server's stream. */
+    public void pushAudio(float[] mono, int rate) {
+        audio.write(mono, rate);
+    }
+
+    /** Like {@link #listen}, for whoever passes the sound on. */
+    public void tap(java.util.function.Consumer<RelayAudio.Mono> to) {
+        listen();
+        tap = to;
+    }
+
+    public void untap(java.util.function.Consumer<RelayAudio.Mono> from) {
+        if (tap == from) {
+            tap = null;
+        }
     }
 
     /** Guards the fields below and every {@link Frame#users}; never held while pixels are copied. */
@@ -167,6 +208,7 @@ public class NdiStream {
     NdiStream(String requestedName) {
         this.requestedName = requestedName;
         this.relayName = null;
+        this.audio = new NdiAudio(false);
         this.thread = new Thread(this::run, "NDI-Receive-" + requestedName);
         this.thread.setDaemon(true);
         ALIVE.add(this);
@@ -181,6 +223,7 @@ public class NdiStream {
     private NdiStream(String requestedName, String relayName) {
         this.requestedName = requestedName;
         this.relayName = relayName;
+        this.audio = new NdiAudio(true);
         this.thread = null;
     }
 
@@ -285,17 +328,19 @@ public class NdiStream {
     private void run() {
         DevolayReceiver receiver = null;
         DevolayVideoFrame videoFrame = null;
+        DevolayAudioFrame audioFrame = null;
         try {
             receiver = new DevolayReceiver(DevolayReceiver.ColorFormat.BGRX_BGRA,
                     DevolayReceiver.RECEIVE_BANDWIDTH_HIGHEST, true, null);
             videoFrame = new DevolayVideoFrame();
+            audioFrame = new DevolayAudioFrame();
             while (running) {
                 try {
                     if (!NdiManager.connectReceiver(receiver, requestedName)) {
                         Thread.sleep(1000);
                         continue;
                     }
-                    receive(receiver, videoFrame);
+                    receive(receiver, videoFrame, audioFrame);
                 } catch (InterruptedException e) {
                     return;
                 } catch (Throwable t) {
@@ -310,6 +355,7 @@ public class NdiStream {
             // The frame must be released first — a captured frame's buffer is owned by the
             // receiver and DevolayVideoFrame.close() frees it *through* that receiver.
             closeQuietly(videoFrame);
+            closeQuietly(audioFrame);
             if (receiver != null) {
                 ABANDONED.add(receiver);
             }
@@ -332,12 +378,13 @@ public class NdiStream {
     }
 
     /** Pumps frames from one connected receiver until the source goes quiet or we stop. */
-    private void receive(DevolayReceiver receiver, DevolayVideoFrame videoFrame) {
+    private void receive(DevolayReceiver receiver, DevolayVideoFrame videoFrame, DevolayAudioFrame audioFrame) {
         long lastVideo = System.currentTimeMillis();
         while (running) {
             DevolayFrameType type;
             try {
-                type = receiver.receiveCapture(videoFrame, null, null, 500);
+                type = receiver.receiveCapture(videoFrame,
+                        isListenedTo() ? audioFrame : null, null, 500);
             } catch (IllegalArgumentException unknownType) {
                 // Devolay 2.1.0 predates the newer NDI runtimes: NDI 6 emits control
                 // frame type 101, which its enum cannot map, so receiveCapture throws.
@@ -355,6 +402,16 @@ public class NdiStream {
             if (type == DevolayFrameType.VIDEO) {
                 copyFrame(videoFrame);
                 lastVideo = System.currentTimeMillis();
+            } else if (type == DevolayFrameType.AUDIO) {
+                RelayAudio.Mono sound = RelayAudio.mono(audioFrame);
+                if (sound != null) {
+                    audio.write(sound.samples(), sound.rate());
+                    var to = tap;
+                    if (to != null) {
+                        to.accept(sound);
+                    }
+                }
+                lastVideo = System.currentTimeMillis(); // a source of sound alone is alive too
             } else if (System.currentTimeMillis() - lastVideo > SOURCE_TIMEOUT_MS) {
                 return; // source likely gone; re-resolve by name
             }

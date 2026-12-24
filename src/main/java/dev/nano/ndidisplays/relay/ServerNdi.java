@@ -3,6 +3,7 @@ package dev.nano.ndidisplays.relay;
 import com.mojang.logging.LogUtils;
 import dev.nano.ndidisplays.NdiRuntime;
 import me.walkerknapp.devolay.Devolay;
+import me.walkerknapp.devolay.DevolayAudioFrame;
 import me.walkerknapp.devolay.DevolayFinder;
 import me.walkerknapp.devolay.DevolayFrameType;
 import me.walkerknapp.devolay.DevolayReceiver;
@@ -39,7 +40,7 @@ final class ServerNdi {
     private static DevolayFinder finder;
     private static boolean started;
 
-    private record Pair(DevolayReceiver receiver, DevolayVideoFrame frame) {
+    private record Pair(DevolayReceiver receiver, DevolayVideoFrame frame, DevolayAudioFrame sound) {
     }
 
     private static final Deque<Pair> IDLE = new ArrayDeque<>();
@@ -133,7 +134,7 @@ final class ServerNdi {
         }
         return new Pair(new DevolayReceiver(DevolayReceiver.ColorFormat.BGRX_BGRA,
                 DevolayReceiver.RECEIVE_BANDWIDTH_HIGHEST, true, "ndidisplays-relay"),
-                new DevolayVideoFrame());
+                new DevolayVideoFrame(), new DevolayAudioFrame());
     }
 
     private static void giveBack(Pair pair) {
@@ -152,10 +153,12 @@ final class ServerNdi {
 
         private final String name;
         private final RelayEncoder encoder = new RelayEncoder();
+        private final RelayAudioFeed sound;
         volatile boolean running = true;
 
         Worker(String name) {
             this.name = name;
+            this.sound = new RelayAudioFeed(name);
             Thread t = new Thread(this, "NDI-Relay-" + name);
             t.setDaemon(true);
             t.start();
@@ -182,11 +185,20 @@ final class ServerNdi {
                     while (running) {
                         DevolayFrameType type;
                         try {
-                            type = pair.receiver.receiveCapture(pair.frame, null, null, 500);
+                            type = pair.receiver.receiveCapture(pair.frame,
+                                    RelayServer.hasListeners(name) ? pair.sound : null, null, 500);
                         } catch (IllegalArgumentException unknownFrameType) {
                             type = null; // NDI 6 control frames Devolay 2.1 cannot name
                         }
                         long now = System.currentTimeMillis();
+                        if (type == DevolayFrameType.AUDIO) {
+                            lastVideo = now;
+                            RelayAudio.Mono mono = RelayAudio.mono(pair.sound);
+                            if (mono != null && running && WORKERS.get(name) == this) {
+                                sound.pass(mono, RelayServer::publishServerAudio);
+                            }
+                            continue;
+                        }
                         if (type != DevolayFrameType.VIDEO) {
                             if (now - lastVideo > 10_000) {
                                 break; // source gone: re-resolve it

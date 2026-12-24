@@ -17,6 +17,7 @@ public final class RelayConfig {
     public static final ForgeConfigSpec.IntValue MAX_WIDTH;
     public static final ForgeConfigSpec.IntValue FPS;
     public static final ForgeConfigSpec.DoubleValue QUALITY;
+    public static final ForgeConfigSpec.BooleanValue AUDIO;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -45,6 +46,10 @@ public final class RelayConfig {
         QUALITY = builder
                 .comment("JPEG quality, 0.1 to 1.0. Higher is sharper and heavier.")
                 .defineInRange("quality", 0.72, 0.1, 1.0);
+        AUDIO = builder
+                .comment("Relay the sound of a source too, to players with a projector playing it in earshot.",
+                        "About 24 KB/s for each of them, and nothing while the source has no sound.")
+                .define("audio", true);
         builder.pop();
         SPEC = builder.build();
     }
@@ -81,6 +86,14 @@ public final class RelayConfig {
             return QUALITY.get().floatValue();
         } catch (Throwable notLoaded) {
             return 0.72F;
+        }
+    }
+
+    static boolean audio() {
+        try {
+            return AUDIO.get();
+        } catch (Throwable notLoaded) {
+            return false;
         }
     }
 

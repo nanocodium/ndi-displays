@@ -92,6 +92,12 @@ public final class RelayPacer {
     }
 
     /** Whether a frame offered now would go out, without recording anything. */
+    /** Nothing has come back for a long time: whatever else is sent only piles up. */
+    public synchronized boolean stalled(long now) {
+        Sent oldest = inFlight.peekFirst();
+        return oldest != null && now - oldest.at > STALL_MS;
+    }
+
     public synchronized boolean wouldAdmit(long now) {
         return canSend(now, 0, false);
     }

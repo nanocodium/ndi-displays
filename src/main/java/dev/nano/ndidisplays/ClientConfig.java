@@ -91,6 +91,7 @@ public final class ClientConfig {
     public static final ForgeConfigSpec.BooleanValue PROJECTOR_BEAM;
     public static final ForgeConfigSpec.EnumValue<Detail> BEAM_DETAIL;
     public static final ForgeConfigSpec.EnumValue<Detail> SHADOW_DETAIL;
+    public static final ForgeConfigSpec.BooleanValue PROJECTOR_SOUND;
     public static final ForgeConfigSpec.EnumValue<RelayMode> RELAY_MODE;
     public static final ForgeConfigSpec.EnumValue<ShareMode> RELAY_SHARE;
     public static final ForgeConfigSpec.EnumValue<BroadcastMode> BROADCAST_MODE;
@@ -191,6 +192,13 @@ public final class ClientConfig {
                 .comment("How sharp the shadows in a projector's light are, and how often they are redone.",
                         "Each time the world is drawn once more from the projector.")
                 .defineEnum("projectorShadows", Detail.HIGH);
+        builder.pop();
+
+        builder.comment("Sound of NDI sources.").push("sound");
+        PROJECTOR_SOUND = builder
+                .comment("Hear the sound of a projector's NDI source out of the projector.",
+                        "Its volume follows the game's Jukebox/Note Blocks slider. Each projector also has its own switch.")
+                .define("projectorSound", true);
         builder.pop();
 
         builder.comment("NDI relay through the Minecraft server (no NDI Bridge needed).",

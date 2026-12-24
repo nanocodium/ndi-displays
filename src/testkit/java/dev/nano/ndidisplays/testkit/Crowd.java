@@ -395,10 +395,16 @@ final class Crowd {
         feeder.send(new RelayOfferPacket(List.of(SOURCE)));
         until("the server to list the source", 10, () -> feeder.packets("mod") > 0);
         ticks(25);
-        viewers.forEach(b -> b.send(new RelaySubscribePacket(List.of(SOURCE))));
+        // two of them stand near a projector, the rest only see the picture
+        List<Bot> hearing = viewers.stream().filter(b -> b != slow).limit(2).toList();
+        Runnable subscribe = () -> viewers.forEach(b -> b.send(new RelaySubscribePacket(List.of(SOURCE),
+                hearing.contains(b) ? List.of(SOURCE) : List.of())));
+        subscribe.run();
         until("the server to ask for the picture", 10, () -> feeder.uploads.getOrDefault(SOURCE, false));
         ticks(25);
 
+        check(feeder.askedForSound, "the sender was not asked for sound");
+        byte[] sound = new dev.nano.ndidisplays.relay.RelayAudio.Encoder().encode(new float[1600], 0, 1600);
         memory("before the relay");
         measure();
         int next = 0;
@@ -409,10 +415,11 @@ final class Crowd {
             mark[0] = got.get(slow).get();
             for (int i = 0; i < (phase == 1 ? 300 : 150); i++, next++) {
                 if (next % 100 == 0) {
-                    viewers.forEach(b -> b.send(new RelaySubscribePacket(List.of(SOURCE))));
+                    subscribe.run();
                 }
                 sentAt.put(next, System.nanoTime());
                 upload(feeder, next, frames[next % frames.length]);
+                feeder.send(new dev.nano.ndidisplays.net.RelayAudioPacket(SOURCE, 48000, sound));
                 Thread.sleep(33);
             }
             mark[1] = got.get(slow).get() - mark[0];
@@ -435,6 +442,13 @@ final class Crowd {
         check(newest.getOrDefault(slow, 0) > next - 30, "the slow player never caught up: frame " + newest.get(slow) + " of " + next);
         check(got.get(slow).get() < next, "the slow player was sent everything, so nothing was skipped");
 
+        for (Bot bot : viewers) {
+            int due = hearing.contains(bot) ? next : 0;
+            check(bot.soundsHeard == due, bot.name + " got " + bot.soundsHeard + " pieces of sound, not " + due);
+        }
+        viewers.forEach(b -> b.send(new RelaySubscribePacket(List.of(SOURCE), List.of())));
+        until("sound to stop with nobody near", 10, () -> !feeder.askedForSound);
+
         // The sender leaves: another player who has the source takes over.
         spare.send(new RelayOfferPacket(List.of(SOURCE)));
         ticks(25);
@@ -442,7 +456,7 @@ final class Crowd {
         bots.remove(feeder);
         until("another player to take over", 10, () -> spare.uploads.getOrDefault(SOURCE, false));
         viewers.forEach(b -> b.sink = null);
-        viewers.forEach(b -> b.send(new RelaySubscribePacket(List.of())));
+        viewers.forEach(b -> b.send(new RelaySubscribePacket(List.of(), List.of())));
         until("the picture to stop when nobody watches", 10, () -> !spare.uploads.get(SOURCE));
     }
 

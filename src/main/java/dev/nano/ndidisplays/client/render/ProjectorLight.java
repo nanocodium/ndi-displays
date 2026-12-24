@@ -85,6 +85,11 @@ public final class ProjectorLight {
         lens = at;
     }
 
+    /** Every projector on a moving rig, and where its lens is now. */
+    public static void forEachRiding(java.util.function.BiConsumer<ProjectorBlockEntity, Vec3> action) {
+        RIDING.values().forEach(light -> action.accept(light.be, light.lens));
+    }
+
     /** The light of a projector standing in the world; null when this is only a stand-in for one. */
     static ProjectorLight of(ProjectorBlockEntity be) {
         BlockPos pos = be.getBlockPos();

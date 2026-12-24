@@ -45,6 +45,12 @@ What the modes set:
 
 Out of the box the keys add up to `HIGH`. The modes do not touch what cameras send: their size and frame rate are set on each camera.
 
+## `[sound]`
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `projectorSound` | `true` | Hear the sound of NDI sources out of [projectors](/blocks/projector#sound). Also on the options page. |
+
 ## `[relay]`
 
 | Key | Default | Meaning |

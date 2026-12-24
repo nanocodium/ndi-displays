@@ -58,6 +58,8 @@ public class ProjectorConfigScreen extends NdiScreen {
     private boolean additive;
     private boolean showFrustum;
     private float pole;
+    private boolean speaker;
+    private float volume;
 
     /** Snapshot for Cancel: the configuration as it was when the desk was opened. */
     private final UpdateProjectorConfigPacket original;
@@ -90,18 +92,21 @@ public class ProjectorConfigScreen extends NdiScreen {
         this.additive = projector.isAdditive();
         this.showFrustum = projector.showFrustum();
         this.pole = projector.getPole();
+        this.speaker = projector.hasSpeaker();
+        this.volume = projector.getVolume();
         this.original = snapshot();
     }
 
     private UpdateProjectorConfigPacket snapshot() {
         return new UpdateProjectorConfigPacket(projector.getBlockPos(), source, pattern, yaw,
                 pitch, fov, aspect, near, far, keystoneH, keystoneV, shiftH, shiftV,
-                brightness, feather, additive, showFrustum, pole);
+                brightness, feather, additive, showFrustum, pole, speaker, volume);
     }
 
     /** Live preview: push the working copy into the client block entity every change. */
     private void preview() {
         projector.setPole(pole);
+        projector.setSpeaker(speaker, volume);
         projector.applyConfig(source, pattern, yaw, pitch, fov, aspect, near, far,
                 keystoneH, keystoneV, shiftH, shiftV, brightness, feather, additive, showFrustum);
     }
@@ -139,6 +144,17 @@ public class ProjectorConfigScreen extends NdiScreen {
             preview();
         });
         picker.init(left, y);
+        // in the room beside the list
+        addRenderableWidget(CycleButton.onOffBuilder(speaker)
+                .withTooltip(on -> net.minecraft.client.gui.components.Tooltip.create(
+                        Component.translatable("gui.ndidisplays.projector.speaker.tip")))
+                .create(left + 268, y, col, 18, Component.translatable("gui.ndidisplays.projector.speaker"),
+                        (btn, val) -> {
+                            speaker = val;
+                            preview();
+                        }));
+        addRenderableWidget(slider(left + 268, y + 22, col, volume, 0, 1, v -> volume = (float) v,
+                v -> Component.translatable("gui.ndidisplays.projector.volume", Math.round(v * 100)).getString()));
         y += picker.height() + 10;
 
         // ---- aim
@@ -280,7 +296,7 @@ public class ProjectorConfigScreen extends NdiScreen {
         NetworkHandler.CHANNEL.sendToServer(new UpdateProjectorConfigPacket(
                 projector.getBlockPos(), sourceBox.getValue().trim(), pattern, yaw, pitch, fov,
                 aspect, near, far, keystoneH, keystoneV, shiftH, shiftV, brightness,
-                feather, additive, showFrustum, pole));
+                feather, additive, showFrustum, pole, speaker, volume));
         onClose();
     }
 
@@ -289,6 +305,7 @@ public class ProjectorConfigScreen extends NdiScreen {
         if (!committed) {
             // Cancel: undo the live preview so the projector is exactly as found.
             projector.setPole(original.pole());
+            projector.setSpeaker(original.speaker(), original.volume());
             projector.applyConfig(original.source(), original.pattern(), original.yaw(),
                     original.pitch(), original.fov(), original.aspect(), original.near(),
                     original.far(), original.keystoneH(), original.keystoneV(),

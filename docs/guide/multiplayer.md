@@ -25,7 +25,7 @@ Drones publish as `MC Drone <id>` from the **same client** that broadcasts the o
 
 ## Server relay
 
-The relay replaces NDI Bridge. It carries the picture over the normal Minecraft connection, so a player on another network sees the source too. They need no NDI runtime and no open port.
+The relay replaces NDI Bridge. It carries the picture over the normal Minecraft connection, so a player on another network sees the source too. They need no NDI runtime and no open port. It carries the sound for [projector speakers](/blocks/projector#sound) as well.
 
 Someone has to feed each relayed source. The server picks the feeder:
 
@@ -49,6 +49,9 @@ Format and cost are the server's call, in `config/ndidisplays-relay.toml`:
 | `maxWidth` | `960` | Frames are scaled down to this width. |
 | `fps` | `30` | Highest frame rate per source. |
 | `quality` | `0.72` | JPEG quality. |
+| `audio` | `true` | Relay sound too. |
+
+Sound is only sent while the source is making some, and only to players with a projector playing it in earshot. It costs about 24 KB/s for each of them. A source without sound, or one that has been silent for a second, costs nothing extra.
 
 At the defaults, each viewer of moving video costs up to about **2.5 MB/s** (20 Mbit/s) of server upload; a still picture costs almost nothing. The feeder's upload is about the same as one viewer, whatever the number of viewers.
 

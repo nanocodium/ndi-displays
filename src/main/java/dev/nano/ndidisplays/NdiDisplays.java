@@ -134,6 +134,16 @@ public class NdiDisplays {
                     .sound(SoundType.METAL)
                     .noOcclusion()));
 
+    /** The straps a lowered bumper hangs on, one block per cell up to the truss. No item: the bumper builds them. */
+    public static final RegistryObject<Block> LED_BUMPER_STRAP = BLOCKS.register("led_bumper_strap",
+            () -> new dev.nano.ndidisplays.block.LedBumperStrapBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLACK)
+                    .strength(2.0F)
+                    .sound(SoundType.METAL)
+                    .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)
+                    .noLootTable()
+                    .noOcclusion()));
+
     public static final RegistryObject<Item> LED_BUMPER_ITEM = ITEMS.register("led_bumper",
             () -> new BlockItem(LED_BUMPER.get(), new Item.Properties()));
 

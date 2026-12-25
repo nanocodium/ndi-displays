@@ -98,6 +98,7 @@ final class Scenarios {
         all.add(new Engine.Scenario("compat.zoom", Neighbours::zoom));
         all.add(new Engine.Scenario("compat.rackworks-cables", Cables::run));
         all.add(new Engine.Scenario("compat.show-on-a-hoist", Show::run));
+        all.add(new Engine.Scenario("compat.bumper-drop", Bumpers::run));
         all.add(new Engine.Scenario("compat.rackworks-rack", Rack::run));
         all.add(new Engine.Scenario("compat.rackworks-app", Rack::app));
         all.add(new Engine.Scenario("cameras.drive-by-hand", Rigs::run));

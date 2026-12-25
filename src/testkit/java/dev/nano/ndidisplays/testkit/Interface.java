@@ -32,7 +32,7 @@ import java.util.List;
 final class Interface {
 
     /** Blocks that rightly open nothing when used bare-handed. */
-    private static final List<String> NO_MENU = List.of("worklight", "camera_track", "led_bumper", "winch_park_monitor",
+    private static final List<String> NO_MENU = List.of("worklight", "camera_track", "led_bumper", "led_bumper_strap", "winch_park_monitor",
             "ndi_router_1u"); // has one in a rack, see Rack
 
     private static final BlockPos SPOT = Scenarios.STAGE.above().north(5);

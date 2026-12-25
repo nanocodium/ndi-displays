@@ -48,6 +48,7 @@ HOLES_X = (3.0, 5.5, 8.0, 10.5, 13.0)
 HOLE_R = 0.55
 PIN_Y = PLATE_Y0 + 1.25              # centre of the pickup holes
 CROWN_Y = 7.4
+STRAP_TOP = 15.0                     # where the straps end under a truss
 SH_R = 0.3                           # shackle body radius
 SH_SPREAD = 0.85                     # half width of the bow (centre line)
 
@@ -333,11 +334,31 @@ def shackle(zc):
 
 def clamp(zc):
     """Truss adapter: two flat straps from the shackle pin up to a half-coupler on the chord above."""
-    m = pin(zc)
-    top = 15.0
+    return pin(zc).extend(straps(zc, PIN_Y, STRAP_TOP)).extend(coupler(zc))
+
+
+def straps(zc, y0, y1):
+    """The two flat straps; from the pin they start in a round eye, cut ends meet the next cell's."""
+    m = Mesh()
     for zs in (zc - 0.6, zc + 0.6):
-        box(m, "powder", 7.55, PIN_Y, zs - 0.18, 8.45, top, zs + 0.18)
-        cylinder(m, "powder", "z", (8.0, PIN_Y, 0), 0.45, zs - 0.18, zs + 0.18, n=12)
+        box(m, "powder", 7.55, y0, zs - 0.18, 8.45, y1, zs + 0.18,
+            skip=(("down",) if y0 == 0 else ()) + (("up",) if y1 == 16 else ()))
+        if y0 == PIN_Y:
+            cylinder(m, "powder", "z", (8.0, PIN_Y, 0), 0.45, zs - 0.18, zs + 0.18, n=12)
+    return m
+
+
+def strap_mid(zc):
+    """A cell of the straps of a lowered bumper, with a spacer bolt halfway up."""
+    m = straps(zc, 0, 16)
+    cylinder(m, "bolt", "z", (8.0, 8.0, 0), 0.22, zc - 1.0, zc + 1.0, n=8)
+    extrude(m, "bolt", hexagon(0.4), "z", (8.0, 8.0, 0), zc + 0.8, zc + 1.05)
+    return m
+
+
+def coupler(zc):
+    m = Mesh()
+    top = STRAP_TOP
     cylinder(m, "bolt", "z", (8.0, top - 0.6, 0), 0.22, zc - 1.0, zc + 1.0, n=8)               # spacer bolt
     extrude(m, "bolt", hexagon(0.4), "z", (8.0, top - 0.6, 0), zc + 0.8, zc + 1.05)
     # half-coupler around a 48 mm chord running along x, centred 1.6 px into the cell above
@@ -460,8 +481,22 @@ def blockstate():
             parts.append({"when": dict(base, joined_left="true"), "apply": apply("splice_left")})
             parts.append({"when": dict(base, joined_right="true"), "apply": apply("splice_right")})
             parts.append({"when": dict(base, clamped="false"), "apply": apply("shackle")})
-            parts.append({"when": dict(base, clamped="true"), "apply": apply("clamp")})
+            parts.append({"when": dict(base, clamped="true", extended="false"), "apply": apply("clamp")})
+            parts.append({"when": dict(base, extended="true"), "apply": apply("strap_foot")})
     return {"multipart": parts}
+
+
+def strap_blockstate():
+    variants = {}
+    for facing, y in (("north", 0), ("east", 90), ("south", 180), ("west", 270)):
+        for flat in ("false", "true"):
+            for clamped in ("false", "true"):
+                a = {"model": "ndidisplays:block/led_bumper_%s_%s" % ("strap_top" if clamped == "true" else "strap_mid",
+                                                                    "flat" if flat == "true" else "wall")}
+                if y:
+                    a["y"] = y
+                variants["clamped=%s,facing=%s,flat=%s" % (clamped, facing, flat)] = a
+    return {"variants": variants}
 
 
 # ------------------------------------------------------------------ texture atlas
@@ -549,6 +584,8 @@ def main():
             "bar": bar(zc, wall), "cap_left": cap(zc, "left", wall), "cap_right": cap(zc, "right", wall),
             "splice_left": splice(zc, "left", wall), "splice_right": splice(zc, "right", wall),
             "shackle": shackle(zc), "clamp": clamp(zc),
+            "strap_foot": pin(zc).extend(straps(zc, PIN_Y, 16)), "strap_mid": strap_mid(zc),
+            "strap_top": straps(zc, 0, STRAP_TOP).extend(coupler(zc)),
         }
         for name, mesh in parts.items():
             mesh_name = "led_bumper_%s_%s" % (name, kind)
@@ -559,6 +596,7 @@ def main():
     write_json(os.path.join(MODELS, "led_bumper_item.json"), obj_model("led_bumper_item", item=True))
     write_json(os.path.join(ROOT, "models", "item", "led_bumper.json"), {"parent": "ndidisplays:block/led_bumper_item"})
     write_json(os.path.join(ROOT, "blockstates", "led_bumper.json"), blockstate())
+    write_json(os.path.join(ROOT, "blockstates", "led_bumper_strap.json"), strap_blockstate())
     atlas()
     print("faces", total)
 

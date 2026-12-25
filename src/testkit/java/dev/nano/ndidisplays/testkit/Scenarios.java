@@ -96,6 +96,7 @@ final class Scenarios {
         all.add(new Engine.Scenario("entities.lifecycle", Scenarios::entities));
         all.add(new Engine.Scenario("compat.drapes", Neighbours::drapes));
         all.add(new Engine.Scenario("compat.zoom", Neighbours::zoom));
+        all.add(new Engine.Scenario("compat.shader-clock", Neighbours::shaderClock));
         all.add(new Engine.Scenario("compat.rackworks-cables", Cables::run));
         all.add(new Engine.Scenario("compat.show-on-a-hoist", Show::run));
         all.add(new Engine.Scenario("compat.rackworks-rack", Rack::run));

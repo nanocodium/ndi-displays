@@ -1,6 +1,10 @@
 package dev.nano.ndidisplays.testkit;
 
+import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.block.NdiCameraBlockEntity;
+import dev.nano.ndidisplays.client.CameraFeedManager;
+import dev.nano.ndidisplays.client.ndi.NdiManager;
+import dev.nano.ndidisplays.client.render.ShaderPackCompat;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -10,13 +14,18 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Other mods that keep per-frame state of their own, with a camera filming the same thing. */
 final class Neighbours {
+
+    private static final AtomicLong CAPTURES = new AtomicLong();
 
     private Neighbours() {
     }
@@ -73,6 +82,87 @@ final class Neighbours {
             }
         }
         Scenarios.home(e);
+    }
+
+    /**
+     * A camera on air for over a minute with a shader pack on: the pack's clock keeps the player's
+     * time, and the player's picture stays lit. Needs {@code -Dndidisplays.shaderCapture=true}.
+     */
+    static void shaderClock(Engine e) {
+        if (!ModList.get().isLoaded("oculus") || !e.client(ShaderPackCompat::shaderPackActive)) {
+            throw new Scenarios.Skip("no Oculus with a shader pack on");
+        }
+        if (!Boolean.getBoolean("ndidisplays.shaderCapture")) {
+            throw new Scenarios.Skip("cameras are off air under shader packs");
+        }
+        if (!NdiManager.isAvailable()) {
+            throw new Scenarios.Skip("no NDI runtime");
+        }
+        Scenarios.home(e);
+        e.ticks(100);
+        double before = brightness(e, "shader-clock-before");
+        MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY && CameraFeedManager.isCapturing()) {
+                CAPTURES.incrementAndGet();
+            }
+        });
+        String name = "Shader clock camera";
+        BlockPos at = Scenarios.STAGE;
+        e.server(() -> {
+            var level = Scenarios.level(e);
+            level.setBlock(at, NdiDisplays.BROADCAST_CAMERA.get().defaultBlockState()
+                    .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH), 3);
+            var camera = (NdiCameraBlockEntity) level.getBlockEntity(at);
+            camera.applyConfig(name, true, 1, 30, 60, 0, 0, 0, 0, 0);
+            camera.setChanged();
+            level.sendBlockUpdated(at, camera.getBlockState(), camera.getBlockState(), 3);
+        });
+        long filmed = CAPTURES.get();
+        long end = System.nanoTime() + 70_000_000_000L;
+        long nextLook = 0;
+        double darkest = before;
+        float worstStep = 0;
+        long pictures = 0;
+        while (System.nanoTime() < end) {
+            // Asked for every frame, the way a screen keeps a source on air.
+            float step = e.atFrameEnd(() -> {
+                NdiManager.acquire(name);
+                Object timer = Class.forName("net.irisshaders.iris.uniforms.SystemTimeUniforms")
+                        .getField("TIMER").get(null);
+                return (Float) timer.getClass().getMethod("getLastFrameTime").invoke(timer);
+            });
+            pictures++;
+            if (step < 0 || step > 5) {
+                worstStep = Math.abs(step) > Math.abs(worstStep) ? step : worstStep;
+            }
+            if (System.nanoTime() > nextLook) {
+                nextLook = System.nanoTime() + 5_000_000_000L;
+                darkest = Math.min(darkest, brightness(e, null));
+            }
+        }
+        double after = brightness(e, "shader-clock-after");
+        darkest = Math.min(darkest, after);
+        long captures = CAPTURES.get() - filmed;
+        Testkit.LOG.info("[testkit] shader clock: {} captures in {} frames, brightness {} before, {} after, {} at worst",
+                captures, pictures, before, after, darkest);
+        e.check(captures > 100, "the camera hardly filmed: " + captures + " captures in 70 s");
+        e.check(worstStep == 0, "a player's frame lasted " + worstStep + " s for the shader pack");
+        e.check(before > 20, "the picture was dark to begin with: " + before);
+        e.check(darkest > before * 0.7, "the player's picture went dark: " + before + " to " + darkest);
+        Scenarios.home(e);
+    }
+
+    /** Mean of the player's picture, 0..255; kept as an artifact when it has a name. */
+    private static double brightness(Engine e, String name) {
+        Pixels frame = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+        if (name != null) {
+            frame.save(name);
+        }
+        long sum = 0;
+        for (int pixel : frame.abgr) {
+            sum += (pixel & 0xFF) + (pixel >> 8 & 0xFF) + (pixel >> 16 & 0xFF);
+        }
+        return sum / 3.0 / frame.abgr.length;
     }
 
     /** OK Zoomer is the player's eye, not the camera's lens. */

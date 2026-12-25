@@ -2498,7 +2498,7 @@ public final class CameraFeedManager {
             // WORLD in the shot — a jib arm mid-sweep, a dolly rolling, entities — was
             // interpolated to whole game ticks, so everything animated in a feed stepped
             // at 20 Hz however fast the feed captured.
-            mc.gameRenderer.renderLevel(framePartialTick, 0L, new PoseStack());
+            mc.gameRenderer.renderLevel(framePartialTick, net.minecraft.Util.getNanos(), new PoseStack());
             // Flush every batched vertex INTO the capture before teardown. The buffer source is
             // one shared global; renderLevel does not always drain it fully when our target/chain
             // surgery has taken it down a different branch, and any straggler left here — a name
@@ -2847,7 +2847,7 @@ public final class CameraFeedManager {
             // WORLD in the shot — a jib arm mid-sweep, a dolly rolling, entities — was
             // interpolated to whole game ticks, so everything animated in a feed stepped
             // at 20 Hz however fast the feed captured.
-            mc.gameRenderer.renderLevel(framePartialTick, 0L, new PoseStack());
+            mc.gameRenderer.renderLevel(framePartialTick, net.minecraft.Util.getNanos(), new PoseStack());
             if (!sameFrame && cameraStorage != null && lr.viewArea == oldViewArea) {
                 chunks.keepFrame(lr);
             }

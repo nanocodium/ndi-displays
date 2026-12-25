@@ -2,11 +2,14 @@ package dev.nano.ndidisplays.compat;
 
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.floats.FloatUnaryOperator;
+import net.minecraft.Util;
 import net.minecraftforge.fml.ModList;
 import org.slf4j.Logger;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.OptionalLong;
 
 /**
  * Per-frame state other mods keep for the player's view, set aside while a camera films.
@@ -14,8 +17,10 @@ import java.lang.reflect.Method;
  * A capture is a second world render inside one frame. Stage Tents draws each run of cloth once
  * per frame, so a capture used up the player's turn and the cloth blinked out of their view.
  * OK Zoomer scales the field of view after Forge's event, so it zoomed the camera's lens too.
+ * Oculus counts the time between world renders for the shader pack: a capture would eat part of the
+ * player's frame time, and a pack that smooths its exposure with a bad one can go black for good.
  *
- * Reflective, because neither mod is required; whatever fails is logged once and left alone.
+ * Reflective, because none of these mods is required; whatever fails is logged once and left alone.
  */
 public final class FrameState {
 
@@ -26,6 +31,19 @@ public final class FrameState {
     private static Method zoomGet;
     private static Method zoomSet;
     private static Object zoomIdle;
+    /** How long a capture's own frame lasted, as far as the shader pack is told. */
+    private static final long CAPTURE_FRAME_NANOS = 16_000_000L;
+    private static Object shaderClock;
+    private static Field clockStart;
+    private static Field clockStep;
+    private static Field clockTotal;
+
+    /** What the player's view had; a part is null when there was nothing to set aside. */
+    private record Saved(Object zoom, Clock clock) {
+    }
+
+    private record Clock(Object start, float step, float total) {
+    }
 
     private FrameState() {
     }
@@ -34,6 +52,36 @@ public final class FrameState {
     public static Object cameraTurn() {
         resolve();
         newDrapeFrame();
+        return new Saved(stillZoom(), captureClock());
+    }
+
+    /** Call after a capture, whether it worked or not. */
+    public static void playerTurn(Object state) {
+        newDrapeFrame();
+        if (!(state instanceof Saved saved)) {
+            return;
+        }
+        if (saved.zoom() != null && zoomSet != null) {
+            try {
+                zoomSet.invoke(null, saved.zoom());
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                LOGGER.warn("[ndidisplays] cannot give OK Zoomer its zoom back", e);
+                zoomSet = null;
+            }
+        }
+        if (saved.clock() != null && shaderClock != null) {
+            try {
+                clockStart.set(shaderClock, saved.clock().start());
+                clockStep.setFloat(shaderClock, saved.clock().step());
+                clockTotal.setFloat(shaderClock, saved.clock().total());
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                LOGGER.warn("[ndidisplays] cannot give the shader pack its clock back", e);
+                shaderClock = null;
+            }
+        }
+    }
+
+    private static Object stillZoom() {
         if (zoomSet == null) {
             return null;
         }
@@ -50,17 +98,19 @@ public final class FrameState {
         }
     }
 
-    /** Call after a capture, whether it worked or not. */
-    public static void playerTurn(Object saved) {
-        newDrapeFrame();
-        if (saved == null || zoomSet == null) {
-            return;
+    private static Clock captureClock() {
+        if (shaderClock == null) {
+            return null;
         }
         try {
-            zoomSet.invoke(null, saved);
+            Clock player = new Clock(clockStart.get(shaderClock), clockStep.getFloat(shaderClock),
+                    clockTotal.getFloat(shaderClock));
+            clockStart.set(shaderClock, OptionalLong.of(Util.getNanos() - CAPTURE_FRAME_NANOS));
+            return player;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.warn("[ndidisplays] cannot give OK Zoomer its zoom back", e);
-            zoomSet = null;
+            LOGGER.warn("[ndidisplays] the shader pack counts camera captures as frames of its own", e);
+            shaderClock = null;
+            return null;
         }
     }
 
@@ -92,6 +142,18 @@ public final class FrameState {
                 LOGGER.debug("[ndidisplays] this Stage Tents keeps no per-frame cloth list", e);
             }
         }
+        if (ModList.get().isLoaded("oculus")) {
+            try {
+                Object timer = Class.forName("net.irisshaders.iris.uniforms.SystemTimeUniforms")
+                        .getField("TIMER").get(null);
+                clockStart = privateField(timer, "lastStartTime");
+                clockStep = privateField(timer, "lastFrameTime");
+                clockTotal = privateField(timer, "frameTimeCounter");
+                shaderClock = timer;
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+                LOGGER.warn("[ndidisplays] this Oculus is unknown; its shader clock counts captures too", e);
+            }
+        }
         if (ModList.get().isLoaded("ok_zoomer")) {
             try {
                 Class<?> zoom = Class.forName("page.langeweile.ok_zoomer.zoom.Zoom");
@@ -108,5 +170,11 @@ public final class FrameState {
                 zoomSet = null;
             }
         }
+    }
+
+    private static Field privateField(Object owner, String name) throws NoSuchFieldException {
+        Field field = owner.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
     }
 }

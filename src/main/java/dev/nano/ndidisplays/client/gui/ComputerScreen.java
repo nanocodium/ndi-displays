@@ -57,6 +57,9 @@ public class ComputerScreen extends NdiScreen {
 
         int row = height - 22;
         addRenderableWidget(CycleButton.onOffBuilder(pc.isBroadcasting())
+                .withTooltip(on -> !on || dev.nano.ndidisplays.client.ndi.NdiHost.shouldBroadcast() ? null
+                        : net.minecraft.client.gui.components.Tooltip.create(
+                                Component.translatable("gui.ndidisplays.computer.elsewhere")))
                 .create(width - 254, row, 80, 18, Component.translatable("gui.ndidisplays.computer.ndi"),
                         (b, v) -> send(v, pc.isLocked())));
         addRenderableWidget(CycleButton.onOffBuilder(pc.isLocked())
@@ -81,6 +84,7 @@ public class ComputerScreen extends NdiScreen {
 
     private ComputerOS os() {
         Computers.note(pc);
+        Computers.touched(pc.getBlockPos());
         return Computers.os(pc.getBlockPos());
     }
 

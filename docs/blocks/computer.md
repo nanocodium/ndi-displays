@@ -16,7 +16,7 @@ See [Recipes](/reference/recipes) (`computer.json`).
 
 ## Configuration
 
-Identity (name, 480p / 720p / 1080p, fps, broadcast on/off, lock) lives on the block. The desktop is client runtime. Files persist **per computer, on disk**.
+Identity (name, 480p / 720p / 1080p, fps, broadcast on/off, lock) lives on the block. What is on the screen and on the drive is kept by the server with the world, so every player sees the same desktop and it is still there after a restart.
 
 Idle machines sleep after ~10 s with no viewer; music stops with them.
 
@@ -46,6 +46,13 @@ Double-click maximises a window. The desktop is laid out in logical ~640×360 an
 ## Multiplayer
 
 Sit-down and lock are server-authoritative. Other clients can look at the chassis; they pull the NDI name if they want the desktop on a wall.
+
+Everyone sees the same desktop: on the monitor in the world, on the seat screen and in the NDI source. The game of whoever used the computer last sends what changed (windows, pointer, typed text, drawings, timers) to the server, and the server passes it on. Two people can take turns; the last one to touch it wins. The server and every player need a version of the mod that has this; someone without it can still join, but sees a desktop of their own.
+
+- **NDI comes from one machine**, the one with `broadcast.mode = "ALWAYS"`. When that is not yours, the NDI button in the seat screen says so.
+- **The drive is shared.** Anyone near the computer gets its notes and pictures sent to their game. The first time the owner is near a computer from an older version, the owner's own drive becomes the shared one. What another player had on theirs is kept next to it on their disk, ending in `.before-sharing`.
+- **Pictures from your own disk** are sent along as a copy, at most 1280 pixels wide. Yours stays as it is. A desktop has room for about 480 KB of them in total; one that does not fit is only on your disk.
+- **The browser** shares the address that was typed, not the page: links followed from there, scrolling and logins stay in each player's own browser. For a page that has to look the same for everyone, use a source from a real PC.
 
 ## Limits
 

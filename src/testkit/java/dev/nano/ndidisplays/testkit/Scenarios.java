@@ -1385,7 +1385,7 @@ final class Scenarios {
                     e.client(() -> {
                         e.mc.player.getInventory().selected = fuzz.random.nextInt(9);
                         try {
-                            NetworkHandler.CHANNEL.sendToServer(packet);
+                            (packet instanceof dev.nano.ndidisplays.net.ComputerDesktopPacket ? NetworkHandler.DESKTOPS : NetworkHandler.CHANNEL).sendToServer(packet);
                         } catch (io.netty.handler.codec.EncoderException tooLong) {
                             // The client refuses to send it; the server never sees it.
                         }
@@ -1630,6 +1630,53 @@ final class Scenarios {
         home(e);
     }
 
+    /** Return-to-home from a hover: up to the safe altitude first, or as high as a ceiling lets it, then home. */
+    private static void rthFliesHome(Engine e, boolean ceiling) {
+        net.minecraft.world.phys.Vec3 homeSpot = new net.minecraft.world.phys.Vec3(2.5, HOME.getY(), 4.5);
+        BlockPos from = HOME.offset(0, 5, 2);
+        BlockPos to = HOME.offset(13, 5, 7);
+        if (ceiling) {
+            e.server(() -> BlockPos.betweenClosed(from, to).forEach(pos ->
+                    level(e).setBlock(pos, Blocks.STONE.defaultBlockState(), 3)));
+        }
+        dev.nano.ndidisplays.entity.DroneEntity drone = e.server(() -> {
+            var made = dev.nano.ndidisplays.entity.DroneEntity.create(level(e), homeSpot, 0.0F);
+            level(e).addFreshEntity(made);
+            made.toggleRth(null); // remembers this spot as home
+            made.toggleRth(null);
+            made.setPos(homeSpot.add(8.0, 2.5, 0.0));
+            return made;
+        });
+        try {
+            e.ticks(10);
+            e.server(() -> drone.toggleRth(null));
+            double peak = 0.0;
+            boolean active = true;
+            for (int i = 0; i < 400 && active; i++) {
+                e.ticks(1);
+                peak = Math.max(peak, e.server(() -> drone.getY()) - homeSpot.y);
+                active = e.server(() -> drone.isRthActive());
+            }
+            double off = e.server(() -> Math.hypot(drone.getX() - homeSpot.x, drone.getZ() - homeSpot.z));
+            String seen = " (peak=" + peak + ", off=" + off + ", active=" + active + ")";
+            if (ceiling) {
+                e.check(!active && off < 1.0 && peak > 3.0 && peak < 5.0,
+                        "RTH under a ceiling carries on home at the height it reached" + seen);
+            } else {
+                e.check(!active && off < 1.0 && peak >= 5.6,
+                        "RTH from a hover climbs to safe altitude before flying home" + seen);
+            }
+        } finally {
+            e.server(() -> {
+                drone.discard();
+                if (ceiling) {
+                    BlockPos.betweenClosed(from, to).forEach(pos ->
+                            level(e).setBlock(pos, Blocks.AIR.defaultBlockState(), 3));
+                }
+            });
+        }
+    }
+
     private static void droneControls(Engine e) {
         home(e);
 
@@ -1793,6 +1840,8 @@ final class Scenarios {
                         && rthTransit.rthPhase() == dev.nano.ndidisplays.entity.DronePhysics.RthPhase.TRANSIT
                         && rthOverride.rthPhase() == dev.nano.ndidisplays.entity.DronePhysics.RthPhase.NONE,
                 "RTH climbs to safe altitude, transitions to transit, and cancels immediately on pilot stick input");
+        rthFliesHome(e, false);
+        rthFliesHome(e, true);
 
         e.check(dev.nano.ndidisplays.client.DroneGamepad.trigger(-1.0F) == 0.0F
                         && dev.nano.ndidisplays.client.DroneGamepad.trigger(0.0F) > 0.4F

@@ -24,7 +24,7 @@ import org.joml.Matrix4f;
 /**
  * Draws a computer: tower, widescreen monitor and keyboard, with the machine's live desktop on
  * the panel. The desktop texture comes from {@link Computers} — the same pixels the NDI feed
- * carries, so the in-world monitor and the network output can never disagree.
+ * carries. Between players {@link dev.nano.ndidisplays.client.computer.DesktopLink} keeps it the same.
  *
  * Also the machine's heartbeat: rendering checks the computer in with {@link Computers} (which
  * keeps the OS running) and with {@link CameraFeedManager} (which publishes it while the block

@@ -1,6 +1,8 @@
 package dev.nano.ndidisplays.client.computer;
 
 import dev.nano.ndidisplays.client.computer.OsUi.Icon;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 
 import java.util.ArrayList;
@@ -201,5 +203,48 @@ abstract class OsApp {
     protected final void toolbar(GuiGraphics g, int w) {
         g.fill(0, 0, w, 20, ComputerOS.C_BAR);
         g.fill(0, 20, w, 21, ComputerOS.C_EDGE);
+    }
+
+    // ------------------------------------------------------------------ shared with other players
+
+    /** Everything that can be typed into, always in the same order. */
+    OsField[] fields() {
+        return new OsField[0];
+    }
+
+    /** What another player's game needs to show the same. Times as {@code System.currentTimeMillis()}. */
+    void save(JsonObject to) {
+    }
+
+    /** @param shift what to add to a time in it to have it on this computer's clock */
+    void load(JsonObject from, long shift) {
+    }
+
+    final JsonObject saveAll() {
+        JsonObject o = new JsonObject();
+        JsonArray typed = new JsonArray();
+        int at = -1;
+        OsField[] fields = fields();
+        for (int i = 0; i < fields.length; i++) {
+            typed.add(fields[i].save());
+            if (focus == fields[i]) {
+                at = i;
+            }
+        }
+        o.add("fields", typed);
+        o.addProperty("focus", at);
+        save(o);
+        return o;
+    }
+
+    final void loadAll(JsonObject o, long shift) {
+        OsField[] fields = fields();
+        JsonArray typed = o.getAsJsonArray("fields");
+        for (int i = 0; i < Math.min(fields.length, typed.size()); i++) {
+            fields[i].load(typed.get(i).getAsJsonObject());
+        }
+        int at = o.get("focus").getAsInt();
+        focus = at >= 0 && at < fields.length ? fields[at] : null;
+        load(o, shift);
     }
 }

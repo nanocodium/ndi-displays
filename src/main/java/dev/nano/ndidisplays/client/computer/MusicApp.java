@@ -1,6 +1,7 @@
 package dev.nano.ndidisplays.client.computer;
 
 import dev.nano.ndidisplays.client.computer.OsUi.Icon;
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 import org.lwjgl.glfw.GLFW;
 
@@ -113,5 +114,17 @@ class MusicApp extends OsApp {
     @Override
     void scroll(double amount) {
         scroll -= (int) Math.signum(amount) * ROW;
+    }
+
+    @Override
+    void save(JsonObject to) {
+        to.addProperty("scroll", scroll);
+        to.addProperty("at", at);
+    }
+
+    @Override
+    void load(JsonObject from, long shift) {
+        scroll = from.get("scroll").getAsInt();
+        at = ComputerOS.clamp(from.get("at").getAsInt(), 0, ComputerOS.DISCS.length - 1);
     }
 }

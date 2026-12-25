@@ -23,6 +23,15 @@ public final class NetworkHandler {
             PROTOCOL::equals,
             PROTOCOL::equals);
 
+    private static final String DESKTOPS_PROTOCOL = "1";
+
+    /** Apart from the others and not required, so that games with and without it can still play together. */
+    public static final SimpleChannel DESKTOPS = NetworkRegistry.newSimpleChannel(
+            new ResourceLocation(NdiDisplays.MODID, "desktops"),
+            () -> DESKTOPS_PROTOCOL,
+            NetworkRegistry.acceptMissingOr(DESKTOPS_PROTOCOL),
+            NetworkRegistry.acceptMissingOr(DESKTOPS_PROTOCOL));
+
     private NetworkHandler() {
     }
 
@@ -253,5 +262,7 @@ public final class NetworkHandler {
                 ScreenSetupPacket::encode, ScreenSetupPacket::decode, ScreenSetupPacket::handle);
         CHANNEL.registerMessage(id++, RelayAudioPacket.class,
                 RelayAudioPacket::encode, RelayAudioPacket::decode, RelayAudioPacket::handle);
+        DESKTOPS.registerMessage(0, ComputerDesktopPacket.class,
+                ComputerDesktopPacket::encode, ComputerDesktopPacket::decode, ComputerDesktopPacket::handle);
     }
 }

@@ -27,8 +27,10 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -122,6 +124,13 @@ public final class ComputerOS {
 
     int width = 640;
     int height = LOGICAL_H;
+    /** Keeps this desktop the same as in the other players' games. */
+    final DesktopLink link = new DesktopLink(this);
+    /** Packed again only when something on the drive changed. */
+    private String driveText;
+    private boolean driveWaits;
+    private boolean driveShared;
+    private long discAt;
     /** Logical→output pixel multiplier of the last render pass; apps hosting real surfaces
      * (the browser) use it to run those surfaces at native sharpness. */
     public int pixelScale = 2;
@@ -848,6 +857,10 @@ public final class ComputerOS {
     }
 
     void openFile(OsFile file) {
+        if (file.kind().equals("image") && file.data().isEmpty()) {
+            notify("That picture is only on another player's disk");
+            return;
+        }
         if (file.kind().equals("image")) {
             ((ImageViewerApp) open(AppKind.IMAGES)).show(file.data());
         } else {
@@ -879,6 +892,7 @@ public final class ComputerOS {
         SoundEvent ev = (SoundEvent) DISCS[idx][1];
         nowPlaying = SimpleSoundInstance.forRecord(ev, Vec3.atCenterOf(pos));
         nowPlayingIdx = idx;
+        discAt = System.currentTimeMillis();
         mc.getSoundManager().play(nowPlaying);
     }
 
@@ -910,8 +924,10 @@ public final class ComputerOS {
     }
 
     void saveState() {
+        driveText = null;
         try {
             JsonObject root = new JsonObject();
+            root.addProperty("shared", driveShared);
             root.addProperty("wallpaper", wallpaper);
             root.addProperty("wallpaperUrl", wallpaperUrl);
             root.addProperty("accent", accent);
@@ -950,6 +966,7 @@ public final class ComputerOS {
             }
             JsonObject root = JsonParser.parseString(
                     Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
+            driveShared = root.has("shared") && root.get("shared").getAsBoolean();
             wallpaper = root.has("wallpaper") ? root.get("wallpaper").getAsInt() : 0;
             wallpaperUrl = root.has("wallpaperUrl") ? root.get("wallpaperUrl").getAsString() : "";
             accent = root.has("accent") ? root.get("accent").getAsInt() : 0;
@@ -965,6 +982,248 @@ public final class ComputerOS {
             LOGGER.warn("[ndidisplays] computer '{}' could not load its drive: {}", name,
                     e.toString());
         }
+    }
+
+    // ================================================================ shared with other players
+
+    /** All of a desktop's own pictures together, as far as they are sent along. */
+    private static final int MOST_PICTURES = 480 * 1024;
+
+    /**
+     * Everything another player's game needs to draw this same desktop, in parts so that a moved pointer
+     * does not send the notes again. Windows come first: an app's part needs its window.
+     */
+    public Map<String, String> parts(boolean all) {
+        Map<String, String> parts = new LinkedHashMap<>();
+        if (all) {
+            parts.put("drive", drive());
+        }
+        parts.put("desk", desk().toString());
+        if (all) {
+            for (OsWindow w : windows) {
+                parts.put(w.kind.name(), w.app.saveAll().toString());
+            }
+        }
+        return parts;
+    }
+
+    /** Whether there is such a part now; an app's is gone with its window. */
+    boolean has(String key) {
+        return key.equals("desk") || key.equals("drive") || windows.stream().anyMatch(w -> w.kind.name().equals(key));
+    }
+
+    private JsonObject desk() {
+        JsonObject o = new JsonObject();
+        o.addProperty("x", mouseX);
+        o.addProperty("y", mouseY);
+        JsonArray all = new JsonArray();
+        for (OsWindow w : windows) {
+            JsonObject one = new JsonObject();
+            one.addProperty("app", w.kind.name());
+            JsonArray at = new JsonArray();
+            for (int n : new int[]{w.x, w.y, w.w, w.h, w.restoreX, w.restoreY, w.restoreW, w.restoreH}) {
+                at.add(n);
+            }
+            one.add("at", at);
+            one.addProperty("is", (w.minimized ? 1 : 0) | (w.maximized ? 2 : 0) | (w.full ? 4 : 0));
+            all.add(one);
+        }
+        o.add("windows", all);
+        JsonArray bar = new JsonArray();
+        opened.forEach(k -> bar.add(k.name()));
+        o.add("opened", bar);
+        o.addProperty("start", startOpen);
+        o.add("search", search.save());
+        JsonArray items = new JsonArray();
+        menu.forEach(i -> items.add(i.label));
+        o.add("menu", items);
+        o.addProperty("menuX", menuX);
+        o.addProperty("menuY", menuY);
+        JsonArray notes = new JsonArray();
+        for (Toast t : toasts) {
+            JsonObject one = new JsonObject();
+            one.addProperty("text", t.text);
+            one.addProperty("until", t.until);
+            notes.add(one);
+        }
+        o.add("toasts", notes);
+        o.addProperty("disc", nowPlayingIdx);
+        o.addProperty("discAt", discAt);
+        return o;
+    }
+
+    private String drive() {
+        if (driveText != null && !driveWaits) {
+            return driveText;
+        }
+        driveWaits = false;
+        JsonObject o = new JsonObject();
+        o.addProperty("wallpaper", wallpaper);
+        o.addProperty("wallpaperUrl", shared(wallpaperUrl));
+        o.addProperty("accent", accent);
+        o.addProperty("clock24", clock24);
+        JsonArray all = new JsonArray();
+        int left = MOST_PICTURES;
+        for (OsFile f : files) {
+            String data = f.data();
+            if (f.kind().equals("image")) {
+                data = shared(OsPicture.normalize(data));
+                if (data.startsWith("data:")) {
+                    left -= data.length();
+                    data = left < 0 ? "" : data;
+                }
+            }
+            JsonObject one = new JsonObject();
+            one.addProperty("name", f.name());
+            one.addProperty("kind", f.kind());
+            one.addProperty("data", data);
+            all.add(one);
+        }
+        o.add("files", all);
+        driveText = o.toString();
+        return driveText;
+    }
+
+    private String shared(String url) {
+        String to = SharedPictures.share(url);
+        driveWaits |= to.isEmpty() && url.startsWith("file:");
+        return to;
+    }
+
+    /** Shows what another player's game sent. */
+    void apply(String key, JsonObject from, long shift) {
+        switch (key) {
+            case "desk" -> applyDesk(from, shift);
+            case "drive" -> applyDrive(from);
+            default -> {
+                for (OsWindow w : windows) {
+                    if (w.kind.name().equals(key)) {
+                        w.app.loadAll(from, shift);
+                    }
+                }
+            }
+        }
+    }
+
+    private void applyDesk(JsonObject o, long shift) {
+        int x = clamp(o.get("x").getAsInt(), 0, width - 1);
+        int y = clamp(o.get("y").getAsInt(), 0, height - 1);
+        if (x != mouseX || y != mouseY) {
+            mouseMovedAt = System.currentTimeMillis();
+        }
+        mouseX = x;
+        mouseY = y;
+        dragging = null;
+        resizing = null;
+        pressed = null;
+        List<OsWindow> now = new ArrayList<>();
+        for (var el : o.getAsJsonArray("windows")) {
+            JsonObject one = el.getAsJsonObject();
+            AppKind kind = AppKind.valueOf(one.get("app").getAsString());
+            if (now.stream().anyMatch(w -> w.kind == kind)) {
+                continue;
+            }
+            OsWindow w = window(kind);
+            if (w == null) {
+                w = new OsWindow(kind, kind.start.apply(this));
+            }
+            JsonArray at = one.getAsJsonArray("at");
+            w.x = clamp(at.get(0).getAsInt(), -2000, 2000);
+            w.y = clamp(at.get(1).getAsInt(), 0, 2000);
+            w.w = clamp(at.get(2).getAsInt(), 40, 2000);
+            w.h = clamp(at.get(3).getAsInt(), 40, 2000);
+            w.restoreX = clamp(at.get(4).getAsInt(), -2000, 2000);
+            w.restoreY = clamp(at.get(5).getAsInt(), 0, 2000);
+            w.restoreW = clamp(at.get(6).getAsInt(), 0, 2000);
+            w.restoreH = clamp(at.get(7).getAsInt(), 0, 2000);
+            int is = one.get("is").getAsInt();
+            w.minimized = (is & 1) != 0;
+            w.maximized = (is & 2) != 0;
+            w.full = (is & 4) != 0;
+            now.add(w);
+        }
+        int disc = o.get("disc").getAsInt();
+        long at = o.get("discAt").getAsLong();
+        for (OsWindow w : windows) {
+            if (!now.contains(w)) {
+                w.app.onClose();
+            }
+        }
+        windows.clear();
+        windows.addAll(now);
+        opened.clear();
+        o.getAsJsonArray("opened").forEach(k -> opened.add(AppKind.valueOf(k.getAsString())));
+        startOpen = o.get("start").getAsBoolean();
+        search.load(o.getAsJsonObject("search"));
+        List<MenuItem> items = new ArrayList<>();
+        // only the game it was opened in knows what its lines do
+        o.getAsJsonArray("menu").forEach(l -> items.add(new MenuItem(l.getAsString(), () -> {
+        })));
+        menu = items;
+        menuX = o.get("menuX").getAsInt();
+        menuY = o.get("menuY").getAsInt();
+        toasts.clear();
+        for (var el : o.getAsJsonArray("toasts")) {
+            if (toasts.size() == 8) {
+                break;
+            }
+            JsonObject one = el.getAsJsonObject();
+            toasts.add(new Toast(one.get("text").getAsString(), Math.min(System.currentTimeMillis() + 5000, one.get("until").getAsLong() + shift)));
+        }
+        playToo(disc, at + shift);
+    }
+
+    /** A record put on by someone else, unless it was put on before this player came. */
+    private void playToo(int disc, long at) {
+        if (disc < 0 || disc >= DISCS.length) {
+            stopDisc();
+        } else if (disc != nowPlayingIdx || Math.abs(at - discAt) > 1500) {
+            stopDisc();
+            if (System.currentTimeMillis() - at < 5000) {
+                playDisc(disc);
+            }
+            nowPlayingIdx = disc;
+            discAt = at;
+        }
+    }
+
+    private void applyDrive(JsonObject o) {
+        if (!driveShared) {
+            // This player's own drive from before computers were shared is put aside, not lost.
+            try {
+                Path own = stateFile();
+                if (Files.exists(own)) {
+                    Files.copy(own, own.resolveSibling(own.getFileName() + ".before-sharing"));
+                }
+            } catch (java.nio.file.FileAlreadyExistsException kept) {
+                // the first one is the one worth keeping
+            } catch (IOException e) {
+                LOGGER.warn("[ndidisplays] computer '{}' could not put its old drive aside: {}", name, e.toString());
+            }
+        }
+        List<OsFile> now = new ArrayList<>();
+        for (var el : o.getAsJsonArray("files")) {
+            JsonObject one = el.getAsJsonObject();
+            String called = one.get("name").getAsString();
+            String kind = one.get("kind").getAsString();
+            String data = one.get("data").getAsString();
+            if (kind.equals("image")) {
+                data = SharedPictures.received(data);
+                if (data.isEmpty()) {
+                    data = files.stream().filter(f -> f.name().equals(called) && f.kind().equals(kind))
+                            .map(OsFile::data).findFirst().orElse("");
+                }
+            }
+            now.add(new OsFile(called, kind, data));
+        }
+        files.clear();
+        files.addAll(now);
+        wallpaper = o.get("wallpaper").getAsInt();
+        wallpaperUrl = SharedPictures.received(o.get("wallpaperUrl").getAsString());
+        accent = o.get("accent").getAsInt();
+        clock24 = o.get("clock24").getAsBoolean();
+        driveShared = true;
+        saveState();
     }
 
     static int clamp(int v, int lo, int hi) {

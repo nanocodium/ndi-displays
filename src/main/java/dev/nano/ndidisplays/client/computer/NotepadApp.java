@@ -1,5 +1,6 @@
 package dev.nano.ndidisplays.client.computer;
 
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 import org.lwjgl.glfw.GLFW;
 
@@ -314,5 +315,32 @@ class NotepadApp extends OsApp {
         } else if (c >= ' ') {
             insert(String.valueOf(c));
         }
+    }
+
+    @Override
+    OsField[] fields() {
+        return new OsField[]{name};
+    }
+
+    @Override
+    void save(JsonObject to) {
+        to.addProperty("text", text.toString());
+        to.addProperty("cursor", cursor);
+        to.addProperty("anchor", anchor);
+        to.addProperty("scroll", scroll);
+        to.addProperty("sideways", sideways);
+        to.addProperty("changed", changed);
+    }
+
+    @Override
+    void load(JsonObject from, long shift) {
+        text.setLength(0);
+        text.append(from.get("text").getAsString());
+        cursor = ComputerOS.clamp(from.get("cursor").getAsInt(), 0, text.length());
+        anchor = ComputerOS.clamp(from.get("anchor").getAsInt(), 0, text.length());
+        scroll = from.get("scroll").getAsInt();
+        sideways = Math.max(0, from.get("sideways").getAsInt());
+        changed = from.get("changed").getAsBoolean();
+        follow = false;
     }
 }

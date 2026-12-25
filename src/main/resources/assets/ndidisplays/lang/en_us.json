@@ -148,6 +148,7 @@
  "gui.ndidisplays.computer.title": "Computer",
  "gui.ndidisplays.computer.name": "Name",
  "gui.ndidisplays.computer.rename": "Rename",
+ "gui.ndidisplays.computer.elsewhere": "This game does not send NDI itself. The one with broadcast.mode set to ALWAYS does, and it shows this same desktop.",
  "gui.ndidisplays.computer.ndi": "NDI",
  "gui.ndidisplays.computer.lock": "Owner Lock",
  "gui.ndidisplays.computer.locked": "This computer is locked to its owner",

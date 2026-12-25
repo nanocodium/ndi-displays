@@ -2,6 +2,7 @@ package dev.nano.ndidisplays.client.computer;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.nano.ndidisplays.client.computer.OsUi.Icon;
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import org.lwjgl.glfw.GLFW;
@@ -262,5 +263,34 @@ class PaintApp extends OsApp {
     @Override
     void onClose() {
         canvas.close();
+    }
+
+    @Override
+    void save(JsonObject to) {
+        // a letter for every pixel's colour: packed, an ordinary picture is a few kilobytes
+        StringBuilder all = new StringBuilder(pixels.length);
+        for (int pixel : pixels) {
+            int i = 0;
+            while (i < PALETTE.length - 1 && PALETTE[i] != pixel) {
+                i++;
+            }
+            all.append((char) ('a' + i));
+        }
+        to.addProperty("pixels", all.toString());
+        to.addProperty("tool", tool.ordinal());
+        to.addProperty("colour", colour);
+        to.addProperty("size", size);
+    }
+
+    @Override
+    void load(JsonObject from, long shift) {
+        String all = from.get("pixels").getAsString();
+        for (int i = 0; i < Math.min(pixels.length, all.length()); i++) {
+            pixels[i] = PALETTE[ComputerOS.clamp(all.charAt(i) - 'a', 0, PALETTE.length - 1)];
+        }
+        tool = Tool.values()[ComputerOS.clamp(from.get("tool").getAsInt(), 0, Tool.values().length - 1)];
+        colour = from.get("colour").getAsInt() | 0xFF000000;
+        size = Math.max(0, Math.min(1, from.get("size").getAsDouble()));
+        changed = true;
     }
 }

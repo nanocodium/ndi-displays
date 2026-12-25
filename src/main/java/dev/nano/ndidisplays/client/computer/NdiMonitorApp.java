@@ -3,6 +3,7 @@ package dev.nano.ndidisplays.client.computer;
 import dev.nano.ndidisplays.client.computer.OsUi.Icon;
 import dev.nano.ndidisplays.client.ndi.NdiManager;
 import dev.nano.ndidisplays.client.ndi.NdiStream;
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 
 import java.util.List;
@@ -93,5 +94,19 @@ class NdiMonitorApp extends OsApp {
     @Override
     void scroll(double amount) {
         scroll -= (int) Math.signum(amount) * 18;
+    }
+
+    @Override
+    void save(JsonObject to) {
+        to.addProperty("source", source);
+        to.addProperty("list", list);
+        to.addProperty("scroll", scroll);
+    }
+
+    @Override
+    void load(JsonObject from, long shift) {
+        source = from.get("source").getAsString();
+        list = from.get("list").getAsBoolean();
+        scroll = from.get("scroll").getAsInt();
     }
 }

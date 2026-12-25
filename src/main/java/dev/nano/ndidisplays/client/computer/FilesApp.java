@@ -1,6 +1,7 @@
 package dev.nano.ndidisplays.client.computer;
 
 import dev.nano.ndidisplays.client.computer.OsUi.Icon;
+import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
 import org.lwjgl.glfw.GLFW;
 
@@ -170,5 +171,30 @@ class FilesApp extends OsApp {
     @Override
     void scroll(double amount) {
         scroll -= (int) Math.signum(amount) * ROW;
+    }
+
+    @Override
+    OsField[] fields() {
+        return new OsField[]{name};
+    }
+
+    @Override
+    void save(JsonObject to) {
+        to.addProperty("place", place);
+        to.addProperty("scroll", scroll);
+        to.addProperty("chosen", chosen == null ? "" : chosen.name());
+        to.addProperty("renaming", renaming == null ? "" : renaming.name());
+    }
+
+    @Override
+    void load(JsonObject from, long shift) {
+        place = ComputerOS.clamp(from.get("place").getAsInt(), 0, PLACES.length - 1);
+        scroll = from.get("scroll").getAsInt();
+        chosen = file(from.get("chosen").getAsString());
+        renaming = file(from.get("renaming").getAsString());
+    }
+
+    private ComputerOS.OsFile file(String called) {
+        return os.files.stream().filter(f -> f.name().equals(called)).findFirst().orElse(null);
     }
 }

@@ -35,6 +35,7 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Changed
 
+- **Cameras film under shader packs** (Oculus), with the pack's look: block cameras, drones and active cams. Before, they went black while a pack was on. All cameras together take up to 10 pictures a second, each as large as the game window, and each costs about as much as a frame of the game. If a pack cannot stand it, `-Dndidisplays.shaderCapture=false` in the Java arguments turns it off.
 - **Less memory**: the big model textures are only loaded once something wearing them is seen, which saved about 240 MB of RAM in a test world without any. A projector's shadows take about half the graphics memory they did.
 - **Projectors are lighter on the frame rate.** The lit surfaces stay on the graphics card instead of being laid out again every frame, and the beam does its smoke with a lookup.
 - **The projector's beam** is drawn anew. It looks like a real projector in haze: shafts of light fan out from a white-hot lens, fade along the way and catch wisps of drifting smoke. The steps and stripes are gone, and white light stays white instead of turning green and pink.
@@ -66,6 +67,8 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 
 ### Fixed
 
+- **Shader packs under Oculus**: every camera picture upset the pack's clock, which could turn the whole world black for good.
+- **Switching a shader pack on while cameras film** could make them draw into the wrong buffer.
 - **The computer's NDI source showed a different desktop** than the player at the computer had in front of them. Every player's game ran its own copy, and the machine that sends NDI sent its own.
 - The NDI button on a computer says so when this game is not the one that sends NDI.
 - The project also builds in a git worktree next to a local Theatrical checkout.

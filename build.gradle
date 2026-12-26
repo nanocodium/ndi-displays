@@ -160,6 +160,7 @@ minecraft {
                 property 'mixin.env.remapRefMap', 'true'
                 property 'mixin.env.refMapRemappingFile', srgToOfficial.absolutePath
             }
+            args '--mixin.config', 'ndidisplays.mixins.json'
             property 'forge.logging.markers', 'REGISTRIES'
             property 'forge.logging.console.level', 'debug'
             environment 'NDI_RUNTIME_DIR_V5', ndiRuntimeDir
@@ -306,6 +307,7 @@ dependencies {
 jar {
     manifest {
         attributes([
+                'MixinConfigs'            : 'ndidisplays.mixins.json',
                 'Specification-Title'     : 'ndidisplays',
                 'Specification-Vendor'    : 'nano',
                 'Specification-Version'   : '1',

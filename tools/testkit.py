@@ -176,6 +176,9 @@ def run(args, name):
             shutil.copytree(pack, out / "shaderpacks" / pack.name)
         else:
             shutil.copy(pack, out / "shaderpacks")
+        options = pack.with_name(pack.name + ".txt")  # where Oculus keeps a pack's settings
+        if options.exists():
+            shutil.copy(options, out / "shaderpacks")
         (out / "config").mkdir()
         (out / "config/oculus.properties").write_text(f"enableShaders=true\nshaderPack={pack.name}\n")
     size = tuple(int(v) for v in args.size.split("x"))

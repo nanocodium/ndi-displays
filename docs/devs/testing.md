@@ -24,7 +24,7 @@ tools/testkit.py --pack "My Stage Pack" --env stage --env full
 | `--jar <file>` | Test another build, such as the last release |
 | `--seed`, `--rounds` | Different random input, or more of it |
 | `--ndi <folder>` | Where the NDI runtime is, when it is not installed where the mod finds it |
-| `--shaders <zip>` | Shader pack to switch on. For cameras under it, add `--jvm=-Dndidisplays.shaderCapture=true` |
+| `--shaders <zip>` | Shader pack to switch on, with `--env shaders` and a pack that has Oculus. Its settings come along from `<zip>.txt` beside it |
 | `--show` | Show the window |
 
 Each environment gets a folder with `testkit/report.json`, screenshots of anything that looked wrong, and the game's log. The runner exits with 1 when a scenario fails or the game crashes, also when it crashes while closing. NDI traffic stays in a private group on this machine.

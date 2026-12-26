@@ -126,6 +126,11 @@ final class Engine {
         return onQueue(frameEnd, job);
     }
 
+    /** From a job at the end of a frame: runs this at the end of the next. */
+    void nextFrameEnd(Runnable job) {
+        frameEnd.add(job);
+    }
+
     private <T> T onQueue(Queue<Runnable> queue, Callable<T> job) {
         CompletableFuture<T> result = new CompletableFuture<>();
         queue.add(() -> {

@@ -86,13 +86,13 @@ final class Neighbours {
 
     /**
      * A camera on air for over a minute with a shader pack on: the pack's clock keeps the player's
-     * time, and the player's picture stays lit. Needs {@code -Dndidisplays.shaderCapture=true}.
+     * time, and the player's picture stays lit.
      */
     static void shaderClock(Engine e) {
         if (!ModList.get().isLoaded("oculus") || !e.client(ShaderPackCompat::shaderPackActive)) {
             throw new Scenarios.Skip("no Oculus with a shader pack on");
         }
-        if (!Boolean.getBoolean("ndidisplays.shaderCapture")) {
+        if ("false".equals(System.getProperty("ndidisplays.shaderCapture"))) {
             throw new Scenarios.Skip("cameras are off air under shader packs");
         }
         if (!NdiManager.isAvailable()) {

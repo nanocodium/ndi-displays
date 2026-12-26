@@ -179,7 +179,7 @@ final class Show {
         level(e).sendBlockUpdated(at, be.getBlockState(), be.getBlockState(), 3);
     }
 
-    private static Entity rig(Engine e) {
+    static Entity rig(Engine e) {
         for (Entity entity : level(e).getAllEntities()) {
             if (CscLifts.isLift(entity) && !entity.isRemoved()) {
                 return entity;
@@ -192,11 +192,11 @@ final class Show {
         return e.server(() -> level(e).getBlockEntity(pos) instanceof ProjectorBlockEntity p ? p.cabled(0) : "(no projector)");
     }
 
-    private static Object call(Object on, String method) throws ReflectiveOperationException {
+    static Object call(Object on, String method) throws ReflectiveOperationException {
         return on.getClass().getMethod(method).invoke(on);
     }
 
-    private static List<?> cells(BlockEntity tower, int blocks) throws ReflectiveOperationException {
+    static List<?> cells(BlockEntity tower, int blocks) throws ReflectiveOperationException {
         Object block = call(tower, "tower");
         return (List<?>) block.getClass().getMethod("attachCells", tower.getClass(), int.class).invoke(block, tower, blocks);
     }
@@ -213,11 +213,11 @@ final class Show {
         e.ticks(10);
     }
 
-    private static void photo(Engine e, String name) {
+    static void photo(Engine e, String name) {
         e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget())).save(name);
     }
 
-    private static Block block(String id) {
+    static Block block(String id) {
         Block block = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("concertstage", id));
         return block == null || block == Blocks.AIR ? null : block;
     }

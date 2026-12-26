@@ -1,17 +1,27 @@
 package dev.nano.ndidisplays.block;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -19,6 +29,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 import javax.annotation.Nullable;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -35,6 +46,11 @@ import java.util.Map;
  * side join into one bar ({@link #JOINED_LEFT}, {@link #JOINED_RIGHT}): splice plates bolt them
  * together and the end plates only close the outer ends.
  *
+ * <p>The bar need not be right under the truss: straps ({@link LedBumperStrapBlock}, one block per
+ * cell) reach up to {@link #MAX_DROP} cells further. A bare-handed right-click sets the height for
+ * the whole run of bar ({@link BumperDrop}). Real blocks rather than one tall model, so the hoists
+ * that move a rig block by block see the wall connected to its truss.
+ *
  * <p>Concert Stage Craft carries it as a hoist load (namespace {@code ndi*} and the
  * {@code concertstage:hoist_load} tag) with the cabinets hanging under it, and draws its
  * hook down onto the shackle ({@link #shackleCrown}, see
@@ -48,6 +64,8 @@ public class LedBumperBlock extends HorizontalDirectionalBlock {
     public static final BooleanProperty JOINED_RIGHT = BooleanProperty.create("joined_right");
     /** A truss right above: the bar hangs on a truss adapter instead of a shackle. */
     public static final BooleanProperty CLAMPED = BooleanProperty.create("clamped");
+    /** Hanging on straps: the adapter's straps run on into the cell above. Always {@link #CLAMPED} too. */
+    public static final BooleanProperty EXTENDED = BooleanProperty.create("extended");
     /** Lying on top of an LED ceiling tile (screen facing down) rather than on a wall cabinet. */
     public static final BooleanProperty FLAT = BooleanProperty.create("flat");
 
@@ -58,6 +76,9 @@ public class LedBumperBlock extends HorizontalDirectionalBlock {
     public static final double CROWN_X = 8.0, CROWN_Y = 7.4, CROWN_Z = 14.75;
     /** Tube centre (px, north frame) of a flat bar: the middle of the cell. */
     public static final double FLAT_Z = 8.0;
+
+    /** Most strap cells between the bar's own cell and the truss. */
+    public static final int MAX_DROP = 16;
 
     /** Shapes by facing, then [flat][clamped]. */
     private static final Map<Direction, VoxelShape[][]> SHAPES = new EnumMap<>(Direction.class);
@@ -83,12 +104,13 @@ public class LedBumperBlock extends HorizontalDirectionalBlock {
                 .setValue(JOINED_LEFT, false)
                 .setValue(JOINED_RIGHT, false)
                 .setValue(CLAMPED, false)
+                .setValue(EXTENDED, false)
                 .setValue(FLAT, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING, JOINED_LEFT, JOINED_RIGHT, CLAMPED, FLAT);
+        builder.add(FACING, JOINED_LEFT, JOINED_RIGHT, CLAMPED, EXTENDED, FLAT);
     }
 
     /**
@@ -158,14 +180,17 @@ public class LedBumperBlock extends HorizontalDirectionalBlock {
     private BlockState connect(BlockState state, BlockGetter level, BlockPos pos) {
         Direction facing = state.getValue(FACING);
         Direction right = facing.getCounterClockWise();
+        BlockState above = level.getBlockState(pos.above());
+        boolean straps = LedBumperStrapBlock.matches(above, state);
         return state
                 .setValue(JOINED_RIGHT, sameBar(level.getBlockState(pos.relative(right)), state))
                 .setValue(JOINED_LEFT, sameBar(level.getBlockState(pos.relative(right.getOpposite())), state))
-                .setValue(CLAMPED, isTruss(level.getBlockState(pos.above())));
+                .setValue(EXTENDED, straps)
+                .setValue(CLAMPED, straps || isTruss(above));
     }
 
     /** Same run of bar: same direction and same placement (a flat bar runs either way). */
-    private static boolean sameBar(BlockState other, BlockState state) {
+    static boolean sameBar(BlockState other, BlockState state) {
         if (!(other.getBlock() instanceof LedBumperBlock) || other.getValue(FLAT) != state.getValue(FLAT)) {
             return false;
         }
@@ -200,6 +225,26 @@ public class LedBumperBlock extends HorizontalDirectionalBlock {
     public BlockState updateShape(BlockState state, Direction dir, BlockState neighbor, LevelAccessor level,
                                   BlockPos pos, BlockPos neighborPos) {
         return connect(state, level, pos);
+    }
+
+    /** Bare hand: lower the bar on its straps, or raise it when sneaking. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
+                                 BlockHitResult hit) {
+        if (hand != InteractionHand.MAIN_HAND || !player.getMainHandItem().isEmpty() || !player.mayBuild()) {
+            return InteractionResult.PASS;
+        }
+        if (level instanceof ServerLevel server && server.mayInteract(player, pos)) {
+            player.displayClientMessage(BumperDrop.adjust(server, pos, player.isSecondaryUseActive()), true);
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> tooltip, TooltipFlag flag) {
+        tooltip.add(Component.translatable("block.ndidisplays.led_bumper.desc").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("block.ndidisplays.led_bumper.desc2").withStyle(ChatFormatting.GRAY));
     }
 
     @Override

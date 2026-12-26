@@ -11,7 +11,7 @@ Placed anywhere else, it faces you.
 
 ## Registry ID
 
-`ndidisplays:led_bumper`
+`ndidisplays:led_bumper`, and `ndidisplays:led_bumper_strap` for the straps of a lowered bumper (no item).
 
 ## Crafting
 
@@ -23,7 +23,8 @@ Needs Concert Stage Craft **1.1.1+** (its hoist API). Nothing to configure.
 
 - **On a chain hoist.** Lower the hook into the bumper's cell, or, for a wall bar, into the cell right behind the screen line (the bar hugs that edge of its own cell). The hook is drawn down onto the shackle. Raise the hoist: the bumper and the whole wall hanging under it go up; lower it and they come down. Fly a wide wall on several bumpers and several hoists moved together.
 - **Under a truss.** Put the bumper right under a truss block: the shackle is replaced by a truss adapter (two straps up to a half-coupler on the chord). The wall then travels with the truss when a tower or a hoist lifts it.
-- **What follows.** CSC takes the bumper as a hoist load (`ndi*` namespace and the `concertstage:hoist_load` tag the mod ships), then every NDI block hanging under it: the wall cabinets, or the ceiling tiles of a flat run. A wall that also stands on the floor is not torn off the ground.
+- **Lower under a truss.** Right-click the bumper with an empty hand: the whole run of bar goes down one block and hangs on longer straps, up to 17 blocks under the truss. Sneak and right-click to raise it. The bar only moves while nothing is under it, so set the height before hanging the wall. If the wall is already there, put the bumper on top of it and right-click: the straps reach up to the truss straight above. Break a strap to free the bumper again.
+- **What follows. CSC takes the bumper as a hoist load (`ndi*` namespace and the `concertstage:hoist_load` tag the mod ships), then every NDI block hanging under it: the wall cabinets, or the ceiling tiles of a flat run. A wall that also stands on the floor is not torn off the ground.
 
 Without Concert Stage the bumper is a decorative, placeable bar, and the NDI [chain hoist](/blocks/chain-hoist) flies it like any other block.
 

@@ -63,10 +63,21 @@
       "when": {
         "facing": "north",
         "flat": "false",
-        "clamped": "true"
+        "clamped": "true",
+        "extended": "false"
       },
       "apply": {
         "model": "ndidisplays:block/led_bumper_clamp_wall"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "flat": "false",
+        "extended": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_strap_foot_wall"
       }
     },
     {
@@ -132,7 +143,8 @@
       "when": {
         "facing": "north",
         "flat": "true",
-        "clamped": "true"
+        "clamped": "true",
+        "extended": "false"
       },
       "apply": {
         "model": "ndidisplays:block/led_bumper_clamp_flat"
@@ -140,6 +152,16 @@
     },
     {
       "when": {
+        "facing": "north",
+        "flat": "true",
+        "extended": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_strap_foot_flat"
+      }
+    },
+    {
+      "when": {
         "facing": "east",
         "flat": "false"
       },
@@ -207,10 +229,22 @@
       "when": {
         "facing": "east",
         "flat": "false",
-        "clamped": "true"
+        "clamped": "true",
+        "extended": "false"
       },
       "apply": {
         "model": "ndidisplays:block/led_bumper_clamp_wall",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "false",
+        "extended": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_strap_foot_wall",
         "y": 90
       }
     },
@@ -283,10 +317,22 @@
       "when": {
         "facing": "east",
         "flat": "true",
-        "clamped": "true"
+        "clamped": "true",
+        "extended": "false"
       },
       "apply": {
         "model": "ndidisplays:block/led_bumper_clamp_flat",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "flat": "true",
+        "extended": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_strap_foot_flat",
         "y": 90
       }
     },
@@ -359,10 +405,22 @@
       "when": {
         "facing": "south",
         "flat": "false",
-        "clamped": "true"
+        "clamped": "true",
+        "extended": "false"
       },
       "apply": {
         "model": "ndidisplays:block/led_bumper_clamp_wall",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "false",
+        "extended": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_strap_foot_wall",
         "y": 180
       }
     },
@@ -435,10 +493,22 @@
       "when": {
         "facing": "south",
         "flat": "true",
-        "clamped": "true"
+        "clamped": "true",
+        "extended": "false"
       },
       "apply": {
         "model": "ndidisplays:block/led_bumper_clamp_flat",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "flat": "true",
+        "extended": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_strap_foot_flat",
         "y": 180
       }
     },
@@ -511,10 +581,22 @@
       "when": {
         "facing": "west",
         "flat": "false",
-        "clamped": "true"
+        "clamped": "true",
+        "extended": "false"
       },
       "apply": {
         "model": "ndidisplays:block/led_bumper_clamp_wall",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "false",
+        "extended": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_strap_foot_wall",
         "y": 270
       }
     },
@@ -587,10 +669,22 @@
       "when": {
         "facing": "west",
         "flat": "true",
-        "clamped": "true"
+        "clamped": "true",
+        "extended": "false"
       },
       "apply": {
         "model": "ndidisplays:block/led_bumper_clamp_flat",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "flat": "true",
+        "extended": "true"
+      },
+      "apply": {
+        "model": "ndidisplays:block/led_bumper_strap_foot_flat",
         "y": 270
       }
     }

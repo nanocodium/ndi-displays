@@ -32,7 +32,7 @@ public final class CscHoists {
     }
 
     private static boolean tried;
-    private static Method hookCell, registerTarget, registerLoad;
+    private static Method hookCell, registerTarget, registerLoad, hoistOver;
 
     private static synchronized boolean load() {
         if (tried) {
@@ -46,6 +46,11 @@ public final class CscHoists {
             Class<?> c = Class.forName("com.concertstage.api.HoistHooks");
             hookCell = c.getMethod("hookCell", BlockGetter.class, BlockPos.class);
             registerTarget = c.getMethod("registerTarget", BiFunction.class);
+            try {
+                hoistOver = c.getMethod("hoistOver", BlockGetter.class, BlockPos.class);
+            } catch (NoSuchMethodException e) {
+                hoistOver = null;
+            }
             try {
                 registerLoad = c.getMethod("registerLoad", BiFunction.class);
             } catch (NoSuchMethodException e) {
@@ -100,6 +105,17 @@ public final class CscHoists {
             }
         }
         return null;
+    }
+
+    /** Does the hook of a Concert Stage hoist hold the bumper at {@code pos}? */
+    public static boolean onHoist(BlockGetter level, BlockPos pos) {
+        BlockState bar = level.getBlockState(pos);
+        if (!load() || hoistOver == null || !LedBumperBlock.isBumper(bar) || bar.getValue(LedBumperBlock.CLAMPED)) {
+            return false;
+        }
+        BlockPos behind = LedBumperBlock.cellBehind(bar, pos);
+        return call(hoistOver, level, pos) != null
+                || behind != null && pos.equals(bumperAt(level, behind)) && call(hoistOver, level, behind) != null;
     }
 
     /** HoistHooks.registerLoad: an empty hook cell right behind a bumper carries the bumper. */

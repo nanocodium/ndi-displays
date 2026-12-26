@@ -1,0 +1,64 @@
+{
+  "variants": {
+    "clamped=false,facing=north,flat=false": {
+      "model": "ndidisplays:block/led_bumper_strap_mid_wall"
+    },
+    "clamped=true,facing=north,flat=false": {
+      "model": "ndidisplays:block/led_bumper_strap_top_wall"
+    },
+    "clamped=false,facing=north,flat=true": {
+      "model": "ndidisplays:block/led_bumper_strap_mid_flat"
+    },
+    "clamped=true,facing=north,flat=true": {
+      "model": "ndidisplays:block/led_bumper_strap_top_flat"
+    },
+    "clamped=false,facing=east,flat=false": {
+      "model": "ndidisplays:block/led_bumper_strap_mid_wall",
+      "y": 90
+    },
+    "clamped=true,facing=east,flat=false": {
+      "model": "ndidisplays:block/led_bumper_strap_top_wall",
+      "y": 90
+    },
+    "clamped=false,facing=east,flat=true": {
+      "model": "ndidisplays:block/led_bumper_strap_mid_flat",
+      "y": 90
+    },
+    "clamped=true,facing=east,flat=true": {
+      "model": "ndidisplays:block/led_bumper_strap_top_flat",
+      "y": 90
+    },
+    "clamped=false,facing=south,flat=false": {
+      "model": "ndidisplays:block/led_bumper_strap_mid_wall",
+      "y": 180
+    },
+    "clamped=true,facing=south,flat=false": {
+      "model": "ndidisplays:block/led_bumper_strap_top_wall",
+      "y": 180
+    },
+    "clamped=false,facing=south,flat=true": {
+      "model": "ndidisplays:block/led_bumper_strap_mid_flat",
+      "y": 180
+    },
+    "clamped=true,facing=south,flat=true": {
+      "model": "ndidisplays:block/led_bumper_strap_top_flat",
+      "y": 180
+    },
+    "clamped=false,facing=west,flat=false": {
+      "model": "ndidisplays:block/led_bumper_strap_mid_wall",
+      "y": 270
+    },
+    "clamped=true,facing=west,flat=false": {
+      "model": "ndidisplays:block/led_bumper_strap_top_wall",
+      "y": 270
+    },
+    "clamped=false,facing=west,flat=true": {
+      "model": "ndidisplays:block/led_bumper_strap_mid_flat",
+      "y": 270
+    },
+    "clamped=true,facing=west,flat=true": {
+      "model": "ndidisplays:block/led_bumper_strap_top_flat",
+      "y": 270
+    }
+  }
+}

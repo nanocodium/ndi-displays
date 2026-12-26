@@ -243,15 +243,14 @@ public final class CameraFeedManager {
     private static final double SHADER_CAPTURE_MAX_FPS = 10.0;
     private static final double SHADER_TOGGLE_GRACE_SECONDS = 3.0;
     /**
-     * Rig capture under a shader pack is EXPERIMENTAL and off by default: re-entering
-     * the pack's pipeline for a second view poisons persistent pipeline state — measured
-     * as both the capture and the player's own world render going fully black (avg
-     * luminance 0/255) the moment captures start. Until a real Iris integration exists,
-     * rigs cut to black while a pack is active; the handheld camera still streams the
-     * player's shaded view. Opt back into the experiment with -Dndidisplays.shaderCapture=true.
+     * Cameras film under a shader pack too, through {@link #renderViewShaderMode}. Turn it off with
+     * -Dndidisplays.shaderCapture=false if a pack cannot stand it: rigs then cut to black while a
+     * pack is active, and only the handheld camera, which copies the player's view, stays on air.
      */
-    private static final boolean SHADER_CAPTURE_EXPERIMENT =
-            Boolean.getBoolean("ndidisplays.shaderCapture");
+    private static final boolean SHADER_CAPTURE =
+            !"false".equalsIgnoreCase(System.getProperty("ndidisplays.shaderCapture"));
+    /** A shader pack is drawing a camera's view now, into buffers of its own. */
+    private static boolean shaderPass;
     private static boolean lastShadersActive;
     private static double shaderGraceUntil;
     private static double lastShaderCapture;
@@ -751,6 +750,7 @@ public final class CameraFeedManager {
         CAPTURE_TARGETS.clear();
         CAPTURE_TARGET_LAST_USED.clear();
         captureTarget = null;
+        dev.nano.ndidisplays.compat.ShaderHistory.release();
         dropShoulderFrame();
     }
 
@@ -775,6 +775,10 @@ public final class CameraFeedManager {
     public static void onRenderStage(net.minecraftforge.client.event.RenderLevelStageEvent event) {
         if (!capturing) {
             healPlayerFrame(event);
+            return;
+        }
+        // The pack draws the stages into buffers of its own and rightly has those bound.
+        if (shaderPass) {
             return;
         }
         // Keep the nested render inside its own framebuffer. Post-processing mods hook these same
@@ -1033,7 +1037,8 @@ public final class CameraFeedManager {
             lastShadersActive = shaders;
             shaderGraceUntil = now + SHADER_TOGGLE_GRACE_SECONDS;
             shaderModeLogged = false;
-            if (shaders && !SHADER_CAPTURE_EXPERIMENT) {
+            dev.nano.ndidisplays.compat.ShaderHistory.release();
+            if (shaders && !SHADER_CAPTURE) {
                 // Rigs go cleanly off air instead of freezing on a stale frame.
                 LOGGER.info("[ndidisplays] shader pack active — rig capture paused (handheld"
                         + " and NDI reception keep working)");
@@ -1045,14 +1050,14 @@ public final class CameraFeedManager {
             }
         }
         if (shaders) {
-            if (!SHADER_CAPTURE_EXPERIMENT || now < shaderGraceUntil
+            if (!SHADER_CAPTURE || now < shaderGraceUntil
                     || now - lastShaderCapture < 1.0 / SHADER_CAPTURE_MAX_FPS) {
                 return;
             }
             if (!shaderModeLogged) {
                 shaderModeLogged = true;
-                LOGGER.info("[ndidisplays] EXPERIMENTAL shader-mode capture active, throttled"
-                        + " to {} fps total", (int) SHADER_CAPTURE_MAX_FPS);
+                LOGGER.info("[ndidisplays] shader pack active, cameras film through it at up to"
+                        + " {} pictures a second in all", (int) SHADER_CAPTURE_MAX_FPS);
             }
         }
         // Frame-time tracking for the adaptive budget below.
@@ -1189,8 +1194,9 @@ public final class CameraFeedManager {
                 // Always timed: the measured cost is what the frame-rate cap is derived from.
                 long t0 = System.nanoTime();
                 if (shaders) {
-                    lastShaderCapture = now;
-                    captureAndSendShaderMode(mc, due);
+                    captureAndSendShaderMode(mc, due, due.be.getEffectiveSourceName(),
+                            due.be.getViewState(framePartialTick), due.be.getFov(), due.be.getFps(),
+                            due.be.getKind() == CameraKind.PTZ, now);
                 } else {
                     captureAndSend(mc, due);
                 }
@@ -1508,6 +1514,16 @@ public final class CameraFeedManager {
         int fps = rateFor(drone.getFps());
         frameTaken(due, 1.0 / fps, now);
         try {
+            if (lastShadersActive) {
+                capturingDrone = drone;
+                try {
+                    captureAndSendShaderMode(mc, due, drone.getEffectiveSourceName(),
+                            drone.viewState(framePartialTick), drone.getFov(), drone.getFps(), false, now);
+                } finally {
+                    capturingDrone = null;
+                }
+                return;
+            }
             int width = drone.getWidth();
             int height = drone.getHeight();
             captureTarget = acquireCaptureTarget(width, height);
@@ -1569,13 +1585,24 @@ public final class CameraFeedManager {
         int fps = rateFor(cam.getFps());
         frameTaken(due, 1.0 / fps, now);
         try {
-            int width = cam.getWidth();
-            int height = cam.getHeight();
-            captureTarget = acquireCaptureTarget(width, height);
             var pose = ActiveCamClientState.interpolated(cam.getBlockPos(), framePartialTick);
             if (pose == null) {
                 pose = cam.pose();
             }
+            if (lastShadersActive) {
+                capturingActiveCam = cam.getBlockPos();
+                try {
+                    captureAndSendShaderMode(mc, due, cam.getEffectiveSourceName(),
+                            new NdiCameraBlockEntity.ViewState(pose.position(), pose.pan, pose.tilt),
+                            pose.fov, cam.getFps(), false, now);
+                } finally {
+                    capturingActiveCam = null;
+                }
+                return;
+            }
+            int width = cam.getWidth();
+            int height = cam.getHeight();
+            captureTarget = acquireCaptureTarget(width, height);
             capturingActiveCam = cam.getBlockPos();
             startTiming(due);
             beginCapturingSource(cam.getEffectiveSourceName());
@@ -2410,27 +2437,26 @@ public final class CameraFeedManager {
      * then overwrites the main target, so the capture is never visible on screen.
      * The feed is window-resolution with the pack's full visuals.
      */
-    private static void captureAndSendShaderMode(Minecraft mc, Feed feed) {
-        NdiCameraBlockEntity be = feed.be;
-        NdiCameraBlockEntity.ViewState view = be.getViewState(framePartialTick);
-        beginCapturingSource(be.getEffectiveSourceName());
+    private static void captureAndSendShaderMode(Minecraft mc, Feed feed, String name,
+                                                 NdiCameraBlockEntity.ViewState view, float fov, int wantedFps,
+                                                 boolean ptz, double now) {
+        lastShaderCapture = now;
+        beginCapturingSource(name);
         try {
-            renderViewShaderMode(mc, view, be.getFov());
+            renderViewShaderMode(mc, survivable(view), fov);
         } finally {
             endCapturingSource();
         }
         RenderTarget main = mc.getMainRenderTarget();
         captureTarget = main;
-        // Declare the rate we can actually deliver under the shader-mode throttle:
-        // promising the rig's configured fps while sending less reads as an unreliable
-        // source to NDI monitors.
-        int effectiveFps = Math.min(be.getFps(), (int) SHADER_CAPTURE_MAX_FPS);
-        readAndSend(feed, be.getEffectiveSourceName(), effectiveFps,
-                be.getKind() == CameraKind.PTZ, main.viewWidth, main.viewHeight);
+        // Declare the rate we can actually deliver under the shader-mode throttle, which all
+        // watched cameras share: promising the configured fps while sending less reads as an
+        // unreliable source to NDI monitors.
+        int fps = Math.min(wantedFps, Math.max(1, (int) SHADER_CAPTURE_MAX_FPS / watchedCount));
+        readAndSend(feed, name, fps, ptz, main.viewWidth, main.viewHeight);
 
         // Diagnostic: log what the capture actually contains, so a black-screen report
         // can be split into "capture black" vs "player frame black" from the log alone.
-        double now = GLFW.glfwGetTime();
         if (now - lastFeedLumLog > 2.0) {
             lastFeedLumLog = now;
             feed.awaitSend();
@@ -2482,6 +2508,8 @@ public final class CameraFeedManager {
         camera.eyeHeight = camera.eyeHeightOld = 0.0F;
         mc.cameraEntity = cameraEntity;
         capturing = true;
+        shaderPass = true;
+        dev.nano.ndidisplays.compat.ShaderMotion.setFilming(true);
         captureFov = fov;
         // Theatrical's beam queue is one static list drained per world render. This nested render
         // fills it, and anything left over would be drawn during the player's own frame carrying
@@ -2493,12 +2521,13 @@ public final class CameraFeedManager {
                         : null;
         mc.getMainRenderTarget().bindWrite(true);
         Object playerState = dev.nano.ndidisplays.compat.FrameState.cameraTurn();
+        dev.nano.ndidisplays.compat.ShaderHistory.setAside();
         try {
             // The frame's real partial tick, not 1.0F: the eye already moved smoothly, but the
             // WORLD in the shot — a jib arm mid-sweep, a dolly rolling, entities — was
             // interpolated to whole game ticks, so everything animated in a feed stepped
             // at 20 Hz however fast the feed captured.
-            mc.gameRenderer.renderLevel(framePartialTick, 0L, new PoseStack());
+            mc.gameRenderer.renderLevel(framePartialTick, net.minecraft.Util.getNanos(), new PoseStack());
             // Flush every batched vertex INTO the capture before teardown. The buffer source is
             // one shared global; renderLevel does not always drain it fully when our target/chain
             // surgery has taken it down a different branch, and any straggler left here — a name
@@ -2510,10 +2539,13 @@ public final class CameraFeedManager {
             mc.renderBuffers().crumblingBufferSource().endBatch();
         } finally {
             dev.nano.ndidisplays.compat.FrameState.playerTurn(playerState);
+            dev.nano.ndidisplays.compat.ShaderHistory.giveBack();
             if (beamsSaved != null) {
                 dev.nano.ndidisplays.compat.theatrical.TheatricalLazyQueue.restore(beamsSaved);
             }
             capturing = false;
+            shaderPass = false;
+            dev.nano.ndidisplays.compat.ShaderMotion.setFilming(false);
             mc.cameraEntity = oldCameraEntity;
             cameraEntity.discard();
             mc.options.setCameraType(oldCameraType);
@@ -2847,7 +2879,7 @@ public final class CameraFeedManager {
             // WORLD in the shot — a jib arm mid-sweep, a dolly rolling, entities — was
             // interpolated to whole game ticks, so everything animated in a feed stepped
             // at 20 Hz however fast the feed captured.
-            mc.gameRenderer.renderLevel(framePartialTick, 0L, new PoseStack());
+            mc.gameRenderer.renderLevel(framePartialTick, net.minecraft.Util.getNanos(), new PoseStack());
             if (!sameFrame && cameraStorage != null && lr.viewArea == oldViewArea) {
                 chunks.keepFrame(lr);
             }

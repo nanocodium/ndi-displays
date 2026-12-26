@@ -39,6 +39,7 @@ ENVIRONMENTS = {
                         "stage mods, render optimisers and a zoom mod"),
     "littletiles": (["LittleTiles", "CreativeCore"], "LittleTiles, vanilla renderer"),
     "littletiles-embeddium": (["LittleTiles", "CreativeCore", "embeddium"], "LittleTiles with Embeddium"),
+    "shaders": (["embeddium", "oculus"], "a shader pack under Oculus (needs --shaders)"),
     "shimmer": (STAGE + ["Shimmer"], "stage mods with Shimmer's bloom"),
     "full": (None, "the whole pack"),
 }
@@ -168,6 +169,18 @@ def run(args, name):
         shutil.copy(source, out / "mods" / source.name)
     (out / "options.txt").write_text("onboardAccessibility:false\nskipMultiplayerWarning:true\n"
                                      "soundCategory_master:0.0\ntutorialStep:none\nenableVsync:false\nmaxFps:120\n")
+    if args.shaders:
+        pack = pathlib.Path(args.shaders).expanduser().resolve()
+        (out / "shaderpacks").mkdir()
+        if pack.is_dir():  # Oculus takes no links
+            shutil.copytree(pack, out / "shaderpacks" / pack.name)
+        else:
+            shutil.copy(pack, out / "shaderpacks")
+        options = pack.with_name(pack.name + ".txt")  # where Oculus keeps a pack's settings
+        if options.exists():
+            shutil.copy(options, out / "shaderpacks")
+        (out / "config").mkdir()
+        (out / "config/oculus.properties").write_text(f"enableShaders=true\nshaderPack={pack.name}\n")
     size = tuple(int(v) for v in args.size.split("x"))
     cmd = command(args, out, size)
     env = dict(os.environ)
@@ -231,6 +244,7 @@ def main():
     p.add_argument("--only", help="comma-separated scenario name prefixes")
     p.add_argument("--without", action="append", default=[], help="leave out pack jars starting with this")
     p.add_argument("--jar", help="test this ndidisplays jar instead of the one in build/libs")
+    p.add_argument("--shaders", help="shader pack, zip or folder, to switch on (the pack needs Oculus)")
     p.add_argument("--ndi", help="folder holding the NDI runtime, when it is not installed where the mod finds it")
     p.add_argument("--seed", type=int, default=20261212)
     p.add_argument("--rounds", type=int, default=1, help="fuzz intensity")

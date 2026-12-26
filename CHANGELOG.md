@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Cameras film under shader packs** (Oculus), with the pack's look: block cameras, drones and active cams. Before, they went black while a pack was on. All cameras together take up to 10 pictures a second, each as large as the game window, and each costs about as much as a frame of the game. If a pack cannot stand it, `-Dndidisplays.shaderCapture=false` in the Java arguments turns it off.
 - The surfaces a projector lights stay on the graphics card between frames, so a large or finely carved wall costs next to no frame time.
 
 ### Changed
@@ -31,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Shader packs under Oculus**: every camera picture upset the pack's clock, which could turn the whole world black for good.
+- **Switching a shader pack on while cameras film** could make them draw into the wrong buffer.
 - **The computer's NDI source showed a different desktop** than the player at the computer had in front of them. Every player's game ran its own copy, and the machine that sends NDI sent its own.
 - The NDI button on a computer says so when this game is not the one that sends NDI.
 - The project also builds in a git worktree next to a local Theatrical checkout.

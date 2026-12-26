@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.nano.ndidisplays.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "OculusCameraTrackerMixin",
+    "OculusPreviousMatrixMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

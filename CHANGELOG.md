@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Switching a shader pack on while cameras film** could make them draw into the wrong buffer.
 - **The computer's NDI source showed a different desktop** than the player at the computer had in front of them. Every player's game ran its own copy, and the machine that sends NDI sent its own.
 - The NDI button on a computer says so when this game is not the one that sends NDI.
+- **Vision Switcher**: AUTO, and fade to black, worked only once until someone pressed CUT.
 - The project also builds in a git worktree next to a local Theatrical checkout.
 - **Drone**: return to home started from a hover flew straight back without climbing to its safe height first. Under a ceiling it goes on home at the height it could reach, where it could get stuck pushing upwards.
 - **1U NDI Router**: its menu closed again the moment it opened.

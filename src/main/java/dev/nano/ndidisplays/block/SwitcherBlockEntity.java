@@ -171,7 +171,7 @@ public class SwitcherBlockEntity extends VideoBlockEntity {
                 transStart = -1;
             }
             case OP_AUTO -> {
-                if (level != null && transStart < 0 && preview != program) {
+                if (level != null && !transitioning(level.getGameTime()) && preview != program) {
                     transFrom = program;
                     program = preview;
                     preview = transFrom;

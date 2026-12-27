@@ -665,6 +665,7 @@ public class NdiDisplays {
                     .clientTrackingRange(10)
                     .updateInterval(1)
                     .noSummon()
+                    .noSave()
                     .build("jib_seat"));
 
     /**

@@ -70,6 +70,9 @@ public final class JibRideEvents {
     @SubscribeEvent
     public static void onLoggedOut(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
         PENDING.remove(event.getEntity().getUUID());
+        if (event.getEntity().getVehicle() instanceof JibSeatEntity) {
+            event.getEntity().stopRiding(); // or the seat is saved with them, and the arm swings back
+        }
     }
 
     @SubscribeEvent

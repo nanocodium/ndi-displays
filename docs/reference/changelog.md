@@ -74,6 +74,7 @@ Current artifact: **`ndidisplays-1.20.1-1.4.1-beta.1-all.jar`** — Minecraft **
 - The NDI button on a computer says so when this game is not the one that sends NDI.
 - The project also builds in a git worktree next to a local Theatrical checkout.
 - **Drone**: return to home started from a hover flew straight back without climbing to its safe height first. Under a ceiling it goes on home at the height it could reach, where it could get stuck pushing upwards.
+- **Jib**: when the operator's connection dropped, the arm went back to where it was before they took the seat. It stays where they left it.
 - **1U NDI Router**: its menu closed again the moment it opened.
 - Small leftovers of a world stayed in memory after leaving it (Active Cam positions, LED walls under a shader pack), and a video stream that went from 4K to a small picture kept its 4K buffers.
 - Settings changed in quick succession could be lost again when the config file was read back.

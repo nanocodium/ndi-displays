@@ -4,6 +4,8 @@ import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.block.ChainHoistBlockEntity;
 import dev.nano.ndidisplays.block.LedPanelBlock;
 import dev.nano.ndidisplays.block.LedPanelBlockEntity;
+import dev.nano.ndidisplays.block.NdiCameraBlockEntity;
+import dev.nano.ndidisplays.entity.JibSeatEntity;
 import dev.nano.ndidisplays.net.ChainHoistCommandPacket;
 import dev.nano.ndidisplays.net.RelayChunkPacket;
 import dev.nano.ndidisplays.net.RelayOfferPacket;
@@ -184,6 +186,7 @@ final class Crowd {
         all.put("server.hoists", this::hoists);
         all.put("server.relay", this::relay);
         all.put("server.computer", this::computer);
+        all.put("server.jib.dropout", this::jibOperatorLeaves);
         all.put("server.leave", this::leave);
         try {
             Files.createDirectories(REPORT.getParent());
@@ -470,6 +473,47 @@ final class Crowd {
         int count = (jpeg.length + size - 1) / size;
         for (int i = 0; i < count; i++) {
             from.send(new RelayChunkPacket(SOURCE, id, i, count, Arrays.copyOfRange(jpeg, i * size, Math.min(jpeg.length, (i + 1) * size))));
+        }
+    }
+
+    /** The connection of a jib's operator drops: the arm stays where they left it, and they come back on foot. */
+    private void jibOperatorLeaves() throws Exception {
+        ServerLevel level = server.overworld();
+        BlockPos pos = new BlockPos(0, -60, 20);
+        NdiCameraBlockEntity jib = onServer(() -> {
+            level.setBlock(pos, NdiDisplays.JIB_CAMERA.get().defaultBlockState(), 3);
+            var be = (NdiCameraBlockEntity) level.getBlockEntity(pos);
+            be.drive(true, 0, 0, 0, 0);
+            return be;
+        });
+        try {
+            Bot gone = enter("Jib", 0);
+            float[] left = {100, 40};
+            onServer(() -> {
+                JibSeatEntity seat = JibSeatEntity.create(level, pos);
+                seat.initArm(left[0], left[1]);
+                level.addFreshEntity(seat);
+                return player(gone).startRiding(seat, true);
+            });
+            ticks(10);
+            check(onServer(() -> jib.jibSeat() != null), "nobody sits on the jib");
+            gone.leave();
+            until("the operator to be gone", 20, () -> player(gone) == null);
+            for (int i = 0; i < 40; i++) {
+                ticks(2);
+                onServer(jib::rigPosition);
+            }
+            float[] arm = onServer(() -> jib.getJibArmAngles(1).clone());
+            check(Math.abs(net.minecraft.util.Mth.wrapDegrees(arm[0] - left[0])) < 1 && Math.abs(arm[1] - left[1]) < 1,
+                    "the arm was left at " + Arrays.toString(left) + " and is at " + Arrays.toString(arm));
+            Bot back = new Bot(gone.name);
+            back.connect(loop, server.getPort());
+            until("the operator to come back", 40, () -> back.playing && player(back) != null);
+            check(!onServer(() -> player(back).isPassenger()), "the operator comes back on a seat");
+            back.leave();
+            until("the operator to leave", 20, () -> player(back) == null);
+        } finally {
+            onServer(() -> level.removeBlock(pos, false));
         }
     }
 

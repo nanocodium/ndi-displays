@@ -4,6 +4,7 @@ import dev.nano.ndidisplays.NdiDisplays;
 import dev.nano.ndidisplays.block.ChainHoistBlockEntity;
 import dev.nano.ndidisplays.block.LedPanelBlock;
 import dev.nano.ndidisplays.block.LedPanelBlockEntity;
+import dev.nano.ndidisplays.block.SwitcherBlockEntity;
 import dev.nano.ndidisplays.net.ChainHoistCommandPacket;
 import dev.nano.ndidisplays.net.RelayChunkPacket;
 import dev.nano.ndidisplays.net.RelayOfferPacket;
@@ -182,6 +183,7 @@ final class Crowd {
         all.put("server.join", this::join);
         all.put("server.wall", this::wall);
         all.put("server.hoists", this::hoists);
+        all.put("server.switcher", this::switcher);
         all.put("server.relay", this::relay);
         all.put("server.computer", this::computer);
         all.put("server.leave", this::leave);
@@ -361,6 +363,31 @@ final class Crowd {
 
     private static ChainHoistBlockEntity hoist(ServerLevel level, BlockPos pos) {
         return (ChainHoistBlockEntity) level.getBlockEntity(pos);
+    }
+
+    /** AUTO on a switcher, twice, and once more while the picture still changes. */
+    private void switcher() throws Exception {
+        BlockPos pos = new BlockPos(4, -60, 20);
+        SwitcherBlockEntity desk = onServer(() -> {
+            server.overworld().setBlock(pos, NdiDisplays.VISION_SWITCHER.get().defaultBlockState(), 3);
+            var be = (SwitcherBlockEntity) server.overworld().getBlockEntity(pos);
+            be.handleAction(SwitcherBlockEntity.OP_RATE, 10, "");
+            be.handleAction(SwitcherBlockEntity.OP_PROGRAM, 0, "");
+            return be;
+        });
+        for (int source : new int[]{1, 2}) {
+            int[] after = onServer(() -> {
+                desk.handleAction(SwitcherBlockEntity.OP_PREVIEW, source, "");
+                desk.handleAction(SwitcherBlockEntity.OP_AUTO, 0, "");
+                int first = desk.getProgram();
+                desk.handleAction(SwitcherBlockEntity.OP_AUTO, 0, "");
+                return new int[]{first, desk.getProgram()};
+            });
+            check(after[0] == source, "AUTO to source " + source + " leaves " + after[0] + " on program");
+            check(after[1] == after[0], "a second AUTO during the change turned it back");
+            ticks(15);
+        }
+        onServer(() -> server.overworld().removeBlock(pos, false));
     }
 
     /** One player's video to all the others, one of whom stops keeping up; then the sender leaves. */

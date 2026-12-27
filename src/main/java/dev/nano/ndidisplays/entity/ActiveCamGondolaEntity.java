@@ -99,6 +99,9 @@ public class ActiveCamGondolaEntity extends Entity {
                     ejectOperator(rider, null);
                 }
                 discard();
+            } else if (!getUUID().equals(ctrl.gondolaId())) {
+                ejectPassengers(); // left over in a save: the desk has another one
+                discard();
             }
         }
     }

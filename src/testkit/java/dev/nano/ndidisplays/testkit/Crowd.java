@@ -1,9 +1,15 @@
 package dev.nano.ndidisplays.testkit;
 
 import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.activecam.ActiveCamHeadMode;
+import dev.nano.ndidisplays.activecam.ActiveCamMenu;
+import dev.nano.ndidisplays.activecam.ActiveCamMode;
+import dev.nano.ndidisplays.block.ActiveCamControllerBlockEntity;
 import dev.nano.ndidisplays.block.ChainHoistBlockEntity;
 import dev.nano.ndidisplays.block.LedPanelBlock;
 import dev.nano.ndidisplays.block.LedPanelBlockEntity;
+import dev.nano.ndidisplays.net.ActiveCamActionPacket;
+import dev.nano.ndidisplays.net.ActiveCamInputPacket;
 import dev.nano.ndidisplays.net.ChainHoistCommandPacket;
 import dev.nano.ndidisplays.net.RelayChunkPacket;
 import dev.nano.ndidisplays.net.RelayOfferPacket;
@@ -17,6 +23,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
@@ -49,6 +57,7 @@ final class Crowd {
     private static final int PLAYERS = Integer.getInteger("ndidisplays.testkit.players", 10);
     private static final BlockPos WALL = new BlockPos(-10, -58, 12);
     private static final BlockPos RIG = new BlockPos(-22, -56, -24);
+    private static final BlockPos DESK = new BlockPos(0, -60, 24);
     private static final String SOURCE = "TESTKIT (Crowd)";
 
     private static final Path REPORT = Path.of("testkit", "report.json");
@@ -182,6 +191,10 @@ final class Crowd {
         all.put("server.join", this::join);
         all.put("server.wall", this::wall);
         all.put("server.hoists", this::hoists);
+        all.put("server.activecam.take", this::takeTwice);
+        all.put("server.activecam.busy", this::secondPilot);
+        all.put("server.activecam.dropout", this::pilotComesBack);
+        all.put("server.activecam.menu", this::activeCamMenu);
         all.put("server.relay", this::relay);
         all.put("server.computer", this::computer);
         all.put("server.leave", this::leave);
@@ -361,6 +374,208 @@ final class Crowd {
 
     private static ChainHoistBlockEntity hoist(ServerLevel level, BlockPos pos) {
         return (ChainHoistBlockEntity) level.getBlockEntity(pos);
+    }
+
+    /** A cable camera in the air, its four winches and its desk on the floor. */
+    private ActiveCamControllerBlockEntity hangCamera() throws Exception {
+        ServerLevel level = server.overworld();
+        ActiveCamControllerBlockEntity desk = onServer(() -> {
+            for (BlockPos winch : winches()) {
+                level.setBlock(winch, NdiDisplays.CAMERA_WINCH.get().defaultBlockState(), 3);
+            }
+            level.setBlock(DESK, NdiDisplays.ACTIVE_CAM_CONTROLLER.get().defaultBlockState(), 3);
+            var be = (ActiveCamControllerBlockEntity) level.getBlockEntity(DESK);
+            be.bindWinches(winches());
+            return be;
+        });
+        until("the cable camera to hang", 10, () -> onServer(() -> Math.abs(desk.pose().y - desk.getWorkingHeight()) < 0.01));
+        return desk;
+    }
+
+    private static BlockPos[] winches() {
+        return new BlockPos[]{DESK.offset(-8, 15, 2), DESK.offset(8, 15, 2), DESK.offset(-8, 15, 14), DESK.offset(8, 15, 14)};
+    }
+
+    private void takeCameraDown() throws Exception {
+        onServer(() -> {
+            server.overworld().removeBlock(DESK, false);
+            for (BlockPos winch : winches()) {
+                server.overworld().removeBlock(winch, false);
+            }
+            return null;
+        });
+        ticks(5);
+    }
+
+    private void press(Bot bot, ActiveCamActionPacket.Action action) throws Exception {
+        bot.send(new ActiveCamActionPacket(DESK, action));
+        ticks(5);
+    }
+
+    private Vec3 where(Bot bot) throws Exception {
+        return onServer(() -> player(bot).position());
+    }
+
+    private boolean flies(ActiveCamControllerBlockEntity desk, Bot bot) throws Exception {
+        return onServer(() -> player(bot).getUUID().equals(desk.getOperatorId()) && player(bot).isPassenger());
+    }
+
+    private void checkBack(Bot bot, Vec3 from) throws Exception {
+        Vec3 to = where(bot);
+        check(to.distanceTo(from) < 1, bot.name + " took the camera at " + from + " and is let go at " + to);
+    }
+
+    /** Taking a camera one already flies, as the menu's button did by asking twice. */
+    private void takeTwice() throws Exception {
+        ActiveCamControllerBlockEntity desk = hangCamera();
+        try {
+            Bot pilot = bots.get(1);
+            Vec3 from = where(pilot);
+            pilot.send(new ActiveCamActionPacket(DESK, ActiveCamActionPacket.Action.TAKE_CONTROL));
+            press(pilot, ActiveCamActionPacket.Action.TAKE_CONTROL);
+            check(flies(desk, pilot), pilot.name + " does not fly the camera");
+            press(pilot, ActiveCamActionPacket.Action.RELEASE_CONTROL);
+            checkBack(pilot, from);
+        } finally {
+            takeCameraDown();
+        }
+    }
+
+    /** A second player wants the camera while someone flies it, and after that pilot dropped out. */
+    private void secondPilot() throws Exception {
+        ActiveCamControllerBlockEntity desk = hangCamera();
+        try {
+            Bot pilot = bots.get(1);
+            Bot other = bots.get(2);
+            Vec3 from = where(pilot);
+            Vec3 otherFrom = where(other);
+            press(pilot, ActiveCamActionPacket.Action.TAKE_CONTROL);
+            check(flies(desk, pilot), pilot.name + " does not fly the camera");
+            other.said = null;
+            press(other, ActiveCamActionPacket.Action.TAKE_CONTROL);
+            check(flies(desk, pilot), other.name + " took the camera " + pilot.name + " was flying");
+            check(!onServer(() -> player(other).isPassenger()), other.name + " sits on a camera someone else flies");
+            check("gui.ndidisplays.activecam.busy".equals(other.said), other.name + " is not told why: " + other.said);
+            press(other, ActiveCamActionPacket.Action.RELEASE_CONTROL);
+            check(flies(desk, pilot), other.name + " let go of the camera " + pilot.name + " was flying");
+            checkBack(other, otherFrom);
+            press(pilot, ActiveCamActionPacket.Action.RELEASE_CONTROL);
+            checkBack(pilot, from);
+            // Right after taking it, when the seat still holds its rider, and later on.
+            for (int flown : new int[]{0, 60}) {
+                Bot gone = enter("Pilot" + flown, 0);
+                press(gone, ActiveCamActionPacket.Action.TAKE_CONTROL);
+                check(flies(desk, gone), gone.name + " does not fly the camera");
+                ticks(flown);
+                gone.leave();
+                until(gone.name + " to be gone", 20, () -> player(gone) == null);
+                otherFrom = where(other);
+                press(other, ActiveCamActionPacket.Action.TAKE_CONTROL);
+                check(flies(desk, other), "nobody can fly the camera since " + gone.name + " dropped out");
+                press(other, ActiveCamActionPacket.Action.RELEASE_CONTROL);
+                checkBack(other, otherFrom);
+            }
+        } finally {
+            takeCameraDown();
+        }
+    }
+
+    /** A pilot's connection drops, the desk goes on, and the pilot comes back. */
+    private void pilotComesBack() throws Exception {
+        ActiveCamControllerBlockEntity desk = hangCamera();
+        try {
+            for (int flown : new int[]{0, 60}) {
+                Bot gone = enter("Dropout" + flown, 0);
+                Vec3 from = where(gone);
+                press(gone, ActiveCamActionPacket.Action.TAKE_CONTROL);
+                check(flies(desk, gone), gone.name + " does not fly the camera");
+                ticks(flown);
+                gone.leave();
+                until(gone.name + " to be gone", 20, () -> player(gone) == null);
+                ticks(5);
+                Bot back = new Bot(gone.name);
+                back.connect(loop, server.getPort());
+                until(gone.name + " to come back", 40, () -> back.playing && player(back) != null);
+                check(!onServer(() -> player(back).isPassenger()), gone.name + " sits on a camera after coming back");
+                checkBack(back, from);
+                ticks(5);
+                long gondolas = onServer(() -> java.util.stream.StreamSupport.stream(server.overworld().getAllEntities().spliterator(), false)
+                        .filter(e -> e.getType() == NdiDisplays.ACTIVE_CAM.get()).count());
+                check(gondolas == 1, gondolas + " cameras hang from one desk after " + gone.name + " came back");
+                back.leave();
+                until(gone.name + " to leave", 20, () -> player(back) == null);
+            }
+        } finally {
+            takeCameraDown();
+        }
+    }
+
+    /** Brings a player's own copy of a block up to date, as the server's block packet does. */
+    private void resend(BlockEntity block, BlockEntity copy) throws Exception {
+        onServer(() -> {
+            copy.setLevel(block.getLevel());
+            copy.load(block.getUpdateTag());
+            return null;
+        });
+    }
+
+    /** A menu left open while the camera is flown and set by others, then applied. */
+    private void activeCamMenu() throws Exception {
+        ActiveCamControllerBlockEntity desk = hangCamera();
+        try {
+            Bot pilot = bots.get(1);
+            Bot other = bots.get(2);
+            Bot followed = bots.get(3);
+            var target = onServer(() -> player(followed).getUUID());
+            onServer(() -> {
+                desk.applyConfig("Before", false, 1, 30, desk.getWorkingHeight(), 10, 3, ActiveCamMode.TWO_D,
+                        ActiveCamHeadMode.TRACK_TARGET, target);
+                return null;
+            });
+            var seen = new ActiveCamControllerBlockEntity(DESK, desk.getBlockState());
+            resend(desk, seen);
+            ActiveCamMenu menu = new ActiveCamMenu(seen);
+            float top = desk.getWorkingHeight();
+            onServer(() -> {
+                desk.applyConfig("Before", false, 1, 30, top, 15, 3, ActiveCamMode.TWO_D, ActiveCamHeadMode.TRACK_TARGET, target);
+                return null;
+            });
+            resend(desk, seen);
+            press(pilot, ActiveCamActionPacket.Action.TAKE_CONTROL);
+            for (int i = 0; i < 10; i++) {
+                pilot.send(new ActiveCamInputPacket(DESK, 0, 0, i < 9 ? -1 : 0, 0, 0, 0));
+                ticks(1);
+            }
+            ticks(20);
+            float flown = onServer(desk::getWorkingHeight);
+            check(flown < top - 2, "the pilot did not bring the camera down: " + top + " to " + flown);
+            menu.source = "After";
+            other.send(menu.packet());
+            ticks(5);
+            check("After".equals(onServer(desk::getSourceName)), "the new name did not get there");
+            check(target.equals(onServer(desk::trackTarget)), "a new name in the menu made the camera forget who it follows: " + onServer(desk::trackTarget));
+            check(onServer(desk::getWorkingHeight) == flown, "a new name in the menu moved the camera from " + flown + " to " + onServer(desk::getWorkingHeight));
+            check(onServer(desk::getMaxSpeed) == 15, "a new name in the menu put the speed back to " + onServer(desk::getMaxSpeed));
+            press(pilot, ActiveCamActionPacket.Action.RELEASE_CONTROL);
+            // What is changed in the menu still counts.
+            resend(desk, seen);
+            menu = new ActiveCamMenu(seen);
+            check(followed.name.equals(menu.targetName), "the menu does not say who is followed: '" + menu.targetName + "'");
+            menu.workingHeight = -50;
+            menu.targetName = other.name;
+            other.send(menu.packet());
+            ticks(5);
+            check(onServer(desk::getWorkingHeight) == -50, "the height of the menu is not used: " + onServer(desk::getWorkingHeight));
+            check(onServer(() -> player(other).getUUID().equals(desk.trackTarget())), "the target of the menu is not used");
+            resend(desk, seen);
+            menu = new ActiveCamMenu(seen);
+            menu.targetName = "";
+            other.send(menu.packet());
+            ticks(5);
+            check(onServer(() -> desk.trackTarget() == null), "the target cannot be cleared");
+        } finally {
+            takeCameraDown();
+        }
     }
 
     /** One player's video to all the others, one of whom stops keeping up; then the sender leaves. */

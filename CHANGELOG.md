@@ -39,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The NDI button on a computer says so when this game is not the one that sends NDI.
 - The project also builds in a git worktree next to a local Theatrical checkout.
 - **Drone**: return to home started from a hover flew straight back without climbing to its safe height first. Under a ceiling it goes on home at the height it could reach, where it could get stuck pushing upwards.
+- **Take control** in the Active Cam menu let the pilot go in mid-air, where the camera was when they took it. They are back at the desk.
+- A second player could take an **Active Cam** from whoever was flying it. They are now told who has it. A pilot who drops out leaves it free.
+- An **Active Cam** pilot whose connection dropped came back sitting in the air, on a second camera hanging from the same desk. They come back at the desk.
+- **Active Cam menu**: Apply put back the height, speed and target from when the menu was opened, and forgot who the camera follows. It now changes only what you changed in it, and shows who is followed.
 - **1U NDI Router**: its menu closed again the moment it opened.
 - Small leftovers of a world stayed in memory after leaving it (Active Cam positions, LED walls under a shader pack), and a video stream that went from 4K to a small picture kept its 4K buffers.
 - Settings changed in quick succession could be lost again when the config file was read back.

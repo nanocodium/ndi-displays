@@ -27,6 +27,7 @@ import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.Varint21FrameDecoder;
 import net.minecraft.network.Varint21LengthFieldPrepender;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -36,6 +37,7 @@ import net.minecraft.network.protocol.game.ClientboundKeepAlivePacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundClientInformationPacket;
 import net.minecraft.network.protocol.game.ServerboundKeepAlivePacket;
@@ -97,6 +99,8 @@ final class Bot extends SimpleChannelInboundHandler<ByteBuf> {
     final Map<String, Boolean> uploads = new ConcurrentHashMap<>();
     /** Plays with a version from before computers were shared. */
     boolean older;
+    /** The key of the last message shown to this player. */
+    volatile String said;
     volatile boolean playing;
     volatile String lost;
     volatile FrameSink sink;
@@ -296,6 +300,10 @@ final class Bot extends SimpleChannelInboundHandler<ByteBuf> {
                 send(new ServerboundAcceptTeleportationPacket(packet.getId()));
                 send(new ServerboundMovePlayerPacket.PosRot(packet.getX(), packet.getY(), packet.getZ(),
                         packet.getYRot(), packet.getXRot(), false));
+            } else if (type == ClientboundSystemChatPacket.class) {
+                if (new ClientboundSystemChatPacket(in).content().getContents() instanceof TranslatableContents text) {
+                    said = text.getKey();
+                }
             } else if (type == ClientboundDisconnectPacket.class) {
                 lost = "kicked: " + in.readUtf(262144);
             }

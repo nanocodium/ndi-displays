@@ -692,6 +692,7 @@ public class NdiDisplays {
                     .clientTrackingRange(64)
                     .updateInterval(1)
                     .fireImmune()
+                    .noSave() // the desk makes a new one
                     .build("active_cam"));
 
     /**

@@ -16,6 +16,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
@@ -56,6 +57,16 @@ public final class ActiveCamPilotMode {
     }
 
     public static void take(BlockPos pos) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.player != null
+                && mc.level.getBlockEntity(pos) instanceof ActiveCamControllerBlockEntity desk) {
+            Player pilot = desk.pilot();
+            if (pilot != null && pilot != mc.player) {
+                mc.player.displayClientMessage(Component.translatable(
+                        "gui.ndidisplays.activecam.busy", pilot.getDisplayName()), true);
+                return;
+            }
+        }
         leaving = false;
         leaveGrace = 40;
         controlling = pos.immutable();
@@ -66,7 +77,6 @@ public final class ActiveCamPilotMode {
         lastLookNanos = 0L;
         NetworkHandler.CHANNEL.sendToServer(new ActiveCamActionPacket(pos,
                 ActiveCamActionPacket.Action.TAKE_CONTROL));
-        Minecraft mc = Minecraft.getInstance();
         mc.options.setCameraType(CameraType.FIRST_PERSON);
         LocalPlayer player = mc.player;
         if (player != null) {
@@ -245,8 +255,10 @@ public final class ActiveCamPilotMode {
         }
         ActiveCamControllerBlockEntity ctrl = mc.level.getBlockEntity(controlling)
                 instanceof ActiveCamControllerBlockEntity be ? be : null;
-        // The desk was broken, or lost its winches: give the player their own legs back.
-        if (ridden() == null && leaveGrace <= 0 && (ctrl == null || !ctrl.isBound())) {
+        // The desk was broken, lost its winches, or is in someone else's hands: give the player
+        // their own legs back.
+        if (ridden() == null && leaveGrace <= 0 && (ctrl == null || !ctrl.isBound()
+                || ctrl.getOperatorId() != null && !ctrl.getOperatorId().equals(player.getUUID()))) {
             release();
             return;
         }

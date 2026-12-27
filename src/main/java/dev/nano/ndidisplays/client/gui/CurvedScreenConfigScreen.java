@@ -164,6 +164,7 @@ public class CurvedScreenConfigScreen extends NdiScreen {
                         : Component.translatable("gui.ndidisplays.curved.mount_shown"))
                 .withValues(Boolean.FALSE, Boolean.TRUE)
                 .withInitialValue(hideMount)
+                .displayOnlyValue()
                 .create(left, y, 130, 18, Component.translatable("gui.ndidisplays.curved.mount"),
                         (btn, val) -> hideMount = val));
         // Distance from the mount to the arc's centre. Square-law so the first metres are
@@ -225,7 +226,7 @@ public class CurvedScreenConfigScreen extends NdiScreen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
-        drawNativeResolution(graphics,
+        drawNativeResolution(graphics, font, width / 2 - 132,
                 dev.nano.ndidisplays.block.NativeResolution.of(screen),
                 sourceBox == null ? source : sourceBox.getValue(), height - 48);
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -348,9 +349,8 @@ public class CurvedScreenConfigScreen extends NdiScreen {
      * one NDI feed can carry this also names the pitch that brings it back in range — the number
      * the operator would otherwise have to work out by hand.
      */
-    private void drawNativeResolution(GuiGraphics graphics,
+    static void drawNativeResolution(GuiGraphics graphics, net.minecraft.client.gui.Font font, int x,
             dev.nano.ndidisplays.block.NativeResolution.Native res, String sourceName, int y) {
-        int x = width / 2 - 132;
         boolean fits = res.fitsOneFeed();
         graphics.drawString(font, "Native: " + res.describe(), x, y,
                 fits ? 0xFFD8DEE4 : 0xFFE0A050, false);

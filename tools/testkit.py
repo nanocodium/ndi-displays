@@ -26,13 +26,13 @@ MODRINTH = pathlib.Path(os.environ.get("MODRINTH_DIR", "~/.local/share/ModrinthA
 
 # Libraries the stage mods need; harmless when a pack does not have them.
 LIBS = ["architectury", "kotlinforforge", "Theatrical-forge"]
-STAGE = LIBS + ["concertstage", "TheatricalExtraLights", "stagetents", "rackworks", "StagePower"]
+STAGE = LIBS + ["concertstage", "csc-forge", "TheatricalExtraLights", "stagetents", "rackworks", "StagePower"]
 
 # name -> (mod jar name prefixes taken from the pack, what is special about it)
 ENVIRONMENTS = {
     "plain": ([], "nothing but this mod"),
     "theatrical": (LIBS, "Theatrical alone"),
-    "concertstage": (["concertstage"], "Concert Stage alone, vanilla renderer"),
+    "concertstage": (["architectury", "concertstage", "csc-forge"], "Concert Stage alone, vanilla renderer"),
     "stage": (STAGE, "every stage mod, vanilla renderer"),
     "embeddium": (["embeddium"], "Embeddium replaces the chunk renderer"),
     "stage-embeddium": (STAGE + ["embeddium", "entityculling", "ImmediatelyFast", "ok_zoomer"],

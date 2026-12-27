@@ -1478,7 +1478,8 @@ final class Scenarios {
             Object packet = fuzz.record(type, far, UUID.randomUUID());
             e.client(() -> {
                 try {
-                    NetworkHandler.CHANNEL.sendToServer(packet);
+                    (packet instanceof dev.nano.ndidisplays.net.ComputerDesktopPacket
+                            ? NetworkHandler.DESKTOPS : NetworkHandler.CHANNEL).sendToServer(packet);
                 } catch (io.netty.handler.codec.EncoderException ignored) {
                 }
             });

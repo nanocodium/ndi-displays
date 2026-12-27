@@ -139,6 +139,7 @@ public class ArchScreenConfigScreen extends NdiScreen {
                         : Component.translatable("gui.ndidisplays.curved.mount_shown"))
                 .withValues(Boolean.FALSE, Boolean.TRUE)
                 .withInitialValue(hideMount)
+                .displayOnlyValue()
                 .create(left, y, 130, 18, Component.translatable("gui.ndidisplays.curved.mount"),
                         (btn, val) -> hideMount = val));
         offset(right, y, "Forward", outOffset, v -> outOffset = (float) v);
@@ -220,7 +221,7 @@ public class ArchScreenConfigScreen extends NdiScreen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
-        drawNativeResolution(graphics,
+        CurvedScreenConfigScreen.drawNativeResolution(graphics, font, width / 2 - 132,
                 dev.nano.ndidisplays.block.NativeResolution.of(screen),
                 sourceBox == null ? source : sourceBox.getValue(), height - 48);
         super.render(graphics, mouseX, mouseY, partialTick);

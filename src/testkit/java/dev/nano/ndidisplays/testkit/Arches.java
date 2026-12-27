@@ -37,6 +37,7 @@ final class Arches {
                     }
                 }
             }
+            e.client(() -> e.mc.setScreen(null)); // RackWorks greets a new world with a menu
             pictures(e, roof);
         } finally {
             Scenarios.home(e);
@@ -148,7 +149,56 @@ final class Arches {
             Cables.look(e, top.add(-11, 1, -7), top);
             e.ticks(15);
             Show.photo(e, name + "-side");
+            steady(e, name, top);
         }
         clear(e, foot, mount);
+        icon(e);
+    }
+
+    /** From far off, small steps must not make the picture fight with its cabinet or the truss behind it. */
+    private static void steady(Engine e, String name, Vec3 top) {
+        for (int far : new int[]{30, 60}) {
+            double least = 1;
+            double most = 0;
+            for (int step = 0; step < 6; step++) {
+                Cables.look(e, top.add(step * 0.17, -2, -far - step * 0.11), top);
+                e.ticks(6);
+                Pixels now = e.atFrameEnd(() -> Pixels.of(e.mc.getMainRenderTarget()));
+                double shown = now.dominated(0) + now.dominated(1) + now.dominated(2);
+                least = Math.min(least, shown);
+                most = Math.max(most, shown);
+                if (step == 0) {
+                    now.save(name + "-from-" + far);
+                }
+            }
+            e.check(least > 0 && least > most * 0.85, String.format("%s flickers from %d blocks: %.5f to %.5f of the view",
+                    name, far, least, most));
+        }
+    }
+
+    /** The item as it is in the hotbar and in the hand. */
+    private static void icon(Engine e) {
+        int scale = e.client(() -> e.mc.options.guiScale().get());
+        try {
+            e.client(() -> {
+                e.mc.options.hideGui = false;
+                e.mc.options.guiScale().set(4);
+                e.mc.resizeDisplay();
+            });
+            e.server(() -> {
+                Scenarios.player(e).getInventory().clearContent();
+                Scenarios.player(e).getInventory().setItem(Scenarios.player(e).getInventory().selected,
+                        new ItemStack(NdiDisplays.ARCH_SCREEN_ITEM.get()));
+            });
+            e.ticks(20);
+            Show.photo(e, "arch-item");
+        } finally {
+            e.server(() -> Scenarios.player(e).getInventory().clearContent());
+            e.client(() -> {
+                e.mc.options.hideGui = true;
+                e.mc.options.guiScale().set(scale);
+                e.mc.resizeDisplay();
+            });
+        }
     }
 }

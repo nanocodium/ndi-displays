@@ -1,5 +1,7 @@
 # Arched LED Screen
 
+![Arched LED screen on a Concert Stage roof](/img/blocks/arch_screen.png)
+
 A flat screen that bends up in the middle, for the front of an arched stage roof. (The [Curved LED Screen](/blocks/curved-screen) wraps round you instead.)
 
 ## Registry ID

@@ -188,6 +188,7 @@ final class Crowd {
         all.put("server.hoists", this::hoists);
         all.put("server.activecam.take", this::takeTwice);
         all.put("server.activecam.busy", this::secondPilot);
+        all.put("server.activecam.dropout", this::pilotComesBack);
         all.put("server.relay", this::relay);
         all.put("server.computer", this::computer);
         all.put("server.leave", this::leave);
@@ -467,6 +468,36 @@ final class Crowd {
                 check(flies(desk, other), "nobody can fly the camera since " + gone.name + " dropped out");
                 press(other, ActiveCamActionPacket.Action.RELEASE_CONTROL);
                 checkBack(other, otherFrom);
+            }
+        } finally {
+            takeCameraDown();
+        }
+    }
+
+    /** A pilot's connection drops, the desk goes on, and the pilot comes back. */
+    private void pilotComesBack() throws Exception {
+        ActiveCamControllerBlockEntity desk = hangCamera();
+        try {
+            for (int flown : new int[]{0, 60}) {
+                Bot gone = enter("Dropout" + flown, 0);
+                Vec3 from = where(gone);
+                press(gone, ActiveCamActionPacket.Action.TAKE_CONTROL);
+                check(flies(desk, gone), gone.name + " does not fly the camera");
+                ticks(flown);
+                gone.leave();
+                until(gone.name + " to be gone", 20, () -> player(gone) == null);
+                ticks(5);
+                Bot back = new Bot(gone.name);
+                back.connect(loop, server.getPort());
+                until(gone.name + " to come back", 40, () -> back.playing && player(back) != null);
+                check(!onServer(() -> player(back).isPassenger()), gone.name + " sits on a camera after coming back");
+                checkBack(back, from);
+                ticks(5);
+                long gondolas = onServer(() -> java.util.stream.StreamSupport.stream(server.overworld().getAllEntities().spliterator(), false)
+                        .filter(e -> e.getType() == NdiDisplays.ACTIVE_CAM.get()).count());
+                check(gondolas == 1, gondolas + " cameras hang from one desk after " + gone.name + " came back");
+                back.leave();
+                until(gone.name + " to leave", 20, () -> player(back) == null);
             }
         } finally {
             takeCameraDown();

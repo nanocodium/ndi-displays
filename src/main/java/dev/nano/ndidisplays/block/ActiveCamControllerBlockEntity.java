@@ -368,6 +368,11 @@ public class ActiveCamControllerBlockEntity extends BlockEntity {
         return true;
     }
 
+    @Nullable
+    public UUID gondolaId() {
+        return gondolaId;
+    }
+
     public boolean isDismountBlocked() {
         return !ejecting && dismountGrace > 0;
     }

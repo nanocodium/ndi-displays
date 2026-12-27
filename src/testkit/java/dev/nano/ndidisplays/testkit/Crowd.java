@@ -1,11 +1,15 @@
 package dev.nano.ndidisplays.testkit;
 
 import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.activecam.ActiveCamHeadMode;
+import dev.nano.ndidisplays.activecam.ActiveCamMenu;
+import dev.nano.ndidisplays.activecam.ActiveCamMode;
 import dev.nano.ndidisplays.block.ActiveCamControllerBlockEntity;
 import dev.nano.ndidisplays.block.ChainHoistBlockEntity;
 import dev.nano.ndidisplays.block.LedPanelBlock;
 import dev.nano.ndidisplays.block.LedPanelBlockEntity;
 import dev.nano.ndidisplays.net.ActiveCamActionPacket;
+import dev.nano.ndidisplays.net.ActiveCamInputPacket;
 import dev.nano.ndidisplays.net.ChainHoistCommandPacket;
 import dev.nano.ndidisplays.net.RelayChunkPacket;
 import dev.nano.ndidisplays.net.RelayOfferPacket;
@@ -19,6 +23,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
@@ -189,6 +194,7 @@ final class Crowd {
         all.put("server.activecam.take", this::takeTwice);
         all.put("server.activecam.busy", this::secondPilot);
         all.put("server.activecam.dropout", this::pilotComesBack);
+        all.put("server.activecam.menu", this::activeCamMenu);
         all.put("server.relay", this::relay);
         all.put("server.computer", this::computer);
         all.put("server.leave", this::leave);
@@ -499,6 +505,74 @@ final class Crowd {
                 back.leave();
                 until(gone.name + " to leave", 20, () -> player(back) == null);
             }
+        } finally {
+            takeCameraDown();
+        }
+    }
+
+    /** Brings a player's own copy of a block up to date, as the server's block packet does. */
+    private void resend(BlockEntity block, BlockEntity copy) throws Exception {
+        onServer(() -> {
+            copy.setLevel(block.getLevel());
+            copy.load(block.getUpdateTag());
+            return null;
+        });
+    }
+
+    /** A menu left open while the camera is flown and set by others, then applied. */
+    private void activeCamMenu() throws Exception {
+        ActiveCamControllerBlockEntity desk = hangCamera();
+        try {
+            Bot pilot = bots.get(1);
+            Bot other = bots.get(2);
+            Bot followed = bots.get(3);
+            var target = onServer(() -> player(followed).getUUID());
+            onServer(() -> {
+                desk.applyConfig("Before", false, 1, 30, desk.getWorkingHeight(), 10, 3, ActiveCamMode.TWO_D,
+                        ActiveCamHeadMode.TRACK_TARGET, target);
+                return null;
+            });
+            var seen = new ActiveCamControllerBlockEntity(DESK, desk.getBlockState());
+            resend(desk, seen);
+            ActiveCamMenu menu = new ActiveCamMenu(seen);
+            float top = desk.getWorkingHeight();
+            onServer(() -> {
+                desk.applyConfig("Before", false, 1, 30, top, 15, 3, ActiveCamMode.TWO_D, ActiveCamHeadMode.TRACK_TARGET, target);
+                return null;
+            });
+            resend(desk, seen);
+            press(pilot, ActiveCamActionPacket.Action.TAKE_CONTROL);
+            for (int i = 0; i < 10; i++) {
+                pilot.send(new ActiveCamInputPacket(DESK, 0, 0, i < 9 ? -1 : 0, 0, 0, 0));
+                ticks(1);
+            }
+            ticks(20);
+            float flown = onServer(desk::getWorkingHeight);
+            check(flown < top - 2, "the pilot did not bring the camera down: " + top + " to " + flown);
+            menu.source = "After";
+            other.send(menu.packet());
+            ticks(5);
+            check("After".equals(onServer(desk::getSourceName)), "the new name did not get there");
+            check(target.equals(onServer(desk::trackTarget)), "a new name in the menu made the camera forget who it follows: " + onServer(desk::trackTarget));
+            check(onServer(desk::getWorkingHeight) == flown, "a new name in the menu moved the camera from " + flown + " to " + onServer(desk::getWorkingHeight));
+            check(onServer(desk::getMaxSpeed) == 15, "a new name in the menu put the speed back to " + onServer(desk::getMaxSpeed));
+            press(pilot, ActiveCamActionPacket.Action.RELEASE_CONTROL);
+            // What is changed in the menu still counts.
+            resend(desk, seen);
+            menu = new ActiveCamMenu(seen);
+            check(followed.name.equals(menu.targetName), "the menu does not say who is followed: '" + menu.targetName + "'");
+            menu.workingHeight = -50;
+            menu.targetName = other.name;
+            other.send(menu.packet());
+            ticks(5);
+            check(onServer(desk::getWorkingHeight) == -50, "the height of the menu is not used: " + onServer(desk::getWorkingHeight));
+            check(onServer(() -> player(other).getUUID().equals(desk.trackTarget())), "the target of the menu is not used");
+            resend(desk, seen);
+            menu = new ActiveCamMenu(seen);
+            menu.targetName = "";
+            other.send(menu.packet());
+            ticks(5);
+            check(onServer(() -> desk.trackTarget() == null), "the target cannot be cleared");
         } finally {
             takeCameraDown();
         }

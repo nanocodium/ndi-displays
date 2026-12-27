@@ -1,13 +1,12 @@
 package dev.nano.ndidisplays.client.gui;
 
 import dev.nano.ndidisplays.activecam.ActiveCamHeadMode;
-import dev.nano.ndidisplays.activecam.ActiveCamMode;
+import dev.nano.ndidisplays.activecam.ActiveCamMenu;
 import dev.nano.ndidisplays.block.ActiveCamControllerBlockEntity;
 import dev.nano.ndidisplays.client.ActiveCamClientState;
 import dev.nano.ndidisplays.client.ActiveCamPilotMode;
 import dev.nano.ndidisplays.net.ActiveCamActionPacket;
 import dev.nano.ndidisplays.net.NetworkHandler;
-import dev.nano.ndidisplays.net.UpdateActiveCamConfigPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
@@ -15,20 +14,10 @@ import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 
-import java.util.UUID;
-
 public class ActiveCamControllerScreen extends NdiScreen {
 
     private final ActiveCamControllerBlockEntity ctrl;
-    private String source;
-    private boolean live;
-    private int resolution;
-    private int fps;
-    private float workingHeight;
-    private float speed;
-    private float accel;
-    private ActiveCamHeadMode head;
-    private String targetName = "";
+    private final ActiveCamMenu menu;
     private EditBox sourceBox;
     private EditBox targetBox;
 
@@ -40,14 +29,7 @@ public class ActiveCamControllerScreen extends NdiScreen {
         super(Component.translatable("gui.ndidisplays.activecam.title"));
         this.ctrl = ctrl;
         watchBlock(this.ctrl);
-        this.source = ctrl.getSourceName();
-        this.live = ctrl.isLiveRequested();
-        this.resolution = ctrl.getResolution();
-        this.fps = ctrl.getFps();
-        this.workingHeight = ctrl.getWorkingHeight();
-        this.speed = ctrl.getMaxSpeed();
-        this.accel = ctrl.getAcceleration();
-        this.head = ctrl.liveHead();
+        this.menu = new ActiveCamMenu(ctrl);
     }
 
     @Override
@@ -59,21 +41,21 @@ public class ActiveCamControllerScreen extends NdiScreen {
         sourceBox = new EditBox(font, left, y, 200, 18,
                 Component.translatable("gui.ndidisplays.camera.source"));
         sourceBox.setMaxLength(ActiveCamControllerBlockEntity.MAX_SOURCE_NAME);
-        sourceBox.setValue(source);
-        sourceBox.setResponder(v -> source = v);
+        sourceBox.setValue(menu.source);
+        sourceBox.setResponder(v -> menu.source = v);
         addRenderableWidget(sourceBox);
-        addRenderableWidget(CycleButton.onOffBuilder(live)
-                .create(left + 208, y, 112, 18, Component.translatable("gui.ndidisplays.camera.live"), (b, v) -> live = v));
+        addRenderableWidget(CycleButton.onOffBuilder(menu.live)
+                .create(left + 208, y, 112, 18, Component.translatable("gui.ndidisplays.camera.live"), (b, v) -> menu.live = v));
         y += 24;
 
-        addRenderableWidget(new FloatSlider(left, y, 110, workingHeight, 2, 80,
-                v -> workingHeight = (float) v, v -> String.format("Height %.1f", v)));
-        addRenderableWidget(new FloatSlider(left + 118, y, 110, speed,
+        addRenderableWidget(new FloatSlider(left, y, 110, menu.workingHeight, 2, 80,
+                v -> menu.workingHeight = (float) v, v -> String.format("Height %.1f", v)));
+        addRenderableWidget(new FloatSlider(left + 118, y, 110, menu.speed,
                 ActiveCamControllerBlockEntity.MIN_SPEED, ActiveCamControllerBlockEntity.MAX_SPEED,
-                v -> speed = (float) v, v -> String.format("Speed %.1f", v)));
-        addRenderableWidget(new FloatSlider(left + 236, y, 84, accel,
+                v -> menu.speed = (float) v, v -> String.format("Speed %.1f", v)));
+        addRenderableWidget(new FloatSlider(left + 236, y, 84, menu.accel,
                 ActiveCamControllerBlockEntity.MIN_ACCEL, ActiveCamControllerBlockEntity.MAX_ACCEL,
-                v -> accel = (float) v, v -> String.format("Accel %.1f", v)));
+                v -> menu.accel = (float) v, v -> String.format("Accel %.1f", v)));
         y += 24;
 
         addRenderableWidget(CycleButton.<ActiveCamHeadMode>builder(m -> Component.translatable(
@@ -81,28 +63,28 @@ public class ActiveCamControllerScreen extends NdiScreen {
                                 ? "gui.ndidisplays.activecam.track"
                                 : "gui.ndidisplays.activecam.free"))
                 .withValues(ActiveCamHeadMode.RECORDED, ActiveCamHeadMode.TRACK_TARGET)
-                .withInitialValue(head)
+                .withInitialValue(menu.head)
                 .create(left, y, 160, 18, Component.translatable("gui.ndidisplays.activecam.camera"),
-                        (b, v) -> head = v));
+                        (b, v) -> menu.head = v));
         targetBox = new EditBox(font, left + 168, y, 140, 18,
                 Component.translatable("gui.ndidisplays.activecam.target"));
         targetBox.setMaxLength(32);
-        targetBox.setValue(targetName);
-        targetBox.setResponder(v -> targetName = v);
+        targetBox.setValue(menu.targetName);
+        targetBox.setResponder(v -> menu.targetName = v);
         addRenderableWidget(targetBox);
         y += 22;
         addRenderableWidget(CycleButton.<Integer>builder(r -> Component.literal(
                         dev.nano.ndidisplays.block.NdiCameraBlockEntity.resolutionName(r)))
                 .withValues(0, 1, 2, 3, 4)
-                .withInitialValue(resolution)
+                .withInitialValue(menu.resolution)
                 .create(left, y, 160, 18, Component.translatable("gui.ndidisplays.camera.resolution"),
-                        (b, v) -> resolution = v));
+                        (b, v) -> menu.resolution = v));
         addRenderableWidget(CycleButton.<Integer>builder(f -> Component.literal(f + " fps"))
                 .withValues(24, 30, 60)
-                .withInitialValue(fps >= 45 ? 60 : fps >= 27 ? 30 : 24)
+                .withInitialValue(menu.fps >= 45 ? 60 : menu.fps >= 27 ? 30 : 24)
                 .displayOnlyValue()
                 .create(left + 168, y, 140, 18, Component.translatable("gui.ndidisplays.camera.fps"),
-                        (b, v) -> fps = v));
+                        (b, v) -> menu.fps = v));
         y += 28;
 
         int x = left;
@@ -142,20 +124,7 @@ public class ActiveCamControllerScreen extends NdiScreen {
     }
 
     private void apply(boolean close) {
-        UUID target = null;
-        boolean has = false;
-        if (minecraft != null && minecraft.level != null && !targetName.isBlank()) {
-            for (var player : minecraft.level.players()) {
-                if (player.getGameProfile().getName().equalsIgnoreCase(targetName.trim())) {
-                    target = player.getUUID();
-                    has = true;
-                    break;
-                }
-            }
-        }
-        NetworkHandler.CHANNEL.sendToServer(new UpdateActiveCamConfigPacket(
-                ctrl.getBlockPos(), sourceBox.getValue(), live, resolution, fps, workingHeight, speed, accel,
-                ActiveCamMode.TWO_D.ordinal(), head.ordinal(), has, target));
+        NetworkHandler.CHANNEL.sendToServer(menu.packet());
         if (close) {
             onClose();
         }
@@ -178,7 +147,7 @@ public class ActiveCamControllerScreen extends NdiScreen {
             var pose = ActiveCamClientState.interpolated(ctrl.getBlockPos(), 1.0F);
             double cy = pose != null ? pose.y : ctrl.pose().y;
             g.drawString(font, String.format("Y %.2f → %.1f   %s  %s pts",
-                            cy, workingHeight, ctrl.waypoints().mode().name(),
+                            cy, menu.workingHeight, ctrl.waypoints().mode().name(),
                             ctrl.waypoints().size()),
                     left, y + 12, 0xC4B5FD, false);
         }

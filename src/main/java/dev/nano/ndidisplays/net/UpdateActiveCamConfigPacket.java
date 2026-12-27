@@ -17,6 +17,9 @@ public record UpdateActiveCamConfigPacket(BlockPos pos, String source, boolean l
                                           int mode, int headMode, boolean hasTarget,
                                           @Nullable UUID target) {
 
+    /** Sent as the working height to leave it where it is. */
+    public static final float SAME_HEIGHT = Float.NaN;
+
     public static void encode(UpdateActiveCamConfigPacket msg, FriendlyByteBuf buf) {
         buf.writeBlockPos(msg.pos);
         buf.writeUtf(msg.source, ActiveCamControllerBlockEntity.MAX_SOURCE_NAME);
@@ -60,7 +63,8 @@ public record UpdateActiveCamConfigPacket(BlockPos pos, String source, boolean l
             if (!(player.level().getBlockEntity(msg.pos) instanceof ActiveCamControllerBlockEntity ctrl)) {
                 return;
             }
-            ctrl.applyConfig(msg.source, msg.live, msg.resolution, msg.fps, msg.workingHeight,
+            ctrl.applyConfig(msg.source, msg.live, msg.resolution, msg.fps,
+                    Float.isNaN(msg.workingHeight) ? ctrl.getWorkingHeight() : msg.workingHeight,
                     msg.maxSpeed, msg.accel, ActiveCamMode.fromOrdinal(msg.mode),
                     ActiveCamHeadMode.fromOrdinal(msg.headMode),
                     msg.hasTarget ? msg.target : null);

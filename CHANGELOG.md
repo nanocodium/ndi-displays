@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings changed in quick succession could be lost again when the config file was read back.
 - **Projector**: with lens shift, the beam and the guide lines went the wrong way and part of the picture could be missing.
 - **Active Cam desk**: a damaged or forged control message can no longer leave the camera pointing nowhere.
+- **Camera menus**: Apply brought back the framing and settings from when the menu was opened, over what someone else had set since. It sends only what you changed.
 - **Projection screen**: the picture no longer shows on the back of the cloth.
 - **Projector**: the light comes out of the lens glass instead of the middle of the block. Pictures already lined up shift a little and change size slightly, so they may need a trim.
 - With Oculus installed, the glowing lenses of Concert Stage Craft fixtures no longer float in the sky while an NDI camera is filming. They were left over from the camera's picture and drawn again in the player's view.

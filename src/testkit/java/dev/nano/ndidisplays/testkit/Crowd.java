@@ -1,9 +1,12 @@
 package dev.nano.ndidisplays.testkit;
 
 import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.block.CameraMenu;
 import dev.nano.ndidisplays.block.ChainHoistBlockEntity;
 import dev.nano.ndidisplays.block.LedPanelBlock;
 import dev.nano.ndidisplays.block.LedPanelBlockEntity;
+import dev.nano.ndidisplays.block.NdiCameraBlockEntity;
+import dev.nano.ndidisplays.net.CameraAimPacket;
 import dev.nano.ndidisplays.net.ChainHoistCommandPacket;
 import dev.nano.ndidisplays.net.RelayChunkPacket;
 import dev.nano.ndidisplays.net.RelayOfferPacket;
@@ -17,6 +20,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
@@ -184,6 +188,7 @@ final class Crowd {
         all.put("server.hoists", this::hoists);
         all.put("server.relay", this::relay);
         all.put("server.computer", this::computer);
+        all.put("server.camera.menu", this::cameraMenu);
         all.put("server.leave", this::leave);
         try {
             Files.createDirectories(REPORT.getParent());
@@ -470,6 +475,75 @@ final class Crowd {
         int count = (jpeg.length + size - 1) / size;
         for (int i = 0; i < count; i++) {
             from.send(new RelayChunkPacket(SOURCE, id, i, count, Arrays.copyOfRange(jpeg, i * size, Math.min(jpeg.length, (i + 1) * size))));
+        }
+    }
+
+    /** Brings a player's own copy of a block up to date, as the server's block packet does. */
+    private void catchUp(BlockEntity block, BlockEntity copy) throws Exception {
+        onServer(() -> {
+            copy.setLevel(block.getLevel());
+            copy.load(block.getUpdateTag());
+            return null;
+        });
+    }
+
+    private void checkFramed(NdiCameraBlockEntity camera, String what, float pan, float tilt, float fov) throws Exception {
+        String want = pan + " / " + tilt + " / " + fov;
+        String is = onServer(() -> camera.getPan() + " / " + camera.getTilt() + " / " + camera.getFov());
+        check(want.equals(is), what + " left the framing at " + is + " instead of " + want);
+    }
+
+    /** A camera's menu left open while someone else frames the shot, then applied. */
+    private void cameraMenu() throws Exception {
+        ServerLevel level = server.overworld();
+        BlockPos at = new BlockPos(0, -60, 24);
+        Bot remote = bots.get(1);
+        Bot other = bots.get(2);
+        NdiCameraBlockEntity camera = onServer(() -> {
+            level.setBlock(at, NdiDisplays.PTZ_CAMERA.get().defaultBlockState(), 3);
+            var be = (NdiCameraBlockEntity) level.getBlockEntity(at);
+            be.applyConfig("Before", false, 1, 30, 60, 0, 0, 60, 0, 0);
+            return be;
+        });
+        try {
+            var seen = new NdiCameraBlockEntity(at, camera.getBlockState());
+            catchUp(camera, seen);
+            CameraMenu menu = new CameraMenu(seen);
+            remote.send(new CameraAimPacket(at, 40, -10, 35));
+            ticks(5);
+            onServer(() -> {
+                camera.applyConfig("Before", false, 2, 30, 35, 40, -10, 90, 0, 0);
+                return null;
+            });
+            catchUp(camera, seen);
+            menu.source = "After";
+            check(menu.aim() == null, "a framing nobody touched is sent");
+            other.send(menu.packet());
+            ticks(5);
+            check("After".equals(onServer(camera::getSourceName)), "the new name did not get there");
+            checkFramed(camera, "a new name in the menu", 40, -10, 35);
+            check(camera.getResolutionIndex() == 2 && camera.getPtzSpeed() == 90, "a new name in the menu put resolution "
+                    + camera.getResolutionIndex() + " and speed " + camera.getPtzSpeed() + " back");
+            // Only the slider that is moved counts, and a later framing by someone else stays.
+            catchUp(camera, seen);
+            menu = new CameraMenu(seen);
+            remote.send(new CameraAimPacket(at, 10, -20, 50));
+            ticks(5);
+            catchUp(camera, seen);
+            menu.pan = 90;
+            menu.aux1 = 120;
+            other.send(menu.aim());
+            ticks(5);
+            checkFramed(camera, "the pan slider", 90, -20, 50);
+            remote.send(new CameraAimPacket(at, 0, -30, 70));
+            ticks(5);
+            catchUp(camera, seen);
+            other.send(menu.packet());
+            ticks(5);
+            checkFramed(camera, "applying after the pan slider", 0, -30, 70);
+            check(camera.getPtzSpeed() == 120, "the speed of the menu is not used: " + camera.getPtzSpeed());
+        } finally {
+            onServer(() -> level.removeBlock(at, false));
         }
     }
 

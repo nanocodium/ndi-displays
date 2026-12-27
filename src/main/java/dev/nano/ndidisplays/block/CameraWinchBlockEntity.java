@@ -47,16 +47,6 @@ public class CameraWinchBlockEntity extends BlockEntity {
     }
 
     @Override
-    public void setRemoved() {
-        if (level != null && !level.isClientSide && controllerPos != null) {
-            if (level.getBlockEntity(controllerPos) instanceof ActiveCamControllerBlockEntity ctrl) {
-                ctrl.onWinchRemoved(worldPosition);
-            }
-        }
-        super.setRemoved();
-    }
-
-    @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         if (controllerPos != null) {
@@ -72,7 +62,9 @@ public class CameraWinchBlockEntity extends BlockEntity {
 
     @Override
     public CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+        CompoundTag tag = saveWithoutMetadata();
+        tag.putBoolean("Bound", isBound()); // an empty tag never arrives, so a freed winch would look bound
+        return tag;
     }
 
     @Override

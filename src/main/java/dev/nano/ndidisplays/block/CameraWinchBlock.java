@@ -60,6 +60,18 @@ public class CameraWinchBlock extends HorizontalDirectionalBlock implements Enti
     }
 
     @Override
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moving) {
+        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof CameraWinchBlockEntity winch) {
+            BlockPos desk = winch.getControllerPos();
+            if (desk != null && level.isLoaded(desk)
+                    && level.getBlockEntity(desk) instanceof ActiveCamControllerBlockEntity ctrl) {
+                ctrl.onWinchRemoved(pos);
+            }
+        }
+        super.onRemove(state, level, pos, newState, moving);
+    }
+
+    @Override
     @Nullable
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new CameraWinchBlockEntity(pos, state);

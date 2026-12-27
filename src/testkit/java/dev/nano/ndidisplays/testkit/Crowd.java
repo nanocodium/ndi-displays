@@ -1,6 +1,8 @@
 package dev.nano.ndidisplays.testkit;
 
 import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.block.ActiveCamControllerBlockEntity;
+import dev.nano.ndidisplays.block.CameraWinchBlockEntity;
 import dev.nano.ndidisplays.block.ChainHoistBlockEntity;
 import dev.nano.ndidisplays.block.LedPanelBlock;
 import dev.nano.ndidisplays.block.LedPanelBlockEntity;
@@ -184,6 +186,7 @@ final class Crowd {
         all.put("server.hoists", this::hoists);
         all.put("server.relay", this::relay);
         all.put("server.computer", this::computer);
+        all.put("server.activecam.winches", this::winchesFarAway);
         all.put("server.leave", this::leave);
         try {
             Files.createDirectories(REPORT.getParent());
@@ -470,6 +473,67 @@ final class Crowd {
         int count = (jpeg.length + size - 1) / size;
         for (int i = 0; i < count; i++) {
             from.send(new RelayChunkPacket(SOURCE, id, i, count, Arrays.copyOfRange(jpeg, i * size, Math.min(jpeg.length, (i + 1) * size))));
+        }
+    }
+
+    /** A cable camera whose far winches are not loaded yet, then loaded, then one is broken. */
+    private void winchesFarAway() throws Exception {
+        ServerLevel level = server.overworld();
+        BlockPos at = new BlockPos(0, -60, 24);
+        BlockPos[] winches = {at.offset(-8, 15, 0), at.offset(8, 15, 0), at.offset(-8, 15, 400), at.offset(8, 15, 400)};
+        onServer(() -> {
+            for (BlockPos winch : winches) {
+                level.setBlock(winch, NdiDisplays.CAMERA_WINCH.get().defaultBlockState(), 3);
+            }
+            return null;
+        });
+        until("the far winches to unload", 60, () -> onServer(() -> !level.isLoaded(winches[2]) && !level.isLoaded(winches[3])));
+        // As when coming back to it: the desk is there before its far winches are.
+        ActiveCamControllerBlockEntity desk = onServer(() -> {
+            level.setBlock(at, NdiDisplays.ACTIVE_CAM_CONTROLLER.get().defaultBlockState(), 3);
+            var be = (ActiveCamControllerBlockEntity) level.getBlockEntity(at);
+            be.bindWinches(winches);
+            return be;
+        });
+        try {
+            ticks(10);
+            check(onServer(desk::isBound), "the desk let go of winches that are only out of reach");
+            check(!onServer(desk::isEStop), "the desk went to emergency stop because winches are out of reach");
+            onServer(() -> {
+                for (BlockPos winch : winches) {
+                    level.setChunkForced(winch.getX() >> 4, winch.getZ() >> 4, true);
+                }
+                return null;
+            });
+            until("the camera to hang", 20, () -> onServer(() -> desk.bounds(level) != null));
+            ticks(30);
+            check(!onServer(desk::isEStop), "the camera is stopped after its winches were loaded");
+            measure();
+            ticks(60);
+            long due = 60 / 2 + 10;
+            for (Bot bot : bots) {
+                check(bot.packets("mod") <= due, bot.name + " got " + bot.packets("mod")
+                        + " messages in 60 ticks about a parked camera, at most " + due + " are due");
+            }
+            check(bots.stream().anyMatch(b -> b.packets("mod") > 0), "nobody hears where the camera is");
+            onServer(() -> level.removeBlock(winches[0], false));
+            ticks(3);
+            check(onServer(desk::isEStop), "the camera does not stop when a winch is broken");
+            onServer(() -> level.removeBlock(at, false));
+            ticks(3);
+            var freed = onServer(() -> (CameraWinchBlockEntity) level.getBlockEntity(winches[1]));
+            check(!onServer(freed::isBound), "a winch stays bound to a desk that is gone");
+            check(onServer(() -> freed.getUpdatePacket().getTag() != null), "players are not told that a winch is free");
+        } finally {
+            onServer(() -> {
+                level.removeBlock(at, false);
+                for (BlockPos winch : winches) {
+                    level.removeBlock(winch, false);
+                    level.setChunkForced(winch.getX() >> 4, winch.getZ() >> 4, false);
+                }
+                return null;
+            });
+            ticks(5);
         }
     }
 

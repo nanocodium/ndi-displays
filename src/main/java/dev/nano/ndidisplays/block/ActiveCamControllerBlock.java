@@ -78,6 +78,14 @@ public class ActiveCamControllerBlock extends HorizontalDirectionalBlock impleme
     }
 
     @Override
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moving) {
+        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof ActiveCamControllerBlockEntity desk) {
+            desk.unbindWinches();
+        }
+        super.onRemove(state, level, pos, newState, moving);
+    }
+
+    @Override
     @Nullable
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new ActiveCamControllerBlockEntity(pos, state);

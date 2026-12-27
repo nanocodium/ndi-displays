@@ -5,6 +5,8 @@ import dev.nano.ndidisplays.block.ActiveCamControllerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
@@ -16,6 +18,8 @@ import java.util.function.Supplier;
 public record ActiveCamSnapshotPacket(BlockPos controller, long gameTime, ActiveCamPose pose,
                                       boolean live, boolean eStop, boolean recording,
                                       boolean playing) {
+
+    private static final double RANGE = 256.0;
 
     public static void encode(ActiveCamSnapshotPacket msg, FriendlyByteBuf buf) {
         buf.writeBlockPos(msg.controller);
@@ -47,16 +51,12 @@ public record ActiveCamSnapshotPacket(BlockPos controller, long gameTime, Active
                 ctrl.getBlockPos(), level.getGameTime(), pose, ctrl.isLive(), ctrl.isEStop(),
                 false, ctrl.waypoints().isPlaying());
         java.util.UUID operator = ctrl.getOperatorId();
-        if (operator != null && level.getServer() != null) {
-            var player = level.getServer().getPlayerList().getPlayer(operator);
-            if (player != null && player.serverLevel() == level) {
+        Vec3 desk = Vec3.atCenterOf(ctrl.getBlockPos());
+        for (ServerPlayer player : level.players()) { // once each: the pilot, and whoever is near the camera or its desk
+            if (player.getUUID().equals(operator) || player.distanceToSqr(pose.position()) < RANGE * RANGE
+                    || player.distanceToSqr(desk) < RANGE * RANGE) {
                 NetworkHandler.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
             }
         }
-        BlockPos desk = ctrl.getBlockPos();
-        NetworkHandler.CHANNEL.send(PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
-                pose.x, pose.y, pose.z, 256.0, level.dimension())), packet);
-        NetworkHandler.CHANNEL.send(PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
-                desk.getX() + 0.5, desk.getY() + 0.5, desk.getZ() + 0.5, 256.0, level.dimension())), packet);
     }
 }

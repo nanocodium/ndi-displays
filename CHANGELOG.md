@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings changed in quick succession could be lost again when the config file was read back.
 - **Projector**: with lens shift, the beam and the guide lines went the wrong way and part of the picture could be missing.
 - **Active Cam desk**: a damaged or forged control message can no longer leave the camera pointing nowhere.
+- **Active Cam**: the camera no longer goes to emergency stop, or lets go of its winches, because a winch or the desk is in a part of the world that is not loaded. Winches freed from a desk now look free to players, and each player gets the camera's position once instead of two or three times.
 - **Projection screen**: the picture no longer shows on the back of the cloth.
 - **Projector**: the light comes out of the lens glass instead of the middle of the block. Pictures already lined up shift a little and change size slightly, so they may need a trim.
 - With Oculus installed, the glowing lenses of Concert Stage Craft fixtures no longer float in the sky while an NDI camera is filming. They were left over from the camera's picture and drawn again in the player's view.

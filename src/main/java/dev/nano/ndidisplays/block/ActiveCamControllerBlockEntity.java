@@ -220,6 +220,19 @@ public class ActiveCamControllerBlockEntity extends BlockEntity {
         return ActiveCamBounds.ofBlocks(list, maxCable);
     }
 
+    /** A winch is really gone, rather than in a part of the world that is not loaded. */
+    private boolean winchMissing(Level level) {
+        if (!isBound()) {
+            return false;
+        }
+        for (BlockPos w : winches) {
+            if (level.isLoaded(w) && !(level.getBlockEntity(w) instanceof CameraWinchBlockEntity)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void tick(Level level, BlockPos pos, BlockState state,
                             ActiveCamControllerBlockEntity be) {
         if (level.isClientSide) {
@@ -231,10 +244,10 @@ public class ActiveCamControllerBlockEntity extends BlockEntity {
     private void serverTick(ServerLevel level) {
         ActiveCamBounds box = bounds(level);
         if (box == null) {
-            if (isBound()) {
+            if (!eStop && winchMissing(level)) {
                 emergencyStop();
             }
-            return;
+            return; // out of reach for now: hold still until it is loaded again
         }
         ensureGondola(level, box);
         if (dismountGrace > 0) {
@@ -461,26 +474,30 @@ public class ActiveCamControllerBlockEntity extends BlockEntity {
     public void unbindWinches() {
         if (level != null) {
             for (BlockPos w : winches) {
-                if (w != null && level.getBlockEntity(w) instanceof CameraWinchBlockEntity be
+                if (w != null && level.isLoaded(w) && level.getBlockEntity(w) instanceof CameraWinchBlockEntity be
                         && worldPosition.equals(be.getControllerPos())) {
                     be.unbind();
                     BlockState st = level.getBlockState(w);
                     level.sendBlockUpdated(w, st, st, 3);
                 }
             }
-            if (gondolaId != null && level instanceof ServerLevel sl) {
-                Entity e = sl.getEntity(gondolaId);
-                if (e != null) {
-                    e.discard();
-                }
-            }
         }
+        removeGondola();
         for (int i = 0; i < 4; i++) {
             winches[i] = null;
         }
-        gondolaId = null;
         posePlaced = false;
         setChanged();
+    }
+
+    private void removeGondola() {
+        if (gondolaId != null && level instanceof ServerLevel sl) {
+            Entity e = sl.getEntity(gondolaId);
+            if (e != null) {
+                e.discard();
+            }
+        }
+        gondolaId = null;
     }
 
     private void ensureGondola(ServerLevel level, ActiveCamBounds box) {
@@ -557,9 +574,10 @@ public class ActiveCamControllerBlockEntity extends BlockEntity {
         }
     }
 
+    /** Also called when the chunk unloads: the winches stay linked, see the block's onRemove. */
     @Override
     public void setRemoved() {
-        unbindWinches();
+        removeGondola();
         if (level != null && level.isClientSide) {
             net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(
                     net.minecraftforge.api.distmarker.Dist.CLIENT,

@@ -136,6 +136,15 @@ public final class ClientHooks {
         }
     }
 
+    public static void openArchScreenConfig(BlockPos pos) {
+        Minecraft mc = Minecraft.getInstance();
+        Level level = mc.level;
+        if (level != null && level.getBlockEntity(pos)
+                instanceof dev.nano.ndidisplays.block.ArchScreenBlockEntity screen) {
+            mc.setScreen(new dev.nano.ndidisplays.client.gui.ArchScreenConfigScreen(screen));
+        }
+    }
+
     public static void openMultiviewConfig(BlockPos pos) {
         Minecraft mc = Minecraft.getInstance();
         Level level = mc.level;

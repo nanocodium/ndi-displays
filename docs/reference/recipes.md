@@ -9,18 +9,19 @@ outline: deep
 
 Crafts from `src/main/resources/data/ndidisplays/recipes/`. This table is regenerated on every `npm run docs:gen` / `docs:build`.
 
-**41** recipe files.
+**43** recipe files.
 
 | File | Type | Pattern | Keys / ingredients | Result |
 |------|------|---------|--------------------|--------|
 | `active_cam_controller` | shaped | IGI / RCR / III | I=`minecraft:iron_ingot`, G=`minecraft:glass_pane`, R=`minecraft:redstone`, C=`minecraft:comparator` | `ndidisplays:active_cam_controller` |
+| `arch_screen` | shaped |  L  / LRL | L=`ndidisplays:led_panel`, R=`minecraft:redstone` | `ndidisplays:arch_screen` |
 | `blow_through_panel` | shaped | IGI / G G / IGI | I=`minecraft:iron_ingot`, G=`minecraft:glowstone_dust` | `ndidisplays:blow_through_panel ×8` |
 | `broadcast_camera` | shaped | IGI / IRI /  I  | I=`minecraft:iron_ingot`, G=`minecraft:glass`, R=`minecraft:redstone` | `ndidisplays:broadcast_camera` |
 | `camera_remote` | shaped | N N / IRI /  D  | N=`minecraft:stick`, I=`minecraft:iron_nugget`, R=`minecraft:redstone`, D=`minecraft:blue_dye` | `ndidisplays:camera_remote` |
 | `camera_track` | shaped | III / SSS | I=`minecraft:iron_ingot`, S=`minecraft:smooth_stone` | `ndidisplays:camera_track ×8` |
 | `camera_winch` | shaped | III / SPS /  I  | I=`minecraft:iron_ingot`, S=`minecraft:string`, P=`minecraft:piston` | `ndidisplays:camera_winch` |
 | `chain_hoist` | shaped | III / CPC /  C  | I=`minecraft:iron_ingot`, C=`minecraft:chain`, P=`minecraft:piston` | `ndidisplays:chain_hoist` |
-| `classroom_projector` | shaped | _I_ / GPQ / QQQ | I=`minecraft:iron_ingot`, G=`minecraft:glass`, P=`ndidisplays:led_panel`, Q=`minecraft:quartz` | `ndidisplays:classroom_projector` |
+| `classroom_projector` | shaped |  I  / GPQ / QQQ | I=`minecraft:iron_ingot`, G=`minecraft:glass`, P=`ndidisplays:led_panel`, Q=`minecraft:quartz` | `ndidisplays:classroom_projector` |
 | `computer` | shaped | III / IPI / IRI | I=`minecraft:iron_ingot`, P=`ndidisplays:led_panel`, R=`minecraft:redstone` | `ndidisplays:computer` |
 | `curved_screen` | shaped | L L /  R  / L L | L=`ndidisplays:led_panel`, R=`minecraft:redstone` | `ndidisplays:curved_screen` |
 | `drone_remote` | shaped |  I  / IRI /  B  | I=`minecraft:iron_ingot`, R=`minecraft:redstone`, B=`minecraft:stone_button` | `ndidisplays:drone_remote` |

@@ -21,7 +21,7 @@ import java.util.function.Supplier;
  * Client → server: sets a screen's input window (video-processor crop) — the
  * rectangle of the source frame the screen displays. Works on LED walls (fans out
  * to every panel of the detected wall so the wall stays one coherent surface),
- * round, spherical and curved screens.
+ * round, spherical, curved and arched screens.
  */
 public record UpdateScreenCropPacket(BlockPos pos, float u0, float v0, float u1, float v1) {
 
@@ -60,6 +60,9 @@ public record UpdateScreenCropPacket(BlockPos pos, float u0, float v0, float u1,
             } else if (be instanceof CurvedScreenBlockEntity curved) {
                 curved.crop().set(msg.u0, msg.v0, msg.u1, msg.v1);
                 sync(level, curved);
+            } else if (be instanceof dev.nano.ndidisplays.block.ArchScreenBlockEntity arch) {
+                arch.crop().set(msg.u0, msg.v0, msg.u1, msg.v1);
+                sync(level, arch);
             } else if (be instanceof LedFloorBlockEntity floor) {
                 applyToFloor(level, floor, msg);
             }

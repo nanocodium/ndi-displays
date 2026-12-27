@@ -16,6 +16,7 @@ const PAGE_BY_ID = {
   chain_hoist: '/blocks/chain-hoist',
   round_screen: '/blocks/round-screen',
   curved_screen: '/blocks/curved-screen',
+  arch_screen: '/blocks/arch-screen',
   multiview: '/blocks/multiview',
   winch_park_monitor: '/blocks/winch-park-monitor',
   broadcast_camera: '/blocks/cameras#broadcast-camera',

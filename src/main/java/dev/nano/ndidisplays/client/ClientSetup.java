@@ -121,6 +121,8 @@ public final class ClientSetup {
                 ctx -> new dev.nano.ndidisplays.client.render.SphereScreenRenderer());
         event.registerBlockEntityRenderer(NdiDisplays.CURVED_SCREEN_BE.get(),
                 ctx -> new dev.nano.ndidisplays.client.render.CurvedScreenRenderer());
+        event.registerBlockEntityRenderer(NdiDisplays.ARCH_SCREEN_BE.get(),
+                ctx -> new dev.nano.ndidisplays.client.render.ArchScreenRenderer());
         event.registerBlockEntityRenderer(NdiDisplays.MULTIVIEW_BE.get(),
                 ctx -> new dev.nano.ndidisplays.client.render.MultiviewRenderer());
         event.registerBlockEntityRenderer(NdiDisplays.WINCH_PARK_MONITOR_BE.get(),

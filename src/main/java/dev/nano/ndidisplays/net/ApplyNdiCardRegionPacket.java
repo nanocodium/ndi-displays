@@ -138,6 +138,8 @@ public record ApplyNdiCardRegionPacket(boolean mainHand, String source, boolean 
                             sphere.applyNdiCard(source);
                         } else if (be instanceof dev.nano.ndidisplays.block.CurvedScreenBlockEntity curved) {
                             curved.applyNdiCard(source);
+                        } else if (be instanceof dev.nano.ndidisplays.block.ArchScreenBlockEntity arch) {
+                            arch.applyNdiCard(source);
                         } else if (be instanceof dev.nano.ndidisplays.block.ChainHoistBlockEntity hoist) {
                             // A hoist has no video, so the card's name becomes its group:
                             // select the mother grid, click once, and every motor over the

@@ -162,6 +162,14 @@ public final class NativeResolution {
         return withCrop(Math.max(1, w), Math.max(1, h), be.crop(), be.getPixelsPerBlock());
     }
 
+    /** An arched screen: along the band and across it, or the whole box the filled arch is cut from. */
+    public static Native of(ArchScreenBlockEntity be) {
+        ArchShape shape = be.getShape();
+        return withCrop(Math.max(1, (int) Math.round(be.getPixelsPerBlock() * shape.pictureWidth())),
+                Math.max(1, (int) Math.round(be.getPixelsPerBlock() * shape.pictureHeight())),
+                be.crop(), be.getPixelsPerBlock());
+    }
+
     /**
      * One flown tile, and the whole canvas it belongs to.
      *

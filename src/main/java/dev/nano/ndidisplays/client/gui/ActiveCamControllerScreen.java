@@ -122,7 +122,6 @@ public class ActiveCamControllerScreen extends NdiScreen {
         addRenderableWidget(Button.builder(Component.translatable("gui.ndidisplays.activecam.take"),
                         b -> {
                             apply(false);
-                            send(ActiveCamActionPacket.Action.TAKE_CONTROL);
                             ActiveCamPilotMode.take(ctrl.getBlockPos());
                             onClose();
                         })

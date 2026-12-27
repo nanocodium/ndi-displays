@@ -371,9 +371,19 @@ public class ActiveCamControllerBlockEntity extends BlockEntity {
         return !ejecting && dismountGrace > 0;
     }
 
+    /** Who flies the camera. An operator who left the game, or the gondola, no longer does. */
+    @Nullable
+    public Player pilot() {
+        Player player = level == null || operatorId == null ? null : level.getPlayerByUUID(operatorId);
+        return player != null && player.getVehicle() instanceof ActiveCamGondolaEntity gondola
+                && worldPosition.equals(gondola.controllerPos()) ? player : null;
+    }
+
     public void takeControl(ServerPlayer player) {
+        if (pilot() != player) { // who already flies is up there, not where they boarded
+            this.boardPos = player.position();
+        }
         this.operatorId = player.getUUID();
-        this.boardPos = player.position();
         this.eStop = false;
         this.dismountGrace = 40;
         player.setShiftKeyDown(false);

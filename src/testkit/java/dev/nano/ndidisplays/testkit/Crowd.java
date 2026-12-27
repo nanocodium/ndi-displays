@@ -1,9 +1,11 @@
 package dev.nano.ndidisplays.testkit;
 
 import dev.nano.ndidisplays.NdiDisplays;
+import dev.nano.ndidisplays.block.ActiveCamControllerBlockEntity;
 import dev.nano.ndidisplays.block.ChainHoistBlockEntity;
 import dev.nano.ndidisplays.block.LedPanelBlock;
 import dev.nano.ndidisplays.block.LedPanelBlockEntity;
+import dev.nano.ndidisplays.net.ActiveCamActionPacket;
 import dev.nano.ndidisplays.net.ChainHoistCommandPacket;
 import dev.nano.ndidisplays.net.RelayChunkPacket;
 import dev.nano.ndidisplays.net.RelayOfferPacket;
@@ -17,6 +19,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
@@ -49,6 +52,7 @@ final class Crowd {
     private static final int PLAYERS = Integer.getInteger("ndidisplays.testkit.players", 10);
     private static final BlockPos WALL = new BlockPos(-10, -58, 12);
     private static final BlockPos RIG = new BlockPos(-22, -56, -24);
+    private static final BlockPos DESK = new BlockPos(0, -60, 24);
     private static final String SOURCE = "TESTKIT (Crowd)";
 
     private static final Path REPORT = Path.of("testkit", "report.json");
@@ -182,6 +186,7 @@ final class Crowd {
         all.put("server.join", this::join);
         all.put("server.wall", this::wall);
         all.put("server.hoists", this::hoists);
+        all.put("server.activecam.take", this::takeTwice);
         all.put("server.relay", this::relay);
         all.put("server.computer", this::computer);
         all.put("server.leave", this::leave);
@@ -361,6 +366,71 @@ final class Crowd {
 
     private static ChainHoistBlockEntity hoist(ServerLevel level, BlockPos pos) {
         return (ChainHoistBlockEntity) level.getBlockEntity(pos);
+    }
+
+    /** A cable camera in the air, its four winches and its desk on the floor. */
+    private ActiveCamControllerBlockEntity hangCamera() throws Exception {
+        ServerLevel level = server.overworld();
+        ActiveCamControllerBlockEntity desk = onServer(() -> {
+            for (BlockPos winch : winches()) {
+                level.setBlock(winch, NdiDisplays.CAMERA_WINCH.get().defaultBlockState(), 3);
+            }
+            level.setBlock(DESK, NdiDisplays.ACTIVE_CAM_CONTROLLER.get().defaultBlockState(), 3);
+            var be = (ActiveCamControllerBlockEntity) level.getBlockEntity(DESK);
+            be.bindWinches(winches());
+            return be;
+        });
+        until("the cable camera to hang", 10, () -> onServer(() -> Math.abs(desk.pose().y - desk.getWorkingHeight()) < 0.01));
+        return desk;
+    }
+
+    private static BlockPos[] winches() {
+        return new BlockPos[]{DESK.offset(-8, 15, 2), DESK.offset(8, 15, 2), DESK.offset(-8, 15, 14), DESK.offset(8, 15, 14)};
+    }
+
+    private void takeCameraDown() throws Exception {
+        onServer(() -> {
+            server.overworld().removeBlock(DESK, false);
+            for (BlockPos winch : winches()) {
+                server.overworld().removeBlock(winch, false);
+            }
+            return null;
+        });
+        ticks(5);
+    }
+
+    private void press(Bot bot, ActiveCamActionPacket.Action action) throws Exception {
+        bot.send(new ActiveCamActionPacket(DESK, action));
+        ticks(5);
+    }
+
+    private Vec3 where(Bot bot) throws Exception {
+        return onServer(() -> player(bot).position());
+    }
+
+    private boolean flies(ActiveCamControllerBlockEntity desk, Bot bot) throws Exception {
+        return onServer(() -> player(bot).getUUID().equals(desk.getOperatorId()) && player(bot).isPassenger());
+    }
+
+    private void checkBack(Bot bot, Vec3 from) throws Exception {
+        Vec3 to = where(bot);
+        check(to.distanceTo(from) < 1, bot.name + " took the camera at " + from + " and is let go at " + to);
+    }
+
+    /** Taking a camera one already flies, as the menu's button did by asking twice. */
+    private void takeTwice() throws Exception {
+        ActiveCamControllerBlockEntity desk = hangCamera();
+        try {
+            Bot pilot = bots.get(1);
+            Vec3 from = where(pilot);
+            pilot.send(new ActiveCamActionPacket(DESK, ActiveCamActionPacket.Action.TAKE_CONTROL));
+            press(pilot, ActiveCamActionPacket.Action.TAKE_CONTROL);
+            check(flies(desk, pilot), pilot.name + " does not fly the camera");
+            press(pilot, ActiveCamActionPacket.Action.RELEASE_CONTROL);
+            checkBack(pilot, from);
+        } finally {
+            takeCameraDown();
+        }
     }
 
     /** One player's video to all the others, one of whom stops keeping up; then the sender leaves. */

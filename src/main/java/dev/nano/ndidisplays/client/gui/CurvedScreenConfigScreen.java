@@ -20,9 +20,9 @@ import java.util.List;
  */
 public class CurvedScreenConfigScreen extends NdiScreen {
 
-    private static final int[] PX_PER_BLOCK_PRESETS = {512, 384, 256, 208, 170, 128, 96, 64, 48, 32};
+    static final int[] PX_PER_BLOCK_PRESETS = {512, 384, 256, 208, 170, 128, 96, 64, 48, 32};
 
-    private static final Component[] PATTERN_NAMES = {
+    static final Component[] PATTERN_NAMES = {
             Component.translatable("gui.ndidisplays.pattern.video"),
             Component.translatable("gui.ndidisplays.pattern.bars"),
             Component.translatable("gui.ndidisplays.pattern.grid"),
@@ -164,6 +164,7 @@ public class CurvedScreenConfigScreen extends NdiScreen {
                         : Component.translatable("gui.ndidisplays.curved.mount_shown"))
                 .withValues(Boolean.FALSE, Boolean.TRUE)
                 .withInitialValue(hideMount)
+                .displayOnlyValue()
                 .create(left, y, 130, 18, Component.translatable("gui.ndidisplays.curved.mount"),
                         (btn, val) -> hideMount = val));
         // Distance from the mount to the arc's centre. Square-law so the first metres are
@@ -225,7 +226,7 @@ public class CurvedScreenConfigScreen extends NdiScreen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
-        drawNativeResolution(graphics,
+        drawNativeResolution(graphics, font, width / 2 - 132,
                 dev.nano.ndidisplays.block.NativeResolution.of(screen),
                 sourceBox == null ? source : sourceBox.getValue(), height - 48);
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -243,11 +244,11 @@ public class CurvedScreenConfigScreen extends NdiScreen {
         return false;
     }
 
-    private static String pitchLabel(int pxPerMetre) {
+    static String pitchLabel(int pxPerMetre) {
         return String.format("P%.1f — %d px/m", 1000.0F / pxPerMetre, pxPerMetre);
     }
 
-    private static Integer closestPreset(int value) {
+    static Integer closestPreset(int value) {
         int best = PX_PER_BLOCK_PRESETS[0];
         for (int p : PX_PER_BLOCK_PRESETS) {
             if (Math.abs(p - value) < Math.abs(best - value)) {
@@ -257,7 +258,7 @@ public class CurvedScreenConfigScreen extends NdiScreen {
         return best;
     }
 
-    private static List<Integer> boxed(int[] values) {
+    static List<Integer> boxed(int[] values) {
         List<Integer> list = new ArrayList<>(values.length);
         for (int v : values) {
             list.add(v);
@@ -265,7 +266,7 @@ public class CurvedScreenConfigScreen extends NdiScreen {
         return list;
     }
 
-    private static List<Integer> range(int n) {
+    static List<Integer> range(int n) {
         List<Integer> list = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             list.add(i);
@@ -281,17 +282,17 @@ public class CurvedScreenConfigScreen extends NdiScreen {
         return list;
     }
 
-    private interface DoubleOut {
+    interface DoubleOut {
         void accept(double v);
     }
 
-    private interface LabelFmt {
+    interface LabelFmt {
         String label(double v);
     }
 
     /** Snaps to 0.1 m under 16 m, 0.5 m under 64 m and whole metres above; the sliders
      *  are logarithmic, so raw values carry meaningless fractions at the large end. */
-    private static float snapMetres(double v, float min, float max) {
+    static float snapMetres(double v, float min, float max) {
         double step = v < 16.0 ? 0.1 : v < 64.0 ? 0.5 : 1.0;
         return (float) Math.max(min, Math.min(max, Math.round(v / step) * step));
     }
@@ -301,15 +302,15 @@ public class CurvedScreenConfigScreen extends NdiScreen {
         return v < 0 ? -m : m;
     }
 
-    private static String fmtSigned(float v) {
+    static String fmtSigned(float v) {
         return (v < 0 ? "-" : v > 0 ? "+" : "") + fmtMetres(Math.abs(v));
     }
 
-    private static String fmtMetres(float v) {
+    static String fmtMetres(float v) {
         return v < 64.0F ? String.format("%.1f", v) : String.format("%.0f", v);
     }
 
-    private static class FloatSlider extends AbstractSliderButton {
+    static class FloatSlider extends AbstractSliderButton {
         private final double min;
         private final double max;
         private final DoubleOut out;
@@ -348,9 +349,8 @@ public class CurvedScreenConfigScreen extends NdiScreen {
      * one NDI feed can carry this also names the pitch that brings it back in range — the number
      * the operator would otherwise have to work out by hand.
      */
-    private void drawNativeResolution(GuiGraphics graphics,
+    static void drawNativeResolution(GuiGraphics graphics, net.minecraft.client.gui.Font font, int x,
             dev.nano.ndidisplays.block.NativeResolution.Native res, String sourceName, int y) {
-        int x = width / 2 - 132;
         boolean fits = res.fitsOneFeed();
         graphics.drawString(font, "Native: " + res.describe(), x, y,
                 fits ? 0xFFD8DEE4 : 0xFFE0A050, false);

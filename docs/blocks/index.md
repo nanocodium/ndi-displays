@@ -9,7 +9,7 @@ outline: deep
 
 Registered in `NdiDisplays.java` via `BLOCKS.register("…")` (not `BLOCKS.register(modBus)`).
 
-**30** blocks in the current source.
+**33** blocks in the current source.
 
 | | Registry ID | Wiki |
 |---|-------------|------|
@@ -19,6 +19,7 @@ Registered in `NdiDisplays.java` via `BLOCKS.register("…")` (not `BLOCKS.regis
 | <img src="/img/blocks/led_floor.png" alt="Led Floor" width="96" /> | `ndidisplays:led_floor` | [Led Floor](/blocks/led-floor) |
 | — | `ndidisplays:led_ceiling` | [Led Ceiling](/blocks/led-ceiling) |
 | — | `ndidisplays:led_bumper` | [Led Bumper](/blocks/led-bumper) |
+| — | `ndidisplays:led_bumper_strap` | [Led Bumper Strap](/blocks/led-bumper-strap) |
 | <img src="/img/kinetics/led_tile.png" alt="Kinetic Winch" width="96" /> | `ndidisplays:kinetic_winch` | [Kinetic Winch](/blocks/kinetic-winch) |
 | — | `ndidisplays:camera_winch` | [Camera Winch](/blocks/camera-winch) |
 | — | `ndidisplays:active_cam_controller` | [Active Cam Controller](/blocks/active-cam-controller) |
@@ -29,6 +30,7 @@ Registered in `NdiDisplays.java` via `BLOCKS.register("…")` (not `BLOCKS.regis
 | <img src="/img/blocks/round_screen.png" alt="Round Screen" width="96" /> | `ndidisplays:round_screen` | [Round Screen](/blocks/round-screen) |
 | — | `ndidisplays:sphere_screen` | [Sphere Screen](/blocks/sphere-screen) |
 | <img src="/img/blocks/curved_screen.png" alt="Curved Screen" width="96" /> | `ndidisplays:curved_screen` | [Curved Screen](/blocks/curved-screen) |
+| — | `ndidisplays:arch_screen` | [Arch Screen](/blocks/arch-screen) |
 | <img src="/img/blocks/multiview.png" alt="Multiview" width="96" /> | `ndidisplays:multiview` | [Multiview](/blocks/multiview) |
 | — | `ndidisplays:winch_park_monitor` | [Winch Park Monitor](/blocks/winch-park-monitor) |
 | <img src="/img/blocks/broadcast_camera.png" alt="Broadcast Camera" width="96" /> | `ndidisplays:broadcast_camera` | [Broadcast Camera](/blocks/cameras#broadcast-camera) |

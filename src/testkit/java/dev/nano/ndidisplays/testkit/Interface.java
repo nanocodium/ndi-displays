@@ -143,7 +143,7 @@ final class Interface {
                     new dev.nano.ndidisplays.block.CropWindow()));
             // what "Auto" makes of an ordinary window: the menus have to find the room themselves
             scale(e, 3);
-            for (String id : List.of("kinetic_winch", "projector", "curved_screen", "chain_hoist", "vision_switcher", "led_panel", "computer")) {
+            for (String id : List.of("kinetic_winch", "projector", "curved_screen", "arch_screen", "chain_hoist", "vision_switcher", "led_panel", "computer")) {
                 Scenarios.home(e);
                 place(e, block(id), SPOT);
                 use(e, SPOT);

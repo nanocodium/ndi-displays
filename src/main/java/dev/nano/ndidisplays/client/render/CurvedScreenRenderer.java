@@ -265,8 +265,8 @@ public class CurvedScreenRenderer implements BlockEntityRenderer<CurvedScreenBlo
         }
     }
 
-    private static void litQuad(VertexConsumer vc, Matrix4f mat, int light, float shade,
-                                Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
+    static void litQuad(VertexConsumer vc, Matrix4f mat, int light, float shade,
+                        Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
         litVertex(vc, mat, a, shade, light);
         litVertex(vc, mat, b, shade, light);
         litVertex(vc, mat, c, shade, light);
@@ -283,8 +283,8 @@ public class CurvedScreenRenderer implements BlockEntityRenderer<CurvedScreenBlo
                 .endVertex();
     }
 
-    private static void emissiveVertex(VertexConsumer vc, Matrix4f mat, Vec3 pos, float u, float v,
-                                       Vec3 normal, float r, float g, float b) {
+    static void emissiveVertex(VertexConsumer vc, Matrix4f mat, Vec3 pos, float u, float v,
+                               Vec3 normal, float r, float g, float b) {
         vc.vertex(mat, (float) pos.x, (float) pos.y, (float) pos.z)
                 .color(r, g, b, 1.0F)
                 .uv(u, v)
@@ -294,7 +294,7 @@ public class CurvedScreenRenderer implements BlockEntityRenderer<CurvedScreenBlo
                 .endVertex();
     }
 
-    private static void vertex(BufferBuilder builder, Matrix4f mat, Vec3 pos, float u, float v) {
+    static void vertex(BufferBuilder builder, Matrix4f mat, Vec3 pos, float u, float v) {
         builder.vertex(mat, (float) pos.x, (float) pos.y, (float) pos.z)
                 .uv(u, v)
                 .color(255, 255, 255, 255)

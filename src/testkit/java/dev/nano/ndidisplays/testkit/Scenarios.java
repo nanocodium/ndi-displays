@@ -101,6 +101,7 @@ final class Scenarios {
         all.add(new Engine.Scenario("compat.rackworks-cables", Cables::run));
         all.add(new Engine.Scenario("compat.show-on-a-hoist", Show::run));
         all.add(new Engine.Scenario("compat.bumper-drop", Bumpers::run));
+        all.add(new Engine.Scenario("compat.arch-on-a-roof", Arches::run));
         all.add(new Engine.Scenario("compat.rackworks-rack", Rack::run));
         all.add(new Engine.Scenario("compat.rackworks-app", Rack::app));
         all.add(new Engine.Scenario("cameras.drive-by-hand", Rigs::run));
@@ -1477,7 +1478,8 @@ final class Scenarios {
             Object packet = fuzz.record(type, far, UUID.randomUUID());
             e.client(() -> {
                 try {
-                    NetworkHandler.CHANNEL.sendToServer(packet);
+                    (packet instanceof dev.nano.ndidisplays.net.ComputerDesktopPacket
+                            ? NetworkHandler.DESKTOPS : NetworkHandler.CHANNEL).sendToServer(packet);
                 } catch (io.netty.handler.codec.EncoderException ignored) {
                 }
             });

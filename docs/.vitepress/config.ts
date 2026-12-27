@@ -54,6 +54,7 @@ export default defineConfig({
           { text: 'Round LED Screen', link: '/blocks/round-screen' },
           { text: 'Spherical LED Screen', link: '/blocks/sphere-screen' },
           { text: 'Curved LED Screen', link: '/blocks/curved-screen' },
+          { text: 'Arched LED Screen', link: '/blocks/arch-screen' },
           { text: 'Cameras', link: '/blocks/cameras' },
           { text: 'Kinetic LED Winch', link: '/blocks/kinetic-winch' },
           { text: 'Camera Winch', link: '/blocks/camera-winch' },

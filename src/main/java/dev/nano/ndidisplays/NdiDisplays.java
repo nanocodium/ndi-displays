@@ -331,6 +331,23 @@ public class NdiDisplays {
                     () -> BlockEntityType.Builder.of(dev.nano.ndidisplays.block.CurvedScreenBlockEntity::new,
                             CURVED_SCREEN.get()).build(null));
 
+    /** Arched LED screen: a band that bends up in the middle, to go on the front of an arched roof. */
+    public static final RegistryObject<Block> ARCH_SCREEN = BLOCKS.register("arch_screen",
+            () -> new dev.nano.ndidisplays.block.ArchScreenBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BLACK)
+                    .strength(1.5F)
+                    .sound(SoundType.METAL)
+                    .noOcclusion()
+                    .lightLevel(state -> 0)));
+
+    public static final RegistryObject<Item> ARCH_SCREEN_ITEM = ITEMS.register("arch_screen",
+            () -> new BlockItem(ARCH_SCREEN.get(), new Item.Properties()));
+
+    public static final RegistryObject<BlockEntityType<dev.nano.ndidisplays.block.ArchScreenBlockEntity>> ARCH_SCREEN_BE =
+            BLOCK_ENTITIES.register("arch_screen",
+                    () -> BlockEntityType.Builder.of(dev.nano.ndidisplays.block.ArchScreenBlockEntity::new,
+                            ARCH_SCREEN.get()).build(null));
+
     /**
      * Multiview control monitor: a wall screen showing a 2x2 or 3x3 mosaic of NDI
      * sources for the video engineer — direct video, no LED simulation.
@@ -624,6 +641,7 @@ public class NdiDisplays {
                         output.accept(PROJECTION_SCREEN_ITEM.get());
                         output.accept(SCREEN_REMOTE_ITEM.get());
                         output.accept(CURVED_SCREEN_ITEM.get());
+                        output.accept(ARCH_SCREEN_ITEM.get());
                         output.accept(MULTIVIEW_ITEM.get());
                         output.accept(WINCH_PARK_MONITOR_ITEM.get());
                         output.accept(BROADCAST_CAMERA_ITEM.get());

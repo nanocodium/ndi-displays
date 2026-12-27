@@ -262,6 +262,9 @@ public final class NetworkHandler {
                 ScreenSetupPacket::encode, ScreenSetupPacket::decode, ScreenSetupPacket::handle);
         CHANNEL.registerMessage(id++, RelayAudioPacket.class,
                 RelayAudioPacket::encode, RelayAudioPacket::decode, RelayAudioPacket::handle);
+        CHANNEL.registerMessage(id++, UpdateArchScreenConfigPacket.class,
+                UpdateArchScreenConfigPacket::encode, UpdateArchScreenConfigPacket::decode,
+                UpdateArchScreenConfigPacket::handle);
         DESKTOPS.registerMessage(0, ComputerDesktopPacket.class,
                 ComputerDesktopPacket::encode, ComputerDesktopPacket::decode, ComputerDesktopPacket::handle);
     }

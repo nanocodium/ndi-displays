@@ -280,6 +280,27 @@ public final class ScreenLights {
                 Math.max(arcLength / cols, height / rows), brightness);
     }
 
+    /** An arched screen: one row of lights along it, each in the middle of its slice of the picture. */
+    public static void updateArch(BlockPos owner, Vec3 face, Vec3 right, Vec3 fwd,
+                                  dev.nano.ndidisplays.block.ArchShape shape, String source, int mode,
+                                  CropWindow crop, float brightness) {
+        if (!ENABLED) {
+            return;
+        }
+        double width = shape.pictureWidth();
+        int cols = lightCount(width, MAX_COLS);
+        Vec3 origin = Vec3.atLowerCornerOf(owner).add(face).add(fwd.scale(PUSH_OUT));
+        Vec3[] centres = new Vec3[cols];
+        for (int i = 0; i < cols; i++) {
+            var middle = shape.cut((i + 0.5) / cols);
+            centres[i] = origin.add(right.scale((middle.topX() + middle.bottomX()) / 2))
+                    .add(0, (middle.topY() + middle.bottomY()) / 2, 0);
+            putRect(i, shape.cut((double) i / cols).u(), middle.topV(),
+                    shape.cut((i + 1.0) / cols).u(), middle.bottomV(), crop);
+        }
+        apply(owner, source, mode, centres, cols, 1, Math.max(width / cols, shape.pictureHeight()), brightness);
+    }
+
     /** Client tick: drop lights for screens that stopped rendering. */
     public static void tick() {
         tickCounter++;

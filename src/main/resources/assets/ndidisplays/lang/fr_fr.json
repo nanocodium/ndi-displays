@@ -200,6 +200,7 @@
  "gui.ndidisplays.activecam.estop_on": "ARRÊT D'URGENCE",
  "gui.ndidisplays.activecam.controlling": "FPV Active Cam — WASD, Espace/Ctrl hauteur, souris visée, B point. R ou Shift quitte.",
  "gui.ndidisplays.activecam.released": "Active Cam relâché",
+ "gui.ndidisplays.activecam.busy": "%s pilote déjà cette caméra",
  "gui.ndidisplays.activecam.hud": "ACTIVE CAM  %s pts  WASD  Espace/Ctrl  B point  R/Shift quitter",
  "gui.ndidisplays.activecam.winch_ok": "Treuil %s : connecté",
  "gui.ndidisplays.activecam.winch_missing": "Treuil %s : manquant",

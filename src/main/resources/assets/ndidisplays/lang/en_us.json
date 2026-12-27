@@ -441,6 +441,7 @@
  "gui.ndidisplays.activecam.estop_on": "EMERGENCY STOP",
  "gui.ndidisplays.activecam.controlling": "Active Cam FPV — WASD, Space/Ctrl height, mouse look, B add point. R or Shift leaves.",
  "gui.ndidisplays.activecam.released": "Active Cam released",
+ "gui.ndidisplays.activecam.busy": "%s is already flying this camera",
  "gui.ndidisplays.activecam.hud": "ACTIVE CAM  %s pts  WASD  Space/Ctrl  B point  R/Shift leave",
  "gui.ndidisplays.activecam.winch_ok": "Winch %s: Connected",
  "gui.ndidisplays.activecam.winch_missing": "Winch %s: Missing",

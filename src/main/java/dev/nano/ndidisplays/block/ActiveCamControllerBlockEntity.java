@@ -15,6 +15,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -380,7 +381,13 @@ public class ActiveCamControllerBlockEntity extends BlockEntity {
     }
 
     public void takeControl(ServerPlayer player) {
-        if (pilot() != player) { // who already flies is up there, not where they boarded
+        Player pilot = pilot();
+        if (pilot != null && pilot != player) {
+            player.displayClientMessage(Component.translatable("gui.ndidisplays.activecam.busy",
+                    pilot.getDisplayName()), true);
+            return;
+        }
+        if (pilot == null) { // who already flies is up there, not where they boarded
             this.boardPos = player.position();
         }
         this.operatorId = player.getUUID();
@@ -403,6 +410,9 @@ public class ActiveCamControllerBlockEntity extends BlockEntity {
     }
 
     public void releaseControl(@Nullable Player player) {
+        if (player != null && operatorId != null && !operatorId.equals(player.getUUID())) {
+            return;
+        }
         operatorId = null;
         Vec3 dest = boardPos;
         boardPos = null;

@@ -187,6 +187,7 @@ final class Crowd {
         all.put("server.wall", this::wall);
         all.put("server.hoists", this::hoists);
         all.put("server.activecam.take", this::takeTwice);
+        all.put("server.activecam.busy", this::secondPilot);
         all.put("server.relay", this::relay);
         all.put("server.computer", this::computer);
         all.put("server.leave", this::leave);
@@ -428,6 +429,45 @@ final class Crowd {
             check(flies(desk, pilot), pilot.name + " does not fly the camera");
             press(pilot, ActiveCamActionPacket.Action.RELEASE_CONTROL);
             checkBack(pilot, from);
+        } finally {
+            takeCameraDown();
+        }
+    }
+
+    /** A second player wants the camera while someone flies it, and after that pilot dropped out. */
+    private void secondPilot() throws Exception {
+        ActiveCamControllerBlockEntity desk = hangCamera();
+        try {
+            Bot pilot = bots.get(1);
+            Bot other = bots.get(2);
+            Vec3 from = where(pilot);
+            Vec3 otherFrom = where(other);
+            press(pilot, ActiveCamActionPacket.Action.TAKE_CONTROL);
+            check(flies(desk, pilot), pilot.name + " does not fly the camera");
+            other.said = null;
+            press(other, ActiveCamActionPacket.Action.TAKE_CONTROL);
+            check(flies(desk, pilot), other.name + " took the camera " + pilot.name + " was flying");
+            check(!onServer(() -> player(other).isPassenger()), other.name + " sits on a camera someone else flies");
+            check("gui.ndidisplays.activecam.busy".equals(other.said), other.name + " is not told why: " + other.said);
+            press(other, ActiveCamActionPacket.Action.RELEASE_CONTROL);
+            check(flies(desk, pilot), other.name + " let go of the camera " + pilot.name + " was flying");
+            checkBack(other, otherFrom);
+            press(pilot, ActiveCamActionPacket.Action.RELEASE_CONTROL);
+            checkBack(pilot, from);
+            // Right after taking it, when the seat still holds its rider, and later on.
+            for (int flown : new int[]{0, 60}) {
+                Bot gone = enter("Pilot" + flown, 0);
+                press(gone, ActiveCamActionPacket.Action.TAKE_CONTROL);
+                check(flies(desk, gone), gone.name + " does not fly the camera");
+                ticks(flown);
+                gone.leave();
+                until(gone.name + " to be gone", 20, () -> player(gone) == null);
+                otherFrom = where(other);
+                press(other, ActiveCamActionPacket.Action.TAKE_CONTROL);
+                check(flies(desk, other), "nobody can fly the camera since " + gone.name + " dropped out");
+                press(other, ActiveCamActionPacket.Action.RELEASE_CONTROL);
+                checkBack(other, otherFrom);
+            }
         } finally {
             takeCameraDown();
         }

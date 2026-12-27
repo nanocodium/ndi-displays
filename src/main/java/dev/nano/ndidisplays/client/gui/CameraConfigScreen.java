@@ -1,10 +1,10 @@
 package dev.nano.ndidisplays.client.gui;
 
-import dev.nano.ndidisplays.block.CameraKind;
+import dev.nano.ndidisplays.block.CameraMenu;
 import dev.nano.ndidisplays.block.NdiCameraBlockEntity;
 import dev.nano.ndidisplays.client.ndi.NdiManager;
+import dev.nano.ndidisplays.net.CameraAimPacket;
 import dev.nano.ndidisplays.net.NetworkHandler;
-import dev.nano.ndidisplays.net.UpdateCameraConfigPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
@@ -17,21 +17,10 @@ import java.util.function.DoubleConsumer;
 /** Configuration screen for all camera rigs (broadcast / PTZ / jib / track dolly). */
 public class CameraConfigScreen extends NdiScreen {
 
-    private static final int[] FPS_PRESETS = {24, 30, 60};
-
     private final NdiCameraBlockEntity camera;
 
     private EditBox sourceBox;
-    private boolean active;
-    private int resolution;
-    private int fps;
-    private float fov;
-    private float pan;
-    private float tilt;
-    private float aux1;
-    private float aux2;
-    private float aux3;
-    private boolean aimDirty;
+    private final CameraMenu menu;
 
     public CameraConfigScreen(NdiCameraBlockEntity camera) {
         // Locale.ROOT: a Turkish locale lowercases "JIB" to "jıb" (dotless i), which would
@@ -40,27 +29,7 @@ public class CameraConfigScreen extends NdiScreen {
                 + camera.getKind().name().toLowerCase(java.util.Locale.ROOT)));
         this.camera = camera;
         watchBlock(this.camera);
-        this.active = camera.isActive();
-        this.resolution = camera.getResolutionIndex();
-        // Snap so the button label matches what Apply actually sends.
-        this.fps = closestFps(camera.getFps());
-        this.fov = camera.getFov();
-        this.pan = camera.getPan();
-        this.tilt = camera.getTilt();
-        switch (camera.getKind()) {
-            case PTZ -> aux1 = camera.getPtzSpeed();
-            case JIB -> {
-                aux1 = camera.getJibArmLength();
-                aux2 = camera.getJibSweep();
-                aux3 = camera.getJibPeriod();
-            }
-            case TRACK -> {
-                aux1 = camera.getTrackSpeed();
-                aux2 = camera.getTrackColumn();
-            }
-            default -> {
-            }
-        }
+        this.menu = new CameraMenu(camera);
     }
 
     @Override
@@ -76,59 +45,59 @@ public class CameraConfigScreen extends NdiScreen {
         addRenderableWidget(sourceBox);
         y += 26;
 
-        addRenderableWidget(CycleButton.onOffBuilder(active)
+        addRenderableWidget(CycleButton.onOffBuilder(menu.active)
                 .create(left, y, 128, 20, Component.translatable("gui.ndidisplays.camera.live"),
-                        (btn, val) -> active = val));
+                        (btn, val) -> menu.active = val));
         addRenderableWidget(CycleButton.<Integer>builder(idx -> Component.literal(
                         dev.nano.ndidisplays.block.NdiCameraBlockEntity.resolutionName(idx)))
                 .withValues(0, 1, 2, 3, 4)
-                .withInitialValue(resolution)
+                .withInitialValue(menu.resolution)
                 .create(left + 132, y, 128, 20, Component.translatable("gui.ndidisplays.camera.resolution"),
-                        (btn, val) -> resolution = val));
+                        (btn, val) -> menu.resolution = val));
         y += 24;
 
         addRenderableWidget(CycleButton.<Integer>builder(f -> Component.literal(f + " fps"))
                 .withValues(24, 30, 60)
-                .withInitialValue(fps)
+                .withInitialValue(menu.fps)
                 .displayOnlyValue()
                 .create(left, y, 128, 20, Component.translatable("gui.ndidisplays.camera.fps"),
-                        (btn, val) -> fps = val));
-        addRenderableWidget(slider(left + 132, y, 128, fov, 15, 100,
-                v -> { fov = (float) v; aimDirty = true; }, v -> String.format("Zoom (FOV): %.0f°", v)));
+                        (btn, val) -> menu.fps = val));
+        addRenderableWidget(slider(left + 132, y, 128, menu.fov, 15, 100,
+                v -> menu.fov = (float) v, v -> String.format("Zoom (FOV): %.0f°", v)));
         y += 24;
 
-        addRenderableWidget(slider(left, y, 128, pan, -180, 180,
-                v -> { pan = (float) v; aimDirty = true; }, v -> String.format("Pan: %+.0f°", v)));
-        addRenderableWidget(slider(left + 132, y, 128, tilt, -85, 85,
-                v -> { tilt = (float) v; aimDirty = true; }, v -> String.format("Tilt: %+.0f°", v)));
+        addRenderableWidget(slider(left, y, 128, menu.pan, -180, 180,
+                v -> menu.pan = (float) v, v -> String.format("Pan: %+.0f°", v)));
+        addRenderableWidget(slider(left + 132, y, 128, menu.tilt, -85, 85,
+                v -> menu.tilt = (float) v, v -> String.format("Tilt: %+.0f°", v)));
         y += 24;
 
         switch (camera.getKind()) {
             case PTZ -> {
-                addRenderableWidget(slider(left, y, 260, aux1, 5, 180,
-                        v -> aux1 = (float) v, v -> String.format("Slew speed: %.0f°/s", v)));
+                addRenderableWidget(slider(left, y, 260, menu.aux1, 5, 180,
+                        v -> menu.aux1 = (float) v, v -> String.format("Slew speed: %.0f°/s", v)));
                 y += 24;
             }
             case JIB -> {
                 // Upper bound comes from the block entity rather than a literal, so the slider
                 // can never again disagree with what applyConfig will accept — that mismatch is
                 // what kept the arm pinned at 8m after the limit was raised.
-                addRenderableWidget(slider(left, y, 128, aux1, 2,
+                addRenderableWidget(slider(left, y, 128, menu.aux1, 2,
                         dev.nano.ndidisplays.block.NdiCameraBlockEntity.MAX_JIB_ARM,
-                        v -> aux1 = (float) v, v -> String.format("Arm length: %.1f m", v)));
-                addRenderableWidget(slider(left + 132, y, 128, aux2, 10, 170,
-                        v -> aux2 = (float) v, v -> String.format("Sweep: %.0f°", v)));
+                        v -> menu.aux1 = (float) v, v -> String.format("Arm length: %.1f m", v)));
+                addRenderableWidget(slider(left + 132, y, 128, menu.aux2, 10, 170,
+                        v -> menu.aux2 = (float) v, v -> String.format("Sweep: %.0f°", v)));
                 y += 24;
-                addRenderableWidget(slider(left, y, 260, aux3, 4, 40,
-                        v -> aux3 = (float) v, v -> String.format("Sweep period: %.0f s", v)));
+                addRenderableWidget(slider(left, y, 260, menu.aux3, 4, 40,
+                        v -> menu.aux3 = (float) v, v -> String.format("Sweep period: %.0f s", v)));
                 y += 24;
             }
             case TRACK -> {
-                addRenderableWidget(slider(left, y, 128, aux1, 0.1, 4,
-                        v -> aux1 = (float) v, v -> String.format("Dolly speed: %.2f m/s", v)));
-                addRenderableWidget(slider(left + 132, y, 128, aux2, 0,
+                addRenderableWidget(slider(left, y, 128, menu.aux1, 0.1, 4,
+                        v -> menu.aux1 = (float) v, v -> String.format("Dolly speed: %.2f m/s", v)));
+                addRenderableWidget(slider(left + 132, y, 128, menu.aux2, 0,
                         dev.nano.ndidisplays.block.NdiCameraBlockEntity.MAX_TRACK_COLUMN,
-                        v -> aux2 = (float) v, v -> String.format("Column: %.1f m", v)));
+                        v -> menu.aux2 = (float) v, v -> String.format("Column: %.1f m", v)));
                 y += 24;
             }
             default -> {
@@ -160,11 +129,10 @@ public class CameraConfigScreen extends NdiScreen {
     }
 
     private void flushAim() {
-        if (!aimDirty) return;
-        camera.aim(pan, tilt, fov);
-        NetworkHandler.CHANNEL.sendToServer(new dev.nano.ndidisplays.net.CameraAimPacket(
-                camera.getBlockPos(), pan, tilt, fov));
-        aimDirty = false;
+        CameraAimPacket moved = menu.aim();
+        if (moved != null) {
+            NetworkHandler.CHANNEL.sendToServer(moved);
+        }
     }
 
     @Override
@@ -174,20 +142,10 @@ public class CameraConfigScreen extends NdiScreen {
     public void removed() { flushAim(); super.removed(); }
 
     private void apply() {
-        NetworkHandler.CHANNEL.sendToServer(new UpdateCameraConfigPacket(
-                camera.getBlockPos(), sourceBox.getValue(), active, resolution, fps, fov,
-                pan, tilt, aux1, aux2, aux3));
+        flushAim();
+        menu.source = sourceBox.getValue();
+        NetworkHandler.CHANNEL.sendToServer(menu.packet());
         onClose();
-    }
-
-    private static Integer closestFps(int fps) {
-        int best = FPS_PRESETS[0];
-        for (int p : FPS_PRESETS) {
-            if (Math.abs(p - fps) < Math.abs(best - fps)) {
-                best = p;
-            }
-        }
-        return best;
     }
 
     @Override

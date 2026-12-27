@@ -8,10 +8,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.registries.ForgeRegistries;
-
-import javax.annotation.Nullable;
 
 /**
  * A fixed screen the lighting console can take over: 2 DMX channels — dimmer and
@@ -22,10 +21,14 @@ public interface DmxScreen {
 
     ScreenDmxState dmx();
 
-    BlockPos getBlockPos();
-
-    @Nullable
-    Level getLevel();
+    /**
+     * The block entity this is, for its position and level. {@code getBlockPos()} and {@code getLevel()}
+     * must not be declared here: as Minecraft's own methods they get other names in the released jar, and
+     * the renamer sometimes missed the declaration, so patching a screen failed with NoSuchMethodError.
+     */
+    default BlockEntity blockEntity() {
+        return (BlockEntity) this;
+    }
 
     /** RDM model name shown in Theatrical's patch screens. */
     String getDmxModelName();
@@ -76,7 +79,7 @@ public interface DmxScreen {
         if (tag.getBoolean("autoIncrement")) {
             tag.putInt("dmxAddress", tag.getInt("dmxAddress") + ScreenDmxState.CHANNEL_COUNT);
         }
-        if (screen instanceof net.minecraft.world.level.block.entity.BlockEntity be) {
+        if (screen instanceof BlockEntity be) {
             be.setChanged();
         }
         level.sendBlockUpdated(pos, state, state, 3);

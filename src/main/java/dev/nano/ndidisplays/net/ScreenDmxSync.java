@@ -41,7 +41,7 @@ public final class ScreenDmxSync {
     }
 
     public static void queue(DmxScreen.Panel panel) {
-        Level level = panel.getLevel();
+        Level level = panel.blockEntity().getLevel();
         if (level != null && !level.isClientSide) {
             PENDING.computeIfAbsent(level, l -> ConcurrentHashMap.newKeySet()).add(panel);
         }
@@ -61,7 +61,7 @@ public final class ScreenDmxSync {
         Map<Long, List<ServerPlayer>> watchers = new HashMap<>();
         for (DmxScreen.Panel panel : new ArrayList<>(pending)) {
             pending.remove(panel);
-            BlockEntity be = (BlockEntity) panel;
+            BlockEntity be = panel.blockEntity();
             if (be.isRemoved() || be.getLevel() != level) {
                 continue;
             }

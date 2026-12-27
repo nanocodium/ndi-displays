@@ -49,22 +49,22 @@ final class TheatricalHooks {
     }
 
     static void registerScreen(DmxScreen screen) {
-        TheatricalNetwork network = networkOf(screen.getLevel(), screen.dmx().getNetworkId());
+        TheatricalNetwork network = networkOf(screen.blockEntity().getLevel(), screen.dmx().getNetworkId());
         if (network == null) {
             return;
         }
         if (screen.dmx().getDeviceId() == null) {
-            screen.dmx().setDeviceId(newDeviceId(screen.getLevel()));
+            screen.dmx().setDeviceId(newDeviceId(screen.blockEntity().getLevel()));
         }
-        network.dmx().addConsumer(screen.getBlockPos(), screenConsumerOf(screen));
+        network.dmx().addConsumer(screen.blockEntity().getBlockPos(), screenConsumerOf(screen));
     }
 
     static void unregisterScreen(DmxScreen screen) {
-        TheatricalNetwork network = networkOf(screen.getLevel(), screen.dmx().getNetworkId());
+        TheatricalNetwork network = networkOf(screen.blockEntity().getLevel(), screen.dmx().getNetworkId());
         if (network == null) {
             return;
         }
-        network.dmx().removeConsumer(screenConsumerOf(screen), screen.getBlockPos());
+        network.dmx().removeConsumer(screenConsumerOf(screen), screen.blockEntity().getBlockPos());
     }
 
     private static ScreenDmxConsumer screenConsumerOf(DmxScreen screen) {

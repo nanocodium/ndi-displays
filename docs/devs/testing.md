@@ -40,6 +40,7 @@ Each environment gets a folder with `testkit/report.json`, screenshots of anythi
 | `items.*`, `entities.*`, `gui.*` | Every item used on everything, every entity's life, random input in every screen |
 | `ui.*` | Every menu's text fits, every button does something, and the keys and screens on the blocks work |
 | `net.relay` | A camera's picture goes through the Minecraft server and back |
+| `net.slow-source` | A source that arrives too slowly moves to the relay, one that is slow by itself comes back, and a closed screen stops pulling its video |
 | `net.*`, `save.*` | Damaged packets and save data, and positions in chunks that are not loaded |
 | `load.*` | What video, DMX, LED walls and hoists cost, with the times in the log |
 | `world.*` | Changing dimension, reloading resources |

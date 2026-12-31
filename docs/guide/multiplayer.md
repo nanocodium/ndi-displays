@@ -38,7 +38,7 @@ Someone has to feed each relayed source. The server picks the feeder:
     share = "ALWAYS"
 ```
 
-Each client keeps receiving NDI itself when it can. With `relay.mode = "AUTO"` (the default), a wall uses the relay only for a source this machine cannot see. Relayed sources appear in the source picker next to the local ones.
+Each client keeps receiving NDI itself when it can. With `relay.mode = "AUTO"` (the default), a wall uses the relay only for a source this machine cannot see, or sees but cannot receive fast enough, such as one on the other side of a VPN. It goes back to direct reception when the relay is no faster. Relayed sources appear in the source picker next to the local ones.
 
 Format and cost are the server's call, in `config/ndidisplays-relay.toml`:
 

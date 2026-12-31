@@ -55,7 +55,7 @@ Out of the box the keys add up to `HIGH`. The modes do not touch what cameras se
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `mode` | `AUTO` | `AUTO`: draw a source from the server relay only when this machine cannot see it. `ALWAYS`: prefer the relay. `OFF`: local NDI only. |
+| `mode` | `AUTO` | `AUTO`: draw a source from the server relay only when this machine cannot see it, or gets less than half its frames. `ALWAYS`: prefer the relay. `OFF`: local NDI only. |
 | `share` | `AUTO` | Upload this machine's NDI sources for players who cannot receive them. `AUTO`: only when hosting a LAN world. `ALWAYS`: the venue / operator machine. `NEVER`: never. |
 
 Both are also on the mod's options page. See [Server relay](/guide/multiplayer#server-relay).

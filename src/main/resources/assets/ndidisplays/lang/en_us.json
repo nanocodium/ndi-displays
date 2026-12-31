@@ -262,7 +262,7 @@
  "gui.ndidisplays.options.relay_mode.off": "Off",
  "gui.ndidisplays.options.relay_share": "Share sources",
  "gui.ndidisplays.options.relay_share.auto": "Auto",
- "gui.ndidisplays.options.relay_mode.tip": "Players who cannot receive a source themselves get its picture through the Minecraft server. Auto: only for sources this computer cannot see. Always: for everything. Off: never.",
+ "gui.ndidisplays.options.relay_mode.tip": "Players who cannot receive a source themselves get its picture through the Minecraft server. Auto: only for sources this computer cannot see or cannot receive fast enough. Always: for everything. Off: never.",
  "gui.ndidisplays.options.relay_share.tip": "Send the NDI sources this computer sees to players who cannot receive them. Anyone on the server can then show them. Auto: only while you host a world.",
  "gui.ndidisplays.options.relay_share.always": "Always",
  "gui.ndidisplays.options.relay_share.never": "Never",

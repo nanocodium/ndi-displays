@@ -453,13 +453,14 @@ public final class NdiManager {
                 return false;
             }
             NdiStream stream = e.getValue();
+            dev.nano.ndidisplays.client.relay.RelayClient.watch(e.getKey(), stream, now);
             String relay = dev.nano.ndidisplays.client.relay.RelayClient.relayNameFor(e.getKey());
             boolean drop;
             if (stream.isRelayed()) {
                 drop = !java.util.Objects.equals(relay, stream.getRelayName());
             } else {
-                // A local receiver whose source is on the LAN never moves (relayNameFor is null
-                // for it in AUTO); one that is waiting on a source the LAN does not have does.
+                // In AUTO a local receiver moves when the network does not have its source, or
+                // cannot bring it fast enough (RelayChoice); relayNameFor is null otherwise.
                 drop = relay != null && now - stream.getCreatedAt() > 3_000;
             }
             if (drop) {

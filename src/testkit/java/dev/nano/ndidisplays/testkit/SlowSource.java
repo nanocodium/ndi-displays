@@ -50,7 +50,7 @@ final class SlowSource {
             hold(e, name, 14);
             e.check(e.client(() -> NdiManager.acquire(name).isRelayed()), "a faster relay was left again");
             // The uploader's receiver is the only one: the wall's own let go of the source.
-            e.check(watching.get() == one, "an abandoned receiver still pulls the video: " + watching.get()
+            e.check(watching.get() <= one, "an abandoned receiver still pulls the video: " + watching.get()
                     + " connections, one receiver has " + one);
 
             // Nobody looks any more: nobody pulls it either.

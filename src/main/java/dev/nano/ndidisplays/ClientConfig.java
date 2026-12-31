@@ -206,7 +206,7 @@ public final class ClientConfig {
                         "from the server instead, over the normal game connection.")
                 .push("relay");
         RELAY_MODE = builder
-                .comment("AUTO: relay only what this machine cannot receive. ALWAYS: prefer the relay.",
+                .comment("AUTO: relay only what this machine cannot receive, or not fast enough. ALWAYS: prefer the relay.",
                         "OFF: local NDI only.")
                 .defineEnum("mode", RelayMode.AUTO);
         RELAY_SHARE = builder

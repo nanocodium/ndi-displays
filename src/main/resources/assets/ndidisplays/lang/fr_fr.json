@@ -53,7 +53,7 @@
  "gui.ndidisplays.options.relay_mode.off": "Désactivé",
  "gui.ndidisplays.options.relay_share": "Partager",
  "gui.ndidisplays.options.relay_share.auto": "Auto",
- "gui.ndidisplays.options.relay_mode.tip": "Les joueurs qui ne reçoivent pas une source obtiennent son image par le serveur Minecraft. Auto : seulement les sources invisibles ici. Toujours : toutes. Désactivé : jamais.",
+ "gui.ndidisplays.options.relay_mode.tip": "Les joueurs qui ne reçoivent pas une source obtiennent son image par le serveur Minecraft. Auto : seulement les sources invisibles ici ou reçues trop lentement. Toujours : toutes. Désactivé : jamais.",
  "gui.ndidisplays.options.relay_share.tip": "Envoie les sources NDI vues par cet ordinateur aux joueurs qui ne les reçoivent pas. Tout le serveur peut alors les afficher. Auto : seulement quand vous hébergez un monde.",
  "gui.ndidisplays.options.relay_share.always": "Toujours",
  "gui.ndidisplays.options.relay_share.never": "Jamais",

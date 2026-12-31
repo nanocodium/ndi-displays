@@ -115,6 +115,7 @@ final class Scenarios {
         all.add(new Engine.Scenario("net.fuzz-packets", Scenarios::fuzzPackets));
         all.add(new Engine.Scenario("net.unloaded-positions", Scenarios::unloadedPositions));
         all.add(new Engine.Scenario("net.relay", Relay::run));
+        all.add(new Engine.Scenario("net.slow-source", SlowSource::run));
         Load.register(all);
         all.add(new Engine.Scenario("save.fuzz-nbt", Scenarios::fuzzNbt));
         all.add(new Engine.Scenario("save.reload", Scenarios::reload));

@@ -140,6 +140,7 @@ public class NdiStream {
     private final String relayName;
     private final long createdAt = System.currentTimeMillis();
     private long uploadedFrameSeq;
+    private volatile double sourceFps;
 
     /** Render-thread revision: changes only when the texture pixels change. */
     public long getUploadedFrameSequence() {
@@ -240,8 +241,20 @@ public class NdiStream {
         return relayName;
     }
 
-    long getCreatedAt() {
+    public long getCreatedAt() {
         return createdAt;
+    }
+
+    /** Pictures received so far, from NDI or the relay. */
+    public long framesReceived() {
+        synchronized (frameLock) {
+            return frameSeq;
+        }
+    }
+
+    /** The frame rate the NDI source says it has, or 0 before its first picture. */
+    public double sourceFps() {
+        return sourceFps;
     }
 
     /** Whether a frame has ever reached the back buffer (local or relayed). */
@@ -357,6 +370,13 @@ public class NdiStream {
             closeQuietly(videoFrame);
             closeQuietly(audioFrame);
             if (receiver != null) {
+                // Kept, but not connected: it would go on pulling the whole video for as long as
+                // the game runs, and every one left behind takes that much of the line again.
+                try {
+                    receiver.connect(null);
+                } catch (Throwable t) {
+                    LOGGER.warn("[ndidisplays] disconnecting from NDI source '{}' failed: {}", requestedName, t.toString());
+                }
                 ABANDONED.add(receiver);
             }
             ALIVE.remove(this);
@@ -461,6 +481,9 @@ public class NdiStream {
         if (src == null) {
             return;
         }
+        int rate = frame.getFrameRateN();
+        int per = frame.getFrameRateD();
+        sourceFps = rate > 0 && per > 0 ? (double) rate / per : 0;
         int width = frame.getXResolution();
         int height = frame.getYResolution();
         int stride = frame.getLineStride();

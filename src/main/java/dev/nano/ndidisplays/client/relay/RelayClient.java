@@ -106,7 +106,8 @@ public final class RelayClient {
 
     /**
      * The relay source a wall asking for {@code name} should draw from, or null to receive
-     * locally. In AUTO mode a source this machine sees on its own network is never relayed.
+     * locally. In AUTO mode a source this machine sees is only relayed
+     * when it cannot keep up with it, see {@link RelayChoice}.
      */
     public static String relayNameFor(String name) {
         if (name == null || name.isBlank() || !isActive()) {
@@ -122,10 +123,20 @@ public final class RelayClient {
             return null;
         }
         if (!preferRelay() && NdiManager.isAvailable()
-                && (!NdiManager.localDiscoveryReady() || NdiManager.hasLocalSource(name))) {
+                && (!NdiManager.localDiscoveryReady() || NdiManager.hasLocalSource(name) && !RelayChoice.prefersRelay(name))) {
             return null;
         }
         return resolved;
+    }
+
+    /** Once a second for every wall's source: counts its pictures while the choice is open. */
+    public static void watch(String name, NdiStream stream, long now) {
+        if (stream.isRelayed()) {
+            RelayChoice.relayed(name, now, stream.getCreatedAt(), stream.framesReceived());
+        } else if (isActive() && !preferRelay() && resolve(name) != null && NdiManager.hasLocalSource(name)
+                && (SELF_FEED || !shares())) {
+            RelayChoice.direct(name, now, stream.getCreatedAt(), stream.framesReceived(), stream.sourceFps());
+        }
     }
 
     // ---- periodic work (client thread) -----------------------------------------------------
@@ -190,6 +201,7 @@ public final class RelayClient {
         lastHeard = List.of();
         lastOffer = null;
         stopAllUploads();
+        RelayChoice.clear();
         ASSEMBLIES.clear();
         PENDING.clear();
     }

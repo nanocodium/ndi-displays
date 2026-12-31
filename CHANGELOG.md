@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **NDI from a friend over a VPN (ZeroTier, Tailscale) showed a picture now and then.** The source is seen like one on the LAN, so the wall pulled the full 100 Mbit/s and more over the internet instead of using the server relay. In Auto, a source that brings less than half its frames now moves to the relay, and comes back if the relay is no faster.
+- **Screens that were closed or out of sight kept pulling their NDI video** until the game was closed, one more stream each time.
 - **Shader packs under Oculus**: every camera picture upset the pack's clock, which could turn the whole world black for good.
 - **Switching a shader pack on while cameras film** could make them draw into the wrong buffer.
 - **The computer's NDI source showed a different desktop** than the player at the computer had in front of them. Every player's game ran its own copy, and the machine that sends NDI sent its own.
